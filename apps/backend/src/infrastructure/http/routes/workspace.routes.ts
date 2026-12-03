@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { CreateWorkspaceUseCase } from "../../../application/use-cases/workspaces/create-workspace";
 import type { ListWorkspacesUseCase } from "../../../application/use-cases/workspaces/list-workspaces";
+import type { ListOwnedSharedWorkspacesUseCase } from "../../../application/use-cases/workspaces/list-owned-shared-workspaces";
 import type { GetWorkspaceUseCase } from "../../../application/use-cases/workspaces/get-workspace";
 import type { UpdateWorkspaceUseCase } from "../../../application/use-cases/workspaces/update-workspace";
 import type { DeleteWorkspaceUseCase } from "../../../application/use-cases/workspaces/delete-workspace";
@@ -49,6 +50,7 @@ export function createWorkspaceRoutes(
   useCases: {
     create: CreateWorkspaceUseCase;
     list: ListWorkspacesUseCase;
+    listOwnedShared: ListOwnedSharedWorkspacesUseCase;
     get: GetWorkspaceUseCase;
     update: UpdateWorkspaceUseCase;
     delete: DeleteWorkspaceUseCase;
@@ -116,14 +118,8 @@ export function createWorkspaceRoutes(
   router.get(
     "/owned-shared",
     asyncRoute(async (req, res) => {
-      const { pool } = await import("../../db");
-      const { rows } = await pool.query(
-        `SELECT w.id, w.name FROM workspaces w
-       WHERE w.owner_id = $1 AND w.is_personal = false
-       AND (SELECT COUNT(*) FROM workspace_members wm WHERE wm.workspace_id = w.id) > 1`,
-        [req.authUser.id],
-      );
-      return res.json({ workspaces: rows });
+      const workspaces = await useCases.listOwnedShared.execute(req.authUser.id);
+      return res.json({ workspaces: workspaces.map(({ id, name }) => ({ id, name })) });
     }),
   );
 

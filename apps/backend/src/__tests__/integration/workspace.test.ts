@@ -1,4 +1,4 @@
-import test, { beforeEach, afterEach } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
@@ -18,6 +18,7 @@ import { GitHubAuthUseCase } from "../../application/use-cases/auth/github-auth"
 import { UnlinkOAuthUseCase } from "../../application/use-cases/auth/unlink-oauth";
 import { CreateWorkspaceUseCase } from "../../application/use-cases/workspaces/create-workspace";
 import { ListWorkspacesUseCase } from "../../application/use-cases/workspaces/list-workspaces";
+import { ListOwnedSharedWorkspacesUseCase } from "../../application/use-cases/workspaces/list-owned-shared-workspaces";
 import { GetWorkspaceUseCase } from "../../application/use-cases/workspaces/get-workspace";
 import { UpdateWorkspaceUseCase } from "../../application/use-cases/workspaces/update-workspace";
 import { DeleteWorkspaceUseCase } from "../../application/use-cases/workspaces/delete-workspace";
@@ -49,24 +50,13 @@ import { FakeHasher } from "../fakes/fake-hasher";
 import { NoopAuditLogger } from "../fakes/noop-audit-logger";
 import { InMemoryDriveBackupRepository } from "../fakes/in-memory-drive-backup-repository";
 import { FakeOAuthProvider } from "../fakes/fake-oauth-provider";
-import { pool } from "../../infrastructure/db";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
-
-type PgRow = Record<string, unknown>;
-type PgResult = { rows: PgRow[] };
-type QueryHandler = (sql: string, params?: unknown[]) => PgResult | Promise<PgResult>;
 
 let workspaces: InMemoryWorkspaceRepository;
 let workspaceInvitations: InMemoryWorkspaceInvitationRepository;
 let diagrams: InMemoryDiagramRepository;
 let templates: InMemoryTemplateRepository;
 let siteSettings: InMemorySiteSettingsRepository;
-let originalQuery: typeof pool.query;
-let queryHandler: QueryHandler;
-
-function setQueryHandler(handler: QueryHandler) {
-  queryHandler = handler;
-}
 
 function createApp() {
   const users = new InMemoryUserRepository();
@@ -153,6 +143,7 @@ function createApp() {
       {
         create: new CreateWorkspaceUseCase(workspaces, siteSettings),
         list: new ListWorkspacesUseCase(workspaces),
+        listOwnedShared: new ListOwnedSharedWorkspacesUseCase(workspaces),
         get: new GetWorkspaceUseCase(workspaces),
         update: new UpdateWorkspaceUseCase(workspaces),
         delete: new DeleteWorkspaceUseCase(workspaces),
@@ -200,22 +191,6 @@ async function registerAndGetUser(app: express.Express, email: string) {
   const cookie = res.headers["set-cookie"][0].split(";")[0];
   return { cookie, userId: res.body.user.id as string };
 }
-
-beforeEach(() => {
-  // Default: any query that runs without a per-test override returns empty.
-  // Tests that exercise the raw-SQL endpoints (or use cases that hit pool) install
-  // a specific handler via setQueryHandler() inside the test body.
-  originalQuery = pool.query.bind(pool);
-  queryHandler = () => ({ rows: [] });
-  // The pg Pool.query signature is overloaded; the stub accepts the (text, params) form
-  // used by every caller in this surface.
-  (pool as unknown as { query: QueryHandler }).query = (sql: string, params?: unknown[]) =>
-    Promise.resolve(queryHandler(sql, params));
-});
-
-afterEach(() => {
-  (pool as unknown as { query: typeof originalQuery }).query = originalQuery;
-});
 
 // ---------- POST /api/workspaces ----------
 
@@ -639,23 +614,23 @@ test("GET /invite/:token returns 410 when invitation expired", async () => {
   assert.equal(res.status, 410);
 });
 
-// ---------- GET /api/workspaces/owned-shared (raw SQL) ----------
+// ---------- GET /api/workspaces/owned-shared ----------
 
-test("GET /owned-shared forwards rows from the raw SQL query", async () => {
+test("GET /owned-shared lists only owned non-personal workspaces with other members", async () => {
   const app = createApp();
-  const { cookie } = await registerAndGetUser(app, "wos@example.com");
-  setQueryHandler(() => ({
-    rows: [
-      { id: "ws-1", name: "Acme Shared" },
-      { id: "ws-2", name: "Team B" },
-    ],
-  }));
+  const { cookie, userId } = await registerAndGetUser(app, "wos@example.com");
+  const shared = await workspaces.create({ name: "Acme Shared", ownerId: userId });
+  await workspaces.addMember(shared.id, "teammate-id", "editor");
+  await workspaces.create({ name: "Solo", ownerId: userId });
+  const personal = await workspaces.create({ name: "Mine", ownerId: userId, isPersonal: true });
+  await workspaces.addMember(personal.id, "teammate-id", "viewer");
+  const foreign = await workspaces.create({ name: "Not Mine", ownerId: "other-id" });
+  await workspaces.addMember(foreign.id, userId, "editor");
 
   const res = await request(app).get("/api/workspaces/owned-shared").set("Cookie", cookie);
 
   assert.equal(res.status, 200);
-  assert.equal(res.body.workspaces.length, 2);
-  assert.equal(res.body.workspaces[0].name, "Acme Shared");
+  assert.deepEqual(res.body.workspaces, [{ id: shared.id, name: "Acme Shared" }]);
 });
 
 test("GET /owned-shared returns 401 without auth", async () => {
