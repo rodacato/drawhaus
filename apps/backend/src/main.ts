@@ -267,6 +267,7 @@ app.use(
     {
       create: useCases.createWorkspace,
       list: useCases.listWorkspaces,
+      listOwnedShared: useCases.listOwnedSharedWorkspaces,
       get: useCases.getWorkspace,
       update: useCases.updateWorkspace,
       delete: useCases.deleteWorkspace,
