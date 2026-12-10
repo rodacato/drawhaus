@@ -371,11 +371,13 @@ Subsequent requests:
 
 ### Role-Based Access Control
 
-| Scope      | Roles                                | Notes                                       |
-| ---------- | ------------------------------------ | ------------------------------------------- |
-| System     | `user`, `admin`                      | Admin: manage users, metrics, site settings |
-| Workspace  | `owner`, `admin`, `editor`, `viewer` | Inherited by all diagrams in workspace      |
-| Share link | `editor`, `viewer`                   | Guest access with optional expiration       |
+| Scope      | Roles                       | Notes                                       |
+| ---------- | --------------------------- | ------------------------------------------- |
+| System     | `user`, `admin`             | Admin: manage users, metrics, site settings |
+| Workspace  | `admin`, `editor`, `viewer` | Inherited by all diagrams in workspace      |
+| Share link | `editor`, `viewer`          | Guest access with optional expiration       |
+
+The workspace owner is not a member role: it is `workspaces.owner_id`, and the owner is also an `admin` member. Only the owner can delete the workspace or transfer it (to one of its admins), and the owner's role cannot be changed nor the owner removed.
 
 **Access resolution order:**
 
