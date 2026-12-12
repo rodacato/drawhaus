@@ -32,11 +32,11 @@
     "playground:mermaid": "npm run playground --workspace=@drawhaus/mermaid-to-excalidraw"
   },
   "devDependencies": {
-    "@redocly/cli": "^2.34.0",
+    "@redocly/cli": "^2.87.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "concurrently": "^10.0.3",
-    "eslint-plugin-sonarjs": "^4.1.0",
-    "prettier": "^3.9.6",
+    "concurrently": "^10.1.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "prettier": "^3.10.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "overrides": {
