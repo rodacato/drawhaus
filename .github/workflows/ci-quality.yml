@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 env:
-  # Report-only: findings show in the job log without failing the check.
-  # Set to "true" to make Semgrep, Trivy and Gitleaks block a merge.
+  # Semgrep and Trivy report without failing the check until this is "true".
+  # Gitleaks always blocks: a leaked secret is never a finding to triage later.
   SECURITY_BLOCKING: "false"
 
 jobs:
@@ -69,7 +69,6 @@ jobs:
 
       - name: Scan
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
-        continue-on-error: ${{ env.SECURITY_BLOCKING != 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Free for personal accounts; a repo under an organization needs this secret.

@@ -1,0 +1,10 @@
+title = "Drawhaus Gitleaks Config"
+
+[extend]
+useDefault = true
+
+# gitleaks-action runs 8.24, which silently ignores [[allowlists]]; it reads only this table.
+[allowlist]
+description = "Pencil's .pen fileToken, an identifier generic-api-key mistakes for a key"
+regexTarget = "match"
+regexes = ['''fileToken"?\s*:''']
