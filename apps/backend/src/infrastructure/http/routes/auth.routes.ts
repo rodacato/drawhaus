@@ -17,6 +17,7 @@ import type { UnlinkOAuthUseCase } from "../../../application/use-cases/auth/unl
 import { asyncPublicRoute, asyncRoute } from "../middleware/async-handler";
 import { validate } from "../middleware/validate";
 import { config } from "../../config";
+import { ForbiddenError } from "../../../domain/errors";
 
 const registerSchema = z.object({
   email: z.string().trim().pipe(z.email()),
@@ -108,6 +109,14 @@ export function createAuthRoutes(
   requireAuth: ReturnType<typeof import("../middleware/require-auth").createRequireAuth>,
 ) {
   const router = Router();
+
+  // The state cookie is client-controlled, so the account an OAuth callback changes comes from the session.
+  async function requireSessionUserId(req: import("express").Request): Promise<string> {
+    const token = parseCookie(req.headers.cookie ?? "")[config.cookieName] ?? null;
+    const user = await useCases.getCurrentUser.execute(token);
+    if (user.disabled) throw new ForbiddenError();
+    return user.id;
+  }
 
   router.get(
     "/setup-status",
@@ -265,7 +274,7 @@ export function createAuthRoutes(
       }
 
       const csrf = useCases.googleAuth.generateStateToken();
-      setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "drive", userId: req.authUser.id }));
+      setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "drive" }));
 
       const authUrl = useCases.googleAuth.getAuthorizationUrl(csrf, [
         "openid",
@@ -282,12 +291,14 @@ export function createAuthRoutes(
     asyncPublicRoute(async (req, res) => {
       const { code, state } = req.query;
       const cookieHeader = req.headers.cookie;
-      const rawState = cookieHeader ? (parseCookie(cookieHeader)["drawhaus_oauth_state"] ?? null) : null;
+      const rawState = cookieHeader
+        ? (parseCookie(cookieHeader)["drawhaus_oauth_state"] ?? null)
+        : null;
 
       clearOAuthStateCookie(res);
 
       // Parse state payload
-      let statePayload: { csrf: string; flow: string; userId?: string };
+      let statePayload: { csrf: string; flow: string };
       try {
         statePayload = JSON.parse(rawState ?? "");
       } catch {
@@ -304,18 +315,18 @@ export function createAuthRoutes(
       }
 
       // Branch by flow type
-      if (statePayload.flow === "drive" && statePayload.userId) {
+      if (statePayload.flow === "drive") {
         try {
-          await useCases.googleAuth.handleDriveCallback(code, statePayload.userId);
+          await useCases.googleAuth.handleDriveCallback(code, await requireSessionUserId(req));
           return res.redirect(`${config.frontendUrl}/settings?tab=integrations&drive=connected`);
         } catch {
           return res.redirect(`${config.frontendUrl}/settings?tab=integrations&drive=error`);
         }
       }
 
-      if (statePayload.flow === "link" && statePayload.userId) {
+      if (statePayload.flow === "link") {
         try {
-          await useCases.googleAuth.handleLinkCallback(code, statePayload.userId);
+          await useCases.googleAuth.handleLinkCallback(code, await requireSessionUserId(req));
           return res.redirect(`${config.frontendUrl}/settings?tab=security&linked=google`);
         } catch {
           return res.redirect(`${config.frontendUrl}/settings?tab=security&link_error=google`);
@@ -352,11 +363,13 @@ export function createAuthRoutes(
     asyncPublicRoute(async (req, res) => {
       const { code, state } = req.query;
       const cookieHeader = req.headers.cookie;
-      const rawState = cookieHeader ? (parseCookie(cookieHeader)["drawhaus_oauth_state"] ?? null) : null;
+      const rawState = cookieHeader
+        ? (parseCookie(cookieHeader)["drawhaus_oauth_state"] ?? null)
+        : null;
 
       clearOAuthStateCookie(res);
 
-      let statePayload: { csrf: string; flow: string; userId?: string };
+      let statePayload: { csrf: string; flow: string };
       try {
         statePayload = JSON.parse(rawState ?? "");
       } catch {
@@ -372,9 +385,9 @@ export function createAuthRoutes(
       }
 
       // Link flow (user is already authenticated)
-      if (statePayload.flow === "link" && statePayload.userId) {
+      if (statePayload.flow === "link") {
         try {
-          await useCases.githubAuth.handleLinkCallback(code, statePayload.userId);
+          await useCases.githubAuth.handleLinkCallback(code, await requireSessionUserId(req));
           return res.redirect(`${config.frontendUrl}/settings?tab=security&linked=github`);
         } catch {
           return res.redirect(`${config.frontendUrl}/settings?tab=security&link_error=github`);
@@ -403,10 +416,7 @@ export function createAuthRoutes(
       }
 
       const csrf = useCases.githubAuth.generateStateToken();
-      setOAuthStateCookie(
-        res,
-        JSON.stringify({ csrf, flow: "link", provider: "github", userId: req.authUser.id }),
-      );
+      setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "link", provider: "github" }));
 
       const authUrl = useCases.githubAuth.getAuthorizationUrl(csrf);
       return res.redirect(authUrl);
@@ -422,10 +432,7 @@ export function createAuthRoutes(
       }
 
       const csrf = useCases.googleAuth.generateStateToken();
-      setOAuthStateCookie(
-        res,
-        JSON.stringify({ csrf, flow: "link", provider: "google", userId: req.authUser.id }),
-      );
+      setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "link", provider: "google" }));
 
       const authUrl = useCases.googleAuth.getAuthorizationUrl(csrf);
       return res.redirect(authUrl);
