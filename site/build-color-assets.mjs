@@ -15,6 +15,8 @@ for (const name of ["architect", "amber", "ocean"]) {
   if (!rule) throw new Error(`Missing palette: ${name}`);
 
   const color = (role) => {
+    // role is one of four names built below.
+    // nosemgrep: detect-non-literal-regexp
     const value = rule.match(new RegExp(`--palette-${role}:\\s*(#[a-f\\d]{6});`, "i"))?.[1];
     if (!value) throw new Error(`Missing color: ${name}/${role}`);
     return value;

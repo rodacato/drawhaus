@@ -23,6 +23,8 @@ function excalidrawFonts(): Plugin {
     name: "drawhaus:excalidraw-fonts",
     configureServer(server) {
       server.middlewares.use(EXCALIDRAW_FONTS_ROUTE, (req, res) => {
+        // Dev server only, and isFont rejects anything outside the fonts folder.
+        // nosemgrep: path-join-resolve-traversal
         const file = path.join(excalidrawFontsDir, (req.url ?? "").split("?")[0]);
         const isFont =
           file.startsWith(excalidrawFontsDir + path.sep) &&
@@ -41,6 +43,8 @@ function excalidrawFonts(): Plugin {
       const fonts = fs.readdirSync(excalidrawFontsDir, { recursive: true, withFileTypes: true });
       for (const font of fonts.filter((entry) => entry.isFile())) {
         const from = path.join(font.parentPath, font.name);
+        // Build time only; the names come from an installed package.
+        // nosemgrep: path-join-resolve-traversal
         const to = path.join(dir!, EXCALIDRAW_FONTS_ROUTE, path.relative(excalidrawFontsDir, from));
         fs.mkdirSync(path.dirname(to), { recursive: true });
         fs.copyFileSync(from, to);

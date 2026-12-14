@@ -9,6 +9,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 ### Changed
 
 - **Both production containers run without root.** The backend runs as `node` and the frontend's nginx as `nginx`, still on port 80. An existing server must change the owner of its backend volumes **before** deploying this version, or database backups stop with only a log line to show for it; see [Upgrading a server whose backend ran as root](docs/guides/kamal-deploy.md#upgrading-a-server-whose-backend-ran-as-root).
+- **Semgrep and Trivy findings now block a pull request.** Both jobs used to pass whatever they found. Accepted findings are suppressed next to the code, each with its reason.
 
 ---
 
