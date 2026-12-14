@@ -33,6 +33,7 @@ import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 
 let users: InMemoryUserRepository;
 let sessions: InMemorySessionRepository;
+let oauthTokens: InMemoryOAuthTokenRepository;
 
 function createApp() {
   users = new InMemoryUserRepository();
@@ -75,7 +76,6 @@ function createApp() {
     new InMemoryWorkspaceRepository(),
     new FakeRealtimeNotifier(),
   );
-  const oauthTokens = new InMemoryOAuthTokenRepository();
   const googleAuth = new GoogleAuthUseCase(
     users,
     sessions,
@@ -124,6 +124,7 @@ function createApp() {
 }
 
 beforeEach(() => {
+  oauthTokens = new InMemoryOAuthTokenRepository();
   users = new InMemoryUserRepository();
   sessions = new InMemorySessionRepository(() => users.store);
 });
@@ -383,6 +384,83 @@ test("GitHub callback redirects to error on invalid state", async () => {
   assert.equal(res.status, 302);
   assert.ok(res.headers.location.includes("login?error=oauth_failed"));
 });
+
+async function registerUser(app: ReturnType<typeof createApp>, email: string) {
+  const res = await request(app)
+    .post("/api/auth/register")
+    .send({ email, name: "User", password: "password123" });
+  return {
+    id: res.body.user.id as string,
+    cookie: res.headers["set-cookie"][0].split(";")[0] as string,
+  };
+}
+
+function oauthStateCookie(payload: Record<string, string>) {
+  return `drawhaus_oauth_state=${encodeURIComponent(JSON.stringify({ csrf: "s", ...payload }))}`;
+}
+
+const userBoundFlows = [
+  { provider: "github", flow: "link" },
+  { provider: "google", flow: "link" },
+  { provider: "google", flow: "drive" },
+] as const;
+
+for (const { provider, flow } of userBoundFlows) {
+  const callback = `/api/auth/${provider}/callback?code=test&state=s`;
+
+  test(`${provider} ${flow} callback ignores a user id in the state cookie`, async () => {
+    const app = createApp();
+    const victim = await registerUser(app, "victim@example.com");
+    const attacker = await registerUser(app, "attacker@example.com");
+    const forged = oauthStateCookie({ flow, userId: victim.id });
+
+    await request(app).get(callback).set("Cookie", forged).redirects(0);
+    await request(app).get(callback).set("Cookie", `${forged}; ${attacker.cookie}`).redirects(0);
+
+    const stored = users.store.find((u) => u.id === victim.id);
+    assert.equal(stored?.githubId ?? null, null);
+    assert.equal(stored?.googleId ?? null, null);
+    assert.equal(await oauthTokens.findByUserAndProvider(victim.id, provider), null);
+  });
+
+  test(`${provider} ${flow} callback rejects a request without a session`, async () => {
+    const app = createApp();
+    const res = await request(app)
+      .get(callback)
+      .set("Cookie", oauthStateCookie({ flow }))
+      .redirects(0);
+
+    assert.equal(res.status, 302);
+    assert.match(res.headers.location, /link_error=|drive=error/);
+  });
+
+  test(`${provider} ${flow} callback rejects a disabled user`, async () => {
+    const app = createApp();
+    const user = await registerUser(app, "disabled@example.com");
+    await users.adminUpdate(user.id, { disabled: true });
+
+    const res = await request(app)
+      .get(callback)
+      .set("Cookie", `${oauthStateCookie({ flow })}; ${user.cookie}`)
+      .redirects(0);
+
+    assert.match(res.headers.location, /link_error=|drive=error/);
+    assert.equal(await oauthTokens.findByUserAndProvider(user.id, provider), null);
+  });
+
+  test(`${provider} ${flow} callback applies to the signed-in user`, async () => {
+    const app = createApp();
+    const user = await registerUser(app, "owner@example.com");
+
+    const res = await request(app)
+      .get(callback)
+      .set("Cookie", `${oauthStateCookie({ flow })}; ${user.cookie}`)
+      .redirects(0);
+
+    assert.match(res.headers.location, /linked=|drive=connected/);
+    assert.ok(await oauthTokens.findByUserAndProvider(user.id, provider));
+  });
+}
 
 test("link GitHub returns 404 when not configured", async () => {
   const app = createApp();
