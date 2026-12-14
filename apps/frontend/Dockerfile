@@ -55,5 +55,11 @@ RUN npm run build --workspace=@drawhaus/helpers \
 FROM nginx:alpine AS production
 COPY --from=builder /app/apps/frontend/dist /usr/share/nginx/html
 COPY apps/frontend/nginx.conf /etc/nginx/conf.d/default.conf
+
+# The stock config writes its pid and cache where only root can.
+RUN sed -i -e 's,^pid .*,pid /tmp/nginx.pid;,' -e '/^user /d' /etc/nginx/nginx.conf \
+ && chown -R nginx:nginx /var/cache/nginx
+
+USER nginx
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

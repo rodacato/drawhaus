@@ -52,6 +52,10 @@ COPY --from=builder /app/apps/backend/dist apps/backend/dist
 COPY --from=builder /app/apps/backend/src/migrations apps/backend/dist/migrations
 COPY --from=builder /app/packages/helpers/dist packages/helpers/dist
 
+# A fresh named volume copies this ownership; one created by an older root image needs a chown first.
+RUN mkdir -p /data/files /data/backups && chown -R node:node /data
+
 WORKDIR /app/apps/backend
+USER node
 EXPOSE 4000
 CMD ["node", "dist/main.js"]

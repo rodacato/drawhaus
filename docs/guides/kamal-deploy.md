@@ -307,6 +307,27 @@ These are baked into the frontend at build time via Vite.
 | `drawhaus-pgdata`     | `/var/lib/postgresql/data` | PostgreSQL data       |
 | `drawhaus-redis-data` | `/data`                    | Redis AOF persistence |
 
+The backend container runs as `node` (uid 1000) and must own its two volumes. New volumes get that ownership on their own.
+
+### Upgrading a server whose backend ran as root
+
+Images up to 0.14.0 ran as root, so their volumes belong to root. Run this once, **before** deploying the first non-root image, while the old container is still up:
+
+```bash
+kamal app exec --reuse 'chown -R node:node /data/files /data/backups' -c config/deploy.backend.yml
+```
+
+Skip it and the deploy still succeeds and `/health` stays green, but the pre-migration and nightly backups stop: the only sign is an `EACCES` message in the backend logs. The old image keeps working after the change, so a rollback is safe.
+
+After the deploy, confirm the user and write a backup:
+
+```bash
+kamal app exec --reuse 'id -u' -c config/deploy.backend.yml    # 1000
+kamal app exec --reuse 'node dist/scripts/db-backup.js' -c config/deploy.backend.yml
+```
+
+If the non-root image is already running, it cannot take ownership itself. Run it as root on the VPS: `docker exec -u 0 <backend container> chown -R node:node /data/files /data/backups`.
+
 ---
 
 ## Troubleshooting
