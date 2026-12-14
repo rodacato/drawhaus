@@ -6,13 +6,17 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+---
+
+## [0.14.0] - 2026-12-13
+
 ### Security
 
 - **Linking GitHub or Google, and connecting Google Drive, now use the signed-in session.** The OAuth callbacks took the account to change from a cookie the browser could edit, so a crafted request could link someone else's account and then sign in as that user. Anyone running GitHub or Google sign-in should upgrade, then check for linked accounts that users do not recognize.
 
 ### Changed
 
-- **Express 5 and a dependency refresh.** The backend moves to Express 5.3 (`validateQuery` now shadows the getter-only `req.query` on the instance), `@sentry/vite-plugin` to 11.8 to match the Sentry 11 SDKs, and `zizmorcore/zizmor-action` to 0.7.1. The `@types/cookie` stub is removed because `cookie` 2 ships its own types. Node stays on 24.22.1 for now (Dependabot's Node 26 bumps are not taken).
+- **Express 5 and a dependency refresh.** The backend moves to Express 5.3 (`validateQuery` now shadows the getter-only `req.query` on the instance), and `@sentry/vite-plugin` to 11 to match the Sentry 11 SDKs. The `@types/cookie` stub is removed because `cookie` 2 ships its own types. The production images move to Node 26.14.0, with the backend pinned to Alpine 3.24 because 3.25 drops the PostgreSQL 16 client that backups use; local development and CI stay on Node 24. `@excalidraw/mermaid-to-excalidraw` moves to 3.
 - **Logs follow the shared JSON contract.** Level is a string, `time` is ISO-8601, `pid`/`hostname` are dropped, and the per-request child logger carries `request_id` (was `requestId`). Errors are logged as `logger.error({ err }, "message")` so the stack stays inside one JSON line, and a new final Express error handler replaces the default one that printed multi-line stacks. Requests to `/metrics` and `/health` are no longer logged.
 - **`/metrics` is fail-closed in every environment.** Without `METRICS_TOKEN` it returns 404 (it used to be open outside production); a wrong token returns 401.
 
