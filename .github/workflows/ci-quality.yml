@@ -14,9 +14,9 @@ permissions:
   contents: read
 
 env:
-  # Semgrep and Trivy report without failing the check until this is "true".
+  # Semgrep and Trivy block a merge; "false" makes them report-only again.
   # Gitleaks always blocks: a leaked secret is never a finding to triage later.
-  SECURITY_BLOCKING: "false"
+  SECURITY_BLOCKING: "true"
 
 jobs:
   semgrep:
@@ -55,6 +55,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          trivyignores: .trivyignore.yaml
 
   gitleaks:
     name: gitleaks (secret scan)

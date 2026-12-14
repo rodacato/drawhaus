@@ -1,0 +1,5 @@
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - .devcontainer/Dockerfile
+    statement: Development only; sessions run as vscode (remoteUser in devcontainer.json).

@@ -13,9 +13,13 @@ files = {'Sora':'sora/Sora[wght].ttf','Inter':'inter/Inter[opsz,wght].ttf','JetB
 for name, file in files.items():
     base = f'https://raw.githubusercontent.com/google/fonts/{revision}/ofl/'
     raw = out / (name + '.ttf')
+    # Fixed https host and pinned revision; no outside input.
+    # nosemgrep: dynamic-urllib-use-detected
     raw.write_bytes(urlopen(base + file.replace('[','%5B').replace(']','%5D').replace(',','%2C')).read())
     font = TTFont(raw); font.flavor = 'woff2'; font.save(out / (name + '.woff2'))
     folder = file.split('/')[0]
+    # Same fixed host and revision.
+    # nosemgrep: dynamic-urllib-use-detected
     (out / (name + '-OFL.txt')).write_bytes(urlopen(base + folder + '/OFL.txt').read())
     if name == 'Sora':
         static = instantiateVariableFont(TTFont(raw), {'wght':600}, inplace=False)

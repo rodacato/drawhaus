@@ -5,6 +5,8 @@ import type { EmailService } from "../../domain/ports/email-service";
 import type { ConfigProvider } from "./config-provider";
 
 function escapeHtml(value: string): string {
+  // Complete for the HTML text it is used in; the links carry server-generated tokens.
+  // nosemgrep: detect-replaceall-sanitization
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
