@@ -101,9 +101,6 @@ or from the host with the secrets exported, per
 - **Never pass it as `GH_TOKEN`** in `local.env` or the Compose environment: an environment
   variable beats the stored login, shows up in `docker inspect`, and survives in the container's
   configuration.
-- **GitHub Projects owned by a user account are out of reach for fine-grained tokens.** If you
-  work a board from here, use a separate classic token with only `project`, `read:org` and
-  `read:discussion` for it, never a wider one.
 - **On Windows**, `initializeCommand` runs under `cmd.exe`. With Git for Windows' `sh` on the
   `PATH` it behaves as above; without it the command falls through, no `.host.env` is written,
   and the `GITHUB_*` values have to go in `local.env`. Untested on Windows. Under WSL it is Linux.

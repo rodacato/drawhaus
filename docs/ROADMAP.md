@@ -7,7 +7,7 @@
 
 **Intent**: Drawhaus exists to replace paid whiteboard subscriptions for individuals and small teams who want full control over their data. The focus is on a polished single-user and small-team experience with collaborative diagramming, not on competing with enterprise tools. Every feature should earn its place by solving a real problem for this audience.
 
-**Current work**: tracked in the maintainer's private [GitHub Project](https://github.com/users/rodacato/projects/8), the single source of truth for the backlog.
+**Current work**: tracked on the maintainer's private board, the single source of truth for the backlog.
 
 **Current phase**: Phase 2 — Programmatic Access (see [Execution Strategy](VISION.md#execution-strategy) for the full arc)
 
@@ -47,7 +47,7 @@ Shipped and working in production. See [CHANGELOG.md](../CHANGELOG.md) for full 
 | **Security**        | Helmet headers, rate limiting (Redis-backed when available), audit logger, RBAC, cookie hardening, encrypted secrets in DB, socket handshake auth, open sockets closed when their session or share link is revoked                                                                                                                                                                                  | v0.8  |
 | **UI & Branding**   | Dark/light theme, Ocean Ink brand (Looped d, local Sora/Inter/JetBrains Mono, brand tokens in the app, Pages brand guide), toast notifications, confirm dialogs, style guide, board sidebar with semantic groups                                                                                                                                                                                    | v0.6  |
 | **Landing Page**    | Hero with real screenshots, "Why Drawhaus?" value props, 8-feature grid, FAQ, a self-host guide with deploy steps, automated Playwright screenshots                                                                                                                                                                                                                                                 | v0.9  |
-| **Project site**    | One-page GitHub Pages site at `rodacato.github.io/drawhaus` — what it is, what it is not, and how to run it; screenshots copied from the app at build time so they cannot drift; published by `.github/workflows/site-pages.yml`                                                                                                                                                                         | v0.13 |
+| **Project site**    | One-page GitHub Pages site at `rodacato.github.io/drawhaus` — what it is, what it is not, and how to run it; screenshots copied from the app at build time so they cannot drift; published by `.github/workflows/site-pages.yml`                                                                                                                                                                    | v0.13 |
 | **Public API**      | API key management (create/revoke), `/v1/` REST endpoints for diagrams (CRUD), workspace-scoped auth, rate limiting, request logging, OpenAPI 3.1 spec + Redocly docs                                                                                                                                                                                                                               | v0.11 |
 | **MCP Server**      | `@rodacato/drawhaus-mcp` npm package — 5 tools (CRUD) + validate_elements, 2 resources, 4 prompts with curated spec, stdio transport, health check on startup                                                                                                                                                                                                                                       | v0.11 |
 | **Helpers**         | `@drawhaus/helpers` — shared element builders, dagre layout engine, arrow routing, element validator, merge utilities (mergeElements, mergeDelta, diffElements), curated Excalidraw spec for LLMs                                                                                                                                                                                                   | v0.11 |
@@ -59,9 +59,9 @@ Shipped and working in production. See [CHANGELOG.md](../CHANGELOG.md) for full 
 
 ## Backlog
 
-Planned work — features, bugs, technical debt and open decisions — lives in the maintainer's private [GitHub Project](https://github.com/users/rodacato/projects/8), the single source of truth for what's next. Each item carries Status, Priority, Area and Kind; features link their spec in [`specs/`](specs/). This file keeps the strategy: intent, principles, what has shipped, what we won't build, and why.
+Planned work — features, bugs, technical debt and open decisions — lives on the maintainer's private board ([unpivotal](https://github.com/rodacato/unpivotal)), the single source of truth for what's next. Features link their spec in [`specs/`](specs/). This file keeps the strategy: intent, principles, what has shipped, what we won't build, and why.
 
-To propose a feature or report a bug, open an issue; it gets triaged into the project. Security issues follow [SECURITY.md](../SECURITY.md).
+To propose a feature or report a bug, open an issue; it gets triaged into the board. Security issues follow [SECURITY.md](../SECURITY.md).
 
 ---
 

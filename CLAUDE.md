@@ -8,8 +8,8 @@ When making changes that affect any of the following, update the corresponding d
 - **New/changed env vars** → Update `README.md` env vars table and `.env.example`
 - **New/changed CLI commands** → Update the Commands table in `README.md`
 - **New features shipped** → Add entry to `CHANGELOG.md` under the current version, and add the capability to "What's Been Built" in `docs/ROADMAP.md`
-- **Completed work** → Move its item to Done in the [GitHub Project](https://github.com/users/rodacato/projects/8) — the backlog; `docs/ROADMAP.md` keeps strategy only
-- **New planned work or findings** → Capture as a draft item in the GitHub Project; convert it to an issue when work starts (security items stay drafts, never issues). Maintenance (fix, chore, docs, ci, bumps) may go straight to a PR — see `docs/WORKFLOW.md`
+- **Completed work** → Finish its story on the private board, which is the backlog; `docs/ROADMAP.md` keeps strategy only
+- **New planned work or findings** → Capture as a story on the private board; open an issue only when the work has to be public (security items never become issues). Maintenance (fix, chore, docs, ci, bumps) may go straight to a PR — see `docs/WORKFLOW.md`
 - **Architectural decisions** → Add ADR in `docs/adr/` (amend or supersede per `docs/WORKFLOW.md`) and update Decision Log in `docs/ROADMAP.md`
 - **New frontend routes** → Update the Routes table in `README.md`
 

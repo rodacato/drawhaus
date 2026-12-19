@@ -88,7 +88,7 @@ Open an issue describing:
 - Your proposed solution.
 - Any alternatives you've considered.
 
-Planned work is tracked in the maintainer's private GitHub Project; issues you open are triaged into it.
+Planned work is tracked on the maintainer's private board; issues you open are triaged into it.
 
 ## Pull Request Guidelines
 
