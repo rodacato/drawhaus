@@ -79,6 +79,8 @@ async function openBoard() {
 
 /** The room hands this client a scene, then three collaborator events land on its edits. */
 async function collaborateAs(role: Role) {
+  // The scene listeners attach one render after the canvas shows, and the mock socket drops what nobody hears.
+  await waitFor(() => expect(socket().handlers.get("scene-from-db")?.size).toBe(1));
   act(() => triggerSocketEvent(socket(), "connect"));
   emit("scene-from-db", {
     elements: [
