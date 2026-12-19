@@ -8,7 +8,7 @@ Brief description of what this PR does and why.
 
 ## Related
 
-`Closes #N` for a public issue, or the title of the maintainer's Project item.
+`Closes #N` for a public issue, or the title of the story on the maintainer's board.
 
 ## Checklist
 
