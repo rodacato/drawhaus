@@ -27,6 +27,7 @@ import { DuplicateDiagramUseCase } from "../application/use-cases/diagrams/dupli
 // --- Workspaces ---
 import { CreateWorkspaceUseCase } from "../application/use-cases/workspaces/create-workspace";
 import { ListWorkspacesUseCase } from "../application/use-cases/workspaces/list-workspaces";
+import { ListOwnedSharedWorkspacesUseCase } from "../application/use-cases/workspaces/list-owned-shared-workspaces";
 import { GetWorkspaceUseCase } from "../application/use-cases/workspaces/get-workspace";
 import { UpdateWorkspaceUseCase } from "../application/use-cases/workspaces/update-workspace";
 import { DeleteWorkspaceUseCase } from "../application/use-cases/workspaces/delete-workspace";
@@ -237,6 +238,7 @@ export function createUseCases(repos: Repositories, services: Services) {
   // Workspaces
   const createWorkspace = new CreateWorkspaceUseCase(repos.workspaceRepo, repos.siteSettingsRepo);
   const listWorkspaces = new ListWorkspacesUseCase(repos.workspaceRepo);
+  const listOwnedSharedWorkspaces = new ListOwnedSharedWorkspacesUseCase(repos.workspaceRepo);
   const getWorkspace = new GetWorkspaceUseCase(repos.workspaceRepo);
   const updateWorkspace = new UpdateWorkspaceUseCase(repos.workspaceRepo);
   const deleteWorkspace = new DeleteWorkspaceUseCase(repos.workspaceRepo);
@@ -479,6 +481,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     // workspaces
     createWorkspace,
     listWorkspaces,
+    listOwnedSharedWorkspaces,
     getWorkspace,
     updateWorkspace,
     deleteWorkspace,
