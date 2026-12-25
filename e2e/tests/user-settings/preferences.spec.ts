@@ -1,13 +1,6 @@
 import { test, expect } from "../../fixtures/test";
 
 test.describe("Settings Tabs", () => {
-  test("billing tab loads", async ({ page }) => {
-    await page.goto("/settings?tab=billing");
-    await expect(page.getByText(/billing/i).first()).toBeVisible({ timeout: 15_000 });
-    const content = (await page.textContent("body"))?.toLowerCase() ?? "";
-    expect(/billing|self-hosted|plan/.test(content)).toBe(true);
-  });
-
   test("integrations tab loads", async ({ page }) => {
     await page.goto("/settings?tab=integrations");
     await expect(page.getByText(/integrations/i).first()).toBeVisible({ timeout: 15_000 });

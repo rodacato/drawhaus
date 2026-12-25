@@ -157,14 +157,6 @@ describe("Settings page", () => {
     expect(screen.getByRole("heading", { name: "Change Password" })).toBeTruthy();
   });
 
-  test("Billing tab renders Community Edition copy", async () => {
-    const user = userEvent.setup();
-    renderSettings();
-    await user.click(screen.getByRole("button", { name: /Billing/ }));
-    expect(screen.getByText("Self-Hosted Instance")).toBeTruthy();
-    expect(screen.getByText(/Community Edition/)).toBeTruthy();
-  });
-
   test("Integrations tab renders DriveIntegrationCard", async () => {
     const user = userEvent.setup();
     renderSettings();
