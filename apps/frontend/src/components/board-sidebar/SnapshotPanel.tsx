@@ -7,22 +7,10 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 import { useSnapshots } from "@/lib/hooks/useSnapshots";
 import type { SnapshotMeta, SnapshotFull } from "@/api/snapshots";
-import { applyRemoteScene, type ExcalidrawApi } from "@/lib/excalidraw";
+import { applyRemoteScene, restoreElements, type ExcalidrawApi } from "@/lib/excalidraw";
 import { timeAgo } from "./snapshot-helpers";
 import { SnapshotPreview } from "./SnapshotPreview";
 import { SnapshotItem } from "./SnapshotItem";
-
-// Lazy normaliser — ensures snapshot elements have all Excalidraw-internal
-// fields so updateScene renders them correctly.
-let _restoreElements: ((elements: unknown[], localElements: null) => unknown[]) | null = null;
-async function normalizeElements(elements: unknown[]): Promise<unknown[]> {
-  if (!_restoreElements) {
-    const mod = await import("@excalidraw/excalidraw");
-    _restoreElements = (mod as unknown as { restoreElements: typeof _restoreElements })
-      .restoreElements!;
-  }
-  return _restoreElements ? _restoreElements(elements, null) : elements;
-}
 
 type SnapshotPanelProps = {
   readonly diagramId: string;
@@ -93,7 +81,7 @@ export function SnapshotPanel({
     try {
       const snapshot = await restoreSnapshot(snapshotId);
       if (snapshot && excalidrawApiRef.current) {
-        const normalized = await normalizeElements(snapshot.elements);
+        const normalized = await restoreElements(snapshot.elements);
         applyRemoteScene(excalidrawApiRef.current, { elements: normalized });
       }
       setPreviewSnapshot(null);
@@ -163,7 +151,7 @@ export function SnapshotPanel({
     try {
       const full = await restoreSnapshotRef.current(snap.id);
       if (full && excalidrawApiRef.current) {
-        const normalized = await normalizeElements(full.elements);
+        const normalized = await restoreElements(full.elements);
         applyRemoteScene(excalidrawApiRef.current, { elements: normalized });
       }
       setPreviewSnapshot(null);

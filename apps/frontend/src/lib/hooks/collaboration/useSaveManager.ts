@@ -8,7 +8,7 @@ import {
   SAVE_ACK_TIMEOUT_MS,
 } from "@/lib/collaboration";
 import type { SaveState } from "@/lib/types";
-import { applyRemoteScene, type ExcalidrawApi } from "@/lib/excalidraw";
+import { applyRemoteScene, exportThumbnail, sceneOf, type ExcalidrawApi } from "@/lib/excalidraw";
 import type { SceneSync } from "@/lib/scene-sync";
 import { deriveSaveLabel, deriveSaveColor } from "@/lib/save-state";
 import { diagramsApi } from "@/api/diagrams";
@@ -81,22 +81,9 @@ export function useSaveManager({
     const apiRef = excalidrawApiRef.current;
     if (!apiRef) return;
     try {
-      const { exportToBlob } = await import("@excalidraw/excalidraw");
-      const els = apiRef.getSceneElements() as Parameters<typeof exportToBlob>[0]["elements"];
-      if (els.length === 0) return;
-      const blob = await exportToBlob({
-        elements: els,
-        appState: { ...apiRef.getAppState(), exportWithDarkMode: false } as Parameters<
-          typeof exportToBlob
-        >[0]["appState"],
-        files: apiRef.getFiles() as Parameters<typeof exportToBlob>[0]["files"],
-        maxWidthOrHeight: 300,
-      });
-      const dataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.readAsDataURL(blob);
-      });
+      const scene = sceneOf(apiRef);
+      if (scene.elements.length === 0) return;
+      const dataUrl = await exportThumbnail(scene);
       await diagramsApi.updateThumbnail(diagramId, dataUrl);
     } catch {
       /* thumbnail is best-effort */

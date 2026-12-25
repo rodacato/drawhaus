@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { driveApi } from "@/api/drive";
-import type { ExcalidrawApi } from "@/lib/types";
+import {
+  exportPng,
+  exportSvg,
+  sceneOf,
+  type ExcalidrawApi,
+  type ExportableScene,
+} from "@/lib/excalidraw";
 import { ui } from "@/lib/ui";
 
 type Status = { readonly kind: "success" | "error"; readonly message: string };
@@ -9,7 +15,7 @@ function DriveExportButton({
   getSceneData,
   onStatus,
 }: {
-  readonly getSceneData: () => { elements: unknown[]; appState: unknown; files: unknown } | null;
+  readonly getSceneData: () => ExportableScene | null;
   readonly onStatus: (status: Status | null) => void;
 }) {
   const [driveConnected, setDriveConnected] = useState<boolean | null>(null);
@@ -100,18 +106,7 @@ export function ExportPanel({
 
   const getSceneData = useCallback(() => {
     const api = excalidrawApiRef.current;
-    if (!api) return null;
-    return {
-      elements: api.getSceneElements() as Parameters<
-        (typeof import("@excalidraw/excalidraw"))["exportToBlob"]
-      >[0]["elements"],
-      appState: api.getAppState() as Parameters<
-        (typeof import("@excalidraw/excalidraw"))["exportToBlob"]
-      >[0]["appState"],
-      files: api.getFiles() as Parameters<
-        (typeof import("@excalidraw/excalidraw"))["exportToBlob"]
-      >[0]["files"],
-    };
+    return api ? sceneOf(api) : null;
   }, [excalidrawApiRef]);
 
   const download = useCallback((blob: Blob, filename: string) => {
@@ -128,32 +123,13 @@ export function ExportPanel({
     if (!data) return;
     try {
       if (type === "png") {
-        const { exportToBlob } = await import("@excalidraw/excalidraw");
-        const blob = await exportToBlob({
-          elements: data.elements,
-          appState: { ...data.appState, exportWithDarkMode: false },
-          files: data.files,
-        });
-        download(blob, "diagram.png");
+        download(await exportPng(data), "diagram.png");
         setStatus({ kind: "success", message: "PNG exported" });
       } else if (type === "svg") {
-        const { exportToSvg } = await import("@excalidraw/excalidraw");
-        const svg = await exportToSvg({
-          elements: data.elements,
-          appState: { ...data.appState, exportWithDarkMode: false },
-          files: data.files,
-        });
-        const svgStr = new XMLSerializer().serializeToString(svg);
-        const blob = new Blob([svgStr], { type: "image/svg+xml" });
-        download(blob, "diagram.svg");
+        download(await exportSvg(data), "diagram.svg");
         setStatus({ kind: "success", message: "SVG exported" });
       } else {
-        const { exportToBlob } = await import("@excalidraw/excalidraw");
-        const blob = await exportToBlob({
-          elements: data.elements,
-          appState: { ...data.appState, exportWithDarkMode: false },
-          files: data.files,
-        });
+        const blob = await exportPng(data);
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
         setStatus({ kind: "success", message: "Copied to the clipboard" });
       }
