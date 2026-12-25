@@ -5,6 +5,7 @@ import type {
   MermaidToExcalidrawResult,
 } from "./types.js";
 import { detectDiagramType } from "./detect.js";
+import { withLostMessages } from "./lost-messages.js";
 
 /**
  * Upstream targets the unreleased Excalidraw, whose ER arrowheads 0.18 draws as plain
@@ -42,7 +43,7 @@ export async function upstreamParse(
   const elements = result.elements as MermaidToExcalidrawResult["elements"];
 
   return {
-    elements: elements.map(withSupportedArrowheads),
+    elements: await withLostMessages(definition, elements.map(withSupportedArrowheads)),
     files: result.files as MermaidToExcalidrawResult["files"],
     diagramType: detectDiagramType(definition),
   };

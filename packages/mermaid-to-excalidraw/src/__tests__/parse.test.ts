@@ -56,6 +56,27 @@ describe("parseMermaidToExcalidraw", () => {
     assert.match(text, /outside/);
   });
 
+  it("ends only the lost messages of a sequence in a bar", async () => {
+    const { arrows } = await parse(
+      [
+        "---\ntitle: Lost\n---\nsequenceDiagram",
+        " autonumber",
+        " A->>+B: sync",
+        " Note over A,B: not-x a message: B-xA",
+        " A-xB: lost; A--xB: lost and dashed",
+        " loop retry",
+        " A-xA: lost to self",
+        " end",
+        " B-->>-A: reply",
+      ].join("\n"),
+    );
+
+    assert.deepEqual(
+      arrows.map((a) => a.endArrowhead),
+      ["arrow", "bar", "bar", "bar", "arrow"],
+    );
+  });
+
   it("keeps the note of a class", async () => {
     const { text } = await parse('classDiagram\n A --> B\n note for A "remember"');
 
