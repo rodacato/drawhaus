@@ -149,8 +149,9 @@ export function useCollaboration({
   const viewModeEnabled = !canEdit || followingUserId !== null;
 
   /* ─── excalidraw API init ─── */
-  const onExcalidrawApi = useCallback((excalidrawApi: ExcalidrawApi) => {
+  const onExcalidrawApi = useCallback((excalidrawApi: ExcalidrawApi | null) => {
     excalidrawApiRef.current = excalidrawApi;
+    if (!excalidrawApi) return;
     // Excalidraw calls this from its constructor, before mount, so the pending scene waits a tick.
     if (pendingSceneRef.current) {
       const pending = pendingSceneRef.current;

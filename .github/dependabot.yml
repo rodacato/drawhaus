@@ -15,6 +15,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Pinned to a `next` build. The stable 0.18.1 is older but sorts higher, so it would look like an update.
+      - dependency-name: "@excalidraw/excalidraw"
+        versions: ["<0.19.0"]
   - package-ecosystem: docker
     directory: "/apps/backend"
     schedule:

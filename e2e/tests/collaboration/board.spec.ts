@@ -37,6 +37,29 @@ test.describe("Board canvas", () => {
     expect(await liveElementIds(request, diagram.id)).toEqual([drawn]);
   });
 
+  test("a sticky note keeps its text after a reload", async ({ page, request }) => {
+    const { id } = await createDiagram(request, { title: "Sticky note" });
+    const board = new BoardPage(page);
+    await board.open(id);
+    await board.waitForEditorRole();
+
+    await page.getByTestId("toolbar-stickynote").click();
+    const spot = await board.canvasPoint(500, 250);
+    await page.mouse.click(spot.x, spot.y);
+    await page.keyboard.type("Remember");
+    await page.keyboard.press("Escape");
+    await board.waitUntilSaved();
+    await page.reload();
+    await board.waitForCanvas();
+
+    await expect
+      .poll(async () => (await board.elements()).map((e) => [e.type, e.text]))
+      .toEqual([
+        ["stickynote", undefined],
+        ["text", "Remember"],
+      ]);
+  });
+
   test("an edit made offline syncs once the connection returns", async ({
     page,
     context,

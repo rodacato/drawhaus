@@ -299,7 +299,7 @@ function ShareCanvas({
 
   return (
     <div className="relative h-screen w-screen">
-      <div className="pointer-events-none fixed left-4 top-3 z-20 flex flex-col gap-1">
+      <div className="pointer-events-none fixed left-4 top-3 z-20 flex flex-col gap-1 phone-editor:top-15">
         <div className="flex items-center gap-3">
           <div className="pointer-events-auto rounded-lg bg-surface-raised px-4 py-2 shadow-sm">
             <span className="text-lg font-medium text-text-primary">
@@ -363,7 +363,7 @@ function ShareCanvas({
         onPointerMove={collab.onPointerMove}
       >
         <ExcalidrawCanvas
-          excalidrawAPI={collab.onExcalidrawApi}
+          onExcalidrawAPI={collab.onExcalidrawApi}
           initialData={collab.initialData}
           onChange={collab.onChange}
           viewModeEnabled={collab.viewModeEnabled}

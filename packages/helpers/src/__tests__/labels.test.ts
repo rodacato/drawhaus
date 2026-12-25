@@ -19,6 +19,38 @@ describe("expandLabels", () => {
     assert.equal(text.y + text.height / 2, 90);
   });
 
+  it("binds the text to a sticky note", () => {
+    const [note, text] = expand({ ...box, type: "stickynote", label: { text: "Remember" } });
+
+    assert.deepEqual(note.boundElements, [{ type: "text", id: text.id }]);
+    assert.equal(text.containerId, "box");
+  });
+
+  it("keeps a long text of a sticky note off its margins and its date", () => {
+    const text = { text: "Validates the token and loads the permissions of the user. ".repeat(4) };
+    const [note, label] = expand({ ...box, type: "stickynote", height: 200, label: text });
+
+    assert.ok(label.width <= note.width - 32);
+    assert.ok(label.y >= note.y + 16);
+    assert.ok(label.y + label.height <= note.y + note.height - 36);
+    assert.ok(note.height > 200);
+    assert.equal(note.baseHeight, 200);
+    assert.equal(label.baseFontSize, 20);
+  });
+
+  it("gives a tiny sticky note the smallest size that the board draws", () => {
+    const [note, label] = expand({
+      ...box,
+      type: "stickynote",
+      width: 60,
+      height: 40,
+      label: { text: "Hi" },
+    });
+
+    assert.deepEqual([note.width, note.height], [75, 75]);
+    assert.equal(label.x + label.width / 2, note.x + 37.5);
+  });
+
   it("keeps the arrows bound to a shape", () => {
     const arrow = { type: "arrow", id: "a" };
     const [shape, text] = expand({ ...box, boundElements: [arrow], label: { text: "API" } });

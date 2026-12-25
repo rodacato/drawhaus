@@ -1,5 +1,4 @@
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import type { CaptureUpdateActionType } from "@excalidraw/excalidraw/store";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 export type ExcalidrawApi = ExcalidrawImperativeAPI;
 
@@ -7,6 +6,7 @@ export type ExcalidrawApi = ExcalidrawImperativeAPI;
 export const loadExcalidraw = () => import("@excalidraw/excalidraw");
 
 type SceneUpdate = Parameters<ExcalidrawApi["updateScene"]>[0];
+type CaptureUpdate = NonNullable<SceneUpdate["captureUpdate"]>;
 
 export type UntypedScene = {
   elements?: readonly unknown[];
@@ -14,10 +14,10 @@ export type UntypedScene = {
 };
 
 // Type-only on purpose: importing the runtime constant would pull Excalidraw into the entry bundle.
-const NEVER: CaptureUpdateActionType = "NEVER";
-const IMMEDIATELY: CaptureUpdateActionType = "IMMEDIATELY";
+const NEVER: CaptureUpdate = "NEVER";
+const IMMEDIATELY: CaptureUpdate = "IMMEDIATELY";
 
-function update(api: ExcalidrawApi, scene: UntypedScene, captureUpdate: CaptureUpdateActionType) {
+function update(api: ExcalidrawApi, scene: UntypedScene, captureUpdate: CaptureUpdate) {
   // Scenes arrive as JSON from the socket, REST or IndexedDB, so this is where they get typed.
   api.updateScene({ ...scene, captureUpdate } as unknown as SceneUpdate);
 }
@@ -42,17 +42,34 @@ export type ExportableScene = {
   files: object | null;
 };
 
-type ExportOptions = Parameters<Awaited<ReturnType<typeof loadExcalidraw>>["exportToBlob"]>[0];
+type ExportData = import("@excalidraw/excalidraw").ExportSceneData;
 
 const THUMBNAIL_SIZE = 300;
 
-/** Exports are always light, whatever theme the person has on. */
-function lightExport(scene: ExportableScene): ExportOptions {
+function exportData(scene: ExportableScene): ExportData {
   return {
-    elements: scene.elements as ExportOptions["elements"],
-    appState: { ...scene.appState, exportWithDarkMode: false },
-    files: scene.files as ExportOptions["files"],
+    elements: scene.elements as ExportData["elements"],
+    appState: scene.appState as ExportData["appState"],
+    files: scene.files as ExportData["files"],
   };
+}
+
+/**
+ * What the person chose in Excalidraw's own menus. The theme is left out on purpose: exports are
+ * always light, whatever theme the person has on.
+ */
+function frameAndBackground({ appState }: ExportableScene) {
+  const { exportBackground, frameRendering } = appState as Partial<AppState>;
+  const { enabled = true, ...frames } = frameRendering ?? {};
+  return {
+    ...(exportBackground === false && { canvasBackgroundColor: false as const }),
+    frames: enabled ? frames : { name: false, outline: false, clip: false },
+  };
+}
+
+function fileConfig(scene: ExportableScene) {
+  const { exportEmbedScene = false } = scene.appState as Partial<AppState>;
+  return { ...frameAndBackground(scene), embedScene: exportEmbedScene };
 }
 
 export function sceneOf(api: ExcalidrawApi): ExportableScene {
@@ -64,13 +81,17 @@ export function sceneOf(api: ExcalidrawApi): ExportableScene {
 }
 
 export async function exportPng(scene: ExportableScene): Promise<Blob> {
-  const { exportToBlob } = await loadExcalidraw();
-  return exportToBlob(lightExport(scene));
+  const { exportScene } = await loadExcalidraw();
+  return exportScene({ type: "png", data: exportData(scene), config: fileConfig(scene) });
 }
 
 export async function exportSvg(scene: ExportableScene): Promise<Blob> {
-  const { exportToSvg } = await loadExcalidraw();
-  const svg = await exportToSvg(lightExport(scene));
+  const { exportScene } = await loadExcalidraw();
+  const svg = await exportScene({
+    type: "svg",
+    data: exportData(scene),
+    config: fileConfig(scene),
+  });
   return new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
 }
 
@@ -78,14 +99,22 @@ export async function exportCanvas(
   scene: ExportableScene,
   maxWidthOrHeight: number,
 ): Promise<HTMLCanvasElement> {
-  const { exportToCanvas } = await loadExcalidraw();
-  return exportToCanvas({ ...lightExport(scene), maxWidthOrHeight });
+  const { exportScene } = await loadExcalidraw();
+  return exportScene({
+    type: "canvas",
+    data: exportData(scene),
+    config: { ...frameAndBackground(scene), maxWidthOrHeight },
+  });
 }
 
 /** A small PNG of the scene, as a data URL. */
 export async function exportThumbnail(scene: ExportableScene): Promise<string> {
-  const { exportToBlob } = await loadExcalidraw();
-  const blob = await exportToBlob({ ...lightExport(scene), maxWidthOrHeight: THUMBNAIL_SIZE });
+  const { exportScene } = await loadExcalidraw();
+  const blob = await exportScene({
+    type: "png",
+    data: exportData(scene),
+    config: { ...frameAndBackground(scene), maxWidthOrHeight: THUMBNAIL_SIZE },
+  });
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);

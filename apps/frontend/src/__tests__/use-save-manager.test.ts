@@ -10,9 +10,9 @@ import {
 } from "./_helpers/mock-socket";
 import type { Socket } from "socket.io-client";
 
-// Stub the heavy Excalidraw import (only exportToBlob is reached, and only via thumbnail path).
+// Stub the heavy Excalidraw import (only exportScene is reached, and only via thumbnail path).
 vi.mock("@excalidraw/excalidraw", () => ({
-  exportToBlob: vi.fn(async () => new Blob([""], { type: "image/png" })),
+  exportScene: vi.fn(async () => new Blob([""], { type: "image/png" })),
 }));
 
 // Stub the diagrams API surface useSaveManager hits (update + updateThumbnail).
@@ -367,6 +367,23 @@ describe("useSaveManager", () => {
         captureUpdate: "NEVER",
       }),
     );
+  });
+
+  test("does not save what belongs to the device, because the scene is shared", async () => {
+    const phone = {
+      preferredSelectionTool: { type: "lasso", initialized: true },
+      inputDevice: "touch",
+      minimapEnabled: true,
+    };
+    const api = createExcalidrawApiStub({ elements: [{ id: "x", version: 1 }] });
+    api.getAppState = vi.fn(() => ({ ...appStateBase, ...phone })) as never;
+    const { result } = renderSaveManager({ socket, api, socketConnected: false });
+    await act(async () => {
+      await result.current.flushSave();
+    });
+
+    const saved = vi.mocked(diagramsApi.update).mock.lastCall?.[1].appState;
+    expect(saved).toEqual(appStateBase);
   });
 
   test("flushSave forces a persist using the current scene state and returns true on success", async () => {

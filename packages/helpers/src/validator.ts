@@ -15,6 +15,7 @@ export interface ValidationResult {
 
 const VALID_TYPES = [
   "rectangle",
+  "stickynote",
   "text",
   "arrow",
   "line",
@@ -27,7 +28,16 @@ const VALID_TYPES = [
   "embeddable",
 ] as const;
 
-const BOX_TYPES = ["rectangle", "diamond", "ellipse", "image", "frame", "magicframe", "embeddable"];
+const BOX_TYPES = [
+  "rectangle",
+  "stickynote",
+  "diamond",
+  "ellipse",
+  "image",
+  "frame",
+  "magicframe",
+  "embeddable",
+];
 
 const DANGEROUS_KEYS = ["__proto__", "constructor", "prototype"];
 

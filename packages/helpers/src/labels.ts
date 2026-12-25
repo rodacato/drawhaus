@@ -7,7 +7,11 @@ const MAX_FONT_SIZE = 100;
 const EXCALIFONT = 5;
 const LINE_HEIGHT = 1.25;
 const PADDING = 5;
-const CAN_HOLD_TEXT = ["rectangle", "diamond", "ellipse", "arrow"];
+const NOTE_PADDING = 16;
+const NOTE_FOOTER = 20;
+const NOTE_MIN_SIZE = 75;
+const NOTE_MIN_FONT_SIZE = 16;
+const CAN_HOLD_TEXT = ["rectangle", "stickynote", "diamond", "ellipse", "arrow"];
 
 // Advance of each printable ASCII character in Excalifont, in hundredths of the font size.
 const ADVANCES = [
@@ -44,13 +48,14 @@ export function expandLabels(elements: unknown[]): unknown[] {
   });
 }
 
-function attachText(container: RawElement, label: RawElement): RawElement[] {
+function attachText(element: RawElement, label: RawElement): RawElement[] {
+  const container = isNote(element) ? withNoteSize(element) : element;
   const holdsText = canHoldText(container);
   const containerId = container.id ?? crypto.randomUUID();
   const textId = crypto.randomUUID();
-  const { lines, fontSize, width, height } = layOut(container, label);
+  const { lines, fontSize, requested, width, height } = layOut(container, label);
   const box = holdsText ? growToFit(container, height) : container;
-  const center = centerOf(box);
+  const center = centerOf(box, height);
 
   const text: RawElement = {
     type: "text",
@@ -63,6 +68,7 @@ function attachText(container: RawElement, label: RawElement): RawElement[] {
     text: lines.join("\n"),
     originalText: label.text,
     fontSize,
+    ...(isNote(container) && { baseFontSize: requested }),
     fontFamily: EXCALIFONT,
     lineHeight: LINE_HEIGHT,
     textAlign: "center",
@@ -89,7 +95,9 @@ function attachText(container: RawElement, label: RawElement): RawElement[] {
 function layOut(container: RawElement, label: RawElement) {
   const wanted = positive(label.fontSize) ?? DEFAULT_FONT_SIZE;
   const requested = Math.min(Math.max(wanted, MIN_FONT_SIZE), MAX_FONT_SIZE);
-  const sizes = [requested, ...SMALLER_FONT_SIZES.filter((size) => size < requested)];
+  const smallest = isNote(container) ? NOTE_MIN_FONT_SIZE : 0;
+  const smaller = SMALLER_FONT_SIZES.filter((size) => size < requested && size >= smallest);
+  const sizes = [requested, ...smaller];
 
   for (const fontSize of sizes) {
     const lines = wrap(label.text as string, fontSize, maxTextWidth(container, fontSize));
@@ -97,7 +105,7 @@ function layOut(container: RawElement, label: RawElement) {
     if (fontSize === sizes.at(-1) || growToFit(container, height) === container) {
       let width = 0;
       for (const line of lines) width = Math.max(width, measure(line, fontSize));
-      return { lines, fontSize, width, height };
+      return { lines, fontSize, requested, width, height };
     }
   }
   throw new Error("unreachable: the last font size always returns");
@@ -113,6 +121,17 @@ function isId(value: unknown): value is string {
 
 function boundRefs(el: RawElement): RawElement[] {
   return Array.isArray(el.boundElements) ? el.boundElements.filter(Boolean) : [];
+}
+
+function isNote(el: RawElement): boolean {
+  return el.type === "stickynote";
+}
+
+/** The board keeps `baseHeight` as the height that the note returns to when its text shrinks. */
+function withNoteSize(el: RawElement): RawElement {
+  const height = Math.max(el.height as number, NOTE_MIN_SIZE);
+  const width = Math.max(el.width as number, NOTE_MIN_SIZE);
+  return { ...el, width, height, baseHeight: positive(el.baseHeight) ?? height };
 }
 
 function isLinear(el: RawElement): boolean {
@@ -135,7 +154,11 @@ function maxTextWidth(el: RawElement, fontSize: number): number {
     }
     return Math.max((max - min) * 0.7, fontSize * 11);
   }
-  return Math.max((el.width as number) * innerRatio(el) - PADDING * 2, fontSize);
+  return Math.max((el.width as number) * innerRatio(el) - paddingOf(el) * 2, fontSize);
+}
+
+function paddingOf(el: RawElement): number {
+  return isNote(el) ? NOTE_PADDING : PADDING;
 }
 
 function innerRatio(el: RawElement): number {
@@ -144,18 +167,26 @@ function innerRatio(el: RawElement): number {
   return 1;
 }
 
+/** A note shows its date at the bottom. */
+function footerOf(el: RawElement): number {
+  return isNote(el) ? NOTE_FOOTER : 0;
+}
+
 /** Excalidraw makes a shape taller when its text does not fit. */
 function growToFit(el: RawElement, textHeight: number): RawElement {
   if (isLinear(el)) return el;
-  const needed = Math.ceil((textHeight + PADDING * 2) / innerRatio(el));
+  const needed = Math.ceil((textHeight + paddingOf(el) * 2 + footerOf(el)) / innerRatio(el));
   return needed > (el.height as number) ? { ...el, height: needed } : el;
 }
 
-function centerOf(el: RawElement): { x: number; y: number } {
+function centerOf(el: RawElement, textHeight: number): { x: number; y: number } {
   const x = el.x as number;
   const y = el.y as number;
   if (!isLinear(el)) {
-    return { x: x + (el.width as number) / 2, y: y + (el.height as number) / 2 };
+    const height = el.height as number;
+    const lowest = height - paddingOf(el) - footerOf(el) - textHeight / 2;
+    const middle = isNote(el) ? Math.min(height / 2, lowest) : height / 2;
+    return { x: x + (el.width as number) / 2, y: y + middle };
   }
   const points = el.points as [number, number][];
   const after = points[Math.floor(points.length / 2)];

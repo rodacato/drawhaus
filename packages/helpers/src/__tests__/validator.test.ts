@@ -69,6 +69,11 @@ describe("validateElements", () => {
     assert.equal(result.valid, true);
   });
 
+  it("accepts a sticky note", () => {
+    const note = { type: "stickynote", x: 0, y: 0, width: 200, height: 200, baseHeight: 200 };
+    assert.equal(validateElements([note]).valid, true);
+  });
+
   it("accepts elements with null optional fields (real Excalidraw format)", () => {
     const result = validateElements([
       {

@@ -76,7 +76,7 @@ export function ExcalidrawCanvas({ elements }: ExcalidrawCanvasProps) {
   return (
     <div style={{ width: "100%", height: "100%" }}>
       <Excalidraw
-        excalidrawAPI={handleApi}
+        onExcalidrawAPI={handleApi}
         theme="light"
         viewModeEnabled={false}
         UIOptions={{

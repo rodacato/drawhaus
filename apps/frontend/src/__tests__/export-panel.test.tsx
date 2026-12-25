@@ -3,10 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@excalidraw/excalidraw", () => ({
-  exportToBlob: async () => {
-    throw new Error("render failed");
-  },
-  exportToSvg: async () => {
+  exportScene: async () => {
     throw new Error("render failed");
   },
 }));
