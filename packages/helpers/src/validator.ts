@@ -25,19 +25,9 @@ const VALID_TYPES = [
   "frame",
   "magicframe",
   "embeddable",
-  "iframe",
 ] as const;
 
-const BOX_TYPES = [
-  "rectangle",
-  "diamond",
-  "ellipse",
-  "image",
-  "frame",
-  "magicframe",
-  "embeddable",
-  "iframe",
-];
+const BOX_TYPES = ["rectangle", "diamond", "ellipse", "image", "frame", "magicframe", "embeddable"];
 
 const DANGEROUS_KEYS = ["__proto__", "constructor", "prototype"];
 
