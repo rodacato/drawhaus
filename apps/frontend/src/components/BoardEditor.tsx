@@ -244,7 +244,7 @@ export default function BoardEditor({
       {/* Main content area */}
       <div className="relative flex-1 flex h-full min-w-0 overflow-hidden">
         {/* Top bar — floats over canvas */}
-        <div className="pointer-events-none absolute left-2 top-3 z-20 flex flex-col gap-1">
+        <div className="pointer-events-none absolute left-2 top-3 z-20 flex flex-col gap-1 phone-editor:top-15">
           <div className="flex h-10 items-stretch gap-3">
             {/* Title */}
             <div className="pointer-events-auto flex min-w-[250px] items-center rounded-lg bg-surface-raised px-4 shadow-sm">
@@ -327,7 +327,7 @@ export default function BoardEditor({
           onPointerMove={collab.onPointerMove}
         >
           <ExcalidrawCanvas
-            excalidrawAPI={collab.onExcalidrawApi}
+            onExcalidrawAPI={collab.onExcalidrawApi}
             initialData={collab.initialData}
             onChange={handleChange}
             objectsSnapModeEnabled={canvasPrefs.objectsSnapModeEnabled}

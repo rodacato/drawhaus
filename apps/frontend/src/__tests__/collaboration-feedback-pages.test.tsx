@@ -16,8 +16,8 @@ const live = vi.hoisted(() => ({
 
 vi.mock("@excalidraw/excalidraw", () => ({ restoreElements: (els: unknown[]) => els }));
 vi.mock("@/components/ExcalidrawCanvas", () => ({
-  ExcalidrawCanvas: ({ excalidrawAPI }: { excalidrawAPI?: (api: unknown) => void }) => {
-    excalidrawAPI?.(live.canvas);
+  ExcalidrawCanvas: ({ onExcalidrawAPI }: { onExcalidrawAPI?: (api: unknown) => void }) => {
+    onExcalidrawAPI?.(live.canvas);
     return <div data-testid="excalidraw-canvas" />;
   },
 }));

@@ -10,7 +10,7 @@ vi.mock("../lib/services/socket", () => ({
 
 vi.mock("@excalidraw/excalidraw", () => ({
   restoreElements: (els: unknown[]) => els,
-  exportToBlob: vi.fn(async () => new Blob([""], { type: "image/png" })),
+  exportScene: vi.fn(async () => new Blob([""], { type: "image/png" })),
 }));
 
 vi.mock("../api/diagrams", () => ({

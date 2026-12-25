@@ -37,13 +37,12 @@ export class BoardPage {
 
   async ensureEditable() {
     await expect(this.viewMode).toHaveCount(0);
-    await this.selectTool("selection");
+    // Not a click: on the active selection tool it would switch to the lasso.
+    await expect(this.page.getByTestId("toolbar-selection")).toBeVisible();
   }
 
-  async selectTool(tool: "selection" | "rectangle") {
-    await this.page
-      .locator("label.ToolIcon", { has: this.page.getByTestId(`toolbar-${tool}`) })
-      .click();
+  async selectTool(tool: "rectangle") {
+    await this.page.getByTestId(`toolbar-${tool}`).click();
   }
 
   async canvasPoint(x: number, y: number) {

@@ -19,7 +19,7 @@
     "@drawhaus/helpers": "*",
     "@drawhaus/mermaid-to-excalidraw": "*",
     "@drawhaus/plantuml-to-excalidraw": "*",
-    "@excalidraw/excalidraw": "^0.18.0",
+    "@excalidraw/excalidraw": "0.18.0-6917251",
     "@sentry/react": "^11.28.0",
     "axios": "^1.22.0",
     "dagre": "^0.8.5",

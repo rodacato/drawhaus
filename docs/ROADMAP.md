@@ -31,7 +31,7 @@ Shipped and working in production. See [CHANGELOG.md](../CHANGELOG.md) for full 
 
 | Area                | Capabilities                                                                                                                                                                                                                                                                                                                                                                                        | Since |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| **Editor**          | Excalidraw engine, auto-save, thumbnails, object snapping, canvas settings (grid, background)                                                                                                                                                                                                                                                                                                       | v0.1  |
+| **Editor**          | Excalidraw engine, sticky notes, minimap, auto-save, thumbnails, object snapping, canvas settings (grid, background)                                                                                                                                                                                                                                                                                | v0.1  |
 | **Collaboration**   | Concurrent multi-user editing (element-level merge, [ADR-022](adr/022-concurrent-editing-over-lock.md)), delta updates, real-time cursors + presence, viewport follow, raise hand signaling, threaded comments with resolve workflow, comment reactions, server-side merge with PostgreSQL transactions                                                                                             | v0.1  |
 | **Templates**       | 7 built-in templates, custom templates with workspace sharing, template picker, My Templates view, category filtering, usage tracking                                                                                                                                                                                                                                                               | v0.9  |
 | **Diagram as Code** | Mermaid + PlantUML live import → editable Excalidraw elements, live SVG preview, replace/append toggle, custom converters for 14+ diagram types                                                                                                                                                                                                                                                     | v0.9  |
@@ -132,17 +132,18 @@ Architectural decisions that shaped Drawhaus. Full ADRs in [`docs/adr/`](adr/).
 
 Other decisions not warranting a full ADR:
 
-| Decision                                   | Chosen                                       | Why                                                                    |
-| ------------------------------------------ | -------------------------------------------- | ---------------------------------------------------------------------- |
-| Axios over fetch                           | Interceptors, base URL, `withCredentials`    | Cleaner error handling across the app                                  |
-| No global state library                    | AuthContext + local state                    | App has no complex global state needs                                  |
-| Resend for email                           | Simple API, good DX                          | Transactional email for invites + password reset                       |
-| Setup wizard over manual .env              | Wizard for feature config, env for infra     | Reduces deploy friction; validates credentials before saving           |
-| Tags per-user, not per-workspace           | Personal organization                        | Industry standard; tags are a personal view, not shared state          |
-| Lazy personal workspace                    | Created on first `/api/workspaces` list call | No migration code; existing users get personal workspace on next login |
-| Landing page: badges over comparison table | Friendly "plus" framing                      | Avoid adversarial positioning against Excalidraw (same engine)         |
-| Screenshots: automated Playwright          | Regenerable on UI changes                    | Prevents stale marketing assets                                        |
-| Gist auth: per-user PAT, not OAuth         | Simpler, no GitHub OAuth app needed          | User manages their own token; encrypted with existing ENCRYPTION_KEY   |
+| Decision                                   | Chosen                                       | Why                                                                                        |
+| ------------------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Axios over fetch                           | Interceptors, base URL, `withCredentials`    | Cleaner error handling across the app                                                      |
+| No global state library                    | AuthContext + local state                    | App has no complex global state needs                                                      |
+| Resend for email                           | Simple API, good DX                          | Transactional email for invites + password reset                                           |
+| Setup wizard over manual .env              | Wizard for feature config, env for infra     | Reduces deploy friction; validates credentials before saving                               |
+| Tags per-user, not per-workspace           | Personal organization                        | Industry standard; tags are a personal view, not shared state                              |
+| Lazy personal workspace                    | Created on first `/api/workspaces` list call | No migration code; existing users get personal workspace on next login                     |
+| Landing page: badges over comparison table | Friendly "plus" framing                      | Avoid adversarial positioning against Excalidraw (same engine)                             |
+| Excalidraw `next` build, exact version     | Snapshot of upstream master, moved by hand   | Stable has had no release with sticky notes or the minimap; back to stable when 0.19 ships |
+| Screenshots: automated Playwright          | Regenerable on UI changes                    | Prevents stale marketing assets                                                            |
+| Gist auth: per-user PAT, not OAuth         | Simpler, no GitHub OAuth app needed          | User manages their own token; encrypted with existing ENCRYPTION_KEY                       |
 
 ---
 

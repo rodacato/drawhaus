@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A sibling editor in its phone layout, whose menu button sits in the top left corner. */
+@custom-variant phone-editor (:has(> * .excalidraw--mobile) > &);
+
 /* Static export keeps brand roles available to plain CSS integration as well as utilities. */
 @theme static {
   /* Ocean Ink presentation roles — design/brand/README.md.
@@ -143,10 +146,6 @@
 .excalidraw {
   width: 100% !important;
   height: 100% !important;
-}
-
-.excalidraw .App-menu_top .buttonList {
-  gap: 4px;
 }
 
 .excalidraw-wrapper {

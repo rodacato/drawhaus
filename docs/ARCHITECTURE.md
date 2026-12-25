@@ -72,7 +72,7 @@ Real-time collaboration uses Socket.IO with msgpack encoding (~30% smaller than 
 | Build tool         | Vite                                     | Fast HMR, ESM-native, simple config                                                                        |
 | Styling            | Tailwind CSS 4                           | Utility-first, rapid iteration                                                                             |
 | Router             | React Router v7                          | Standard for React SPAs                                                                                    |
-| Editor             | @excalidraw/excalidraw v0.18             | The whole point — best open-source drawing tool                                                            |
+| Editor             | @excalidraw/excalidraw v0.18 next        | The whole point — best open-source drawing tool                                                            |
 | Auth               | Session cookies (httpOnly, SameSite=Lax) | Simple, secure, no JWT complexity ([ADR-017])                                                              |
 | Validation         | Zod                                      | Runtime + compile-time safety on all inputs                                                                |
 | Email              | Resend                                   | Simple API, good DX. Optional — logs to console if not configured                                          |

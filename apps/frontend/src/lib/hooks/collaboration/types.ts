@@ -51,7 +51,7 @@ export type CollaborationState = {
   flushSave: () => Promise<boolean>;
   excalidrawApiRef: React.MutableRefObject<ExcalidrawApi | null>;
   socketRef: React.MutableRefObject<import("socket.io-client").Socket | null>;
-  onExcalidrawApi: (api: ExcalidrawApi) => void;
+  onExcalidrawApi: (api: ExcalidrawApi | null) => void;
   onChange: (elements: readonly unknown[], appState: Record<string, unknown>) => void;
   onPointerMove: (e: { clientX: number; clientY: number }) => void;
   // Edit lock

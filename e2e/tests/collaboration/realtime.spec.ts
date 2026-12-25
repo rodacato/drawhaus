@@ -205,7 +205,7 @@ test.describe("Real-time collaboration", () => {
     await expect.poll(() => ownerBoard.elementIds()).toHaveLength(3);
     const second = (await ownerBoard.elementIds()).find((id) => id !== first && id !== theirs);
 
-    await ownerBoard.page.keyboard.press("Control+z");
+    await ownerBoard.page.keyboard.press("ControlOrMeta+z");
 
     await expect.poll(() => ownerBoard.elementIds()).not.toContain(second);
     const afterUndo = await ownerBoard.elementIds();

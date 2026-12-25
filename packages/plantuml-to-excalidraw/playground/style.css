@@ -400,10 +400,6 @@ body {
   /* Hide collaboration/menu buttons in playground */
 }
 
-.right-panel .excalidraw .App-menu_top .buttonList {
-  /* Keep top menu compact */
-}
-
 /* ── Responsive ─────────────────────────────────── */
 
 @media (max-width: 900px) {

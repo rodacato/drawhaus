@@ -6,6 +6,10 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- **Sticky notes, a minimap and a new mobile toolbar in the editor**, from a newer version of Excalidraw. `/v1` accepts the `stickynote` element.
+
 ### Fixed
 
 - **A `label` sent to `/v1` now shows on the board.** The API accepted it on shapes and arrows, but the board drew them empty. It is now saved as a text element bound to its shape, so it can be edited. A `label` without a `text` is rejected with a 400. Diagrams saved before this version keep their empty shapes until they are written again.
@@ -14,6 +18,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Changed
 
+- **The editor runs on an unreleased build of Excalidraw** (`0.18.0-6917251`), because the last stable release does not have these features. **Make a database backup before you deploy this version:** the previous one does not know sticky notes, so going back to it loses them. Boards that were open during the deploy must be reloaded, because the old editor stops when someone else adds a sticky note.
 - **Both production containers run without root.** The backend runs as `node` and the frontend's nginx as `nginx`, still on port 80. An existing server must change the owner of its backend volumes **before** deploying this version, or database backups stop with only a log line to show for it; see [Upgrading a server whose backend ran as root](docs/guides/kamal-deploy.md#upgrading-a-server-whose-backend-ran-as-root).
 - **Semgrep and Trivy findings now block a pull request.** Both jobs used to pass whatever they found. Accepted findings are suppressed next to the code, each with its reason.
 

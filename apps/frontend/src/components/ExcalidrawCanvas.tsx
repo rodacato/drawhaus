@@ -1,8 +1,8 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback } from "react";
 import type { ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import { useTheme } from "@/contexts/ThemeContext";
-import { loadExcalidraw } from "@/lib/excalidraw";
+import { loadExcalidraw, type ExcalidrawApi } from "@/lib/excalidraw";
 
 const ExcalidrawLazy = lazy(async () => {
   const { Excalidraw } = await loadExcalidraw();
@@ -10,7 +10,7 @@ const ExcalidrawLazy = lazy(async () => {
 });
 
 type ExcalidrawCanvasProps = Readonly<
-  Pick<ExcalidrawProps, "excalidrawAPI" | "viewModeEnabled" | "objectsSnapModeEnabled">
+  Pick<ExcalidrawProps, "onExcalidrawAPI" | "viewModeEnabled" | "objectsSnapModeEnabled">
 > & {
   // Scenes are untyped JSON in the rest of the app, so these two are cast below.
   readonly initialData: {
@@ -20,8 +20,23 @@ type ExcalidrawCanvasProps = Readonly<
   readonly onChange?: (elements: readonly unknown[], appState: Record<string, unknown>) => void;
 };
 
-export function ExcalidrawCanvas({ initialData, onChange, ...props }: ExcalidrawCanvasProps) {
+export function ExcalidrawCanvas({
+  initialData,
+  onChange,
+  onExcalidrawAPI,
+  ...props
+}: ExcalidrawCanvasProps) {
   const { theme } = useTheme();
+
+  const handleApi = useCallback(
+    (api: ExcalidrawApi | null) => {
+      // The e2e tests read the scene from here; a production build drops this line.
+      if (import.meta.env.DEV) Object.assign(window, { drawhausCanvas: api });
+      onExcalidrawAPI?.(api);
+    },
+    [onExcalidrawAPI],
+  );
+
   return (
     <Suspense
       fallback={
@@ -32,6 +47,7 @@ export function ExcalidrawCanvas({ initialData, onChange, ...props }: Excalidraw
     >
       <ExcalidrawLazy
         {...props}
+        onExcalidrawAPI={handleApi}
         initialData={initialData as ExcalidrawInitialDataState}
         onChange={onChange as ExcalidrawProps["onChange"]}
         theme={theme}

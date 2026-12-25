@@ -126,6 +126,10 @@ export function useSaveManager({
           gridModeEnabled: _3,
           gridSize: _4,
           objectsSnapModeEnabled: _5,
+          // These follow the device, and the scene is shared: a phone would hand its lasso to everyone.
+          preferredSelectionTool: _6,
+          inputDevice: _7,
+          minimapEnabled: _8,
           ...restAppState
         } = appState;
         const sanitizedAppState = jsonSafe(restAppState);
