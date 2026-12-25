@@ -393,6 +393,76 @@ describe("/v1/diagrams element text", () => {
   });
 });
 
+describe("/v1/diagrams element labels", () => {
+  const box = { id: "box", type: "rectangle", x: 0, y: 0, width: 200, height: 80 };
+
+  test("turns a label into bound text once, also when the diagram is written back", async () => {
+    const app = createApp();
+
+    const created = await api(app)
+      .post("/v1/diagrams")
+      .send({ elements: [{ ...box, label: { text: "API" } }] });
+    assert.equal(created.status, 201);
+    const { id, elements } = created.body.data;
+    assert.deepEqual(
+      elements.map((el: Record<string, unknown>) => [el.type, el.text, el.containerId]),
+      [
+        ["rectangle", undefined, undefined],
+        ["text", "API", "box"],
+      ],
+    );
+
+    const written = await api(app).patch(`/v1/diagrams/${id}`).send({ elements });
+    assert.equal(written.status, 200);
+    assert.deepEqual(written.body.data.elements, elements);
+  });
+
+  test("turns a label into bound text on update", async () => {
+    const app = createApp();
+    const { body } = await api(app).post("/v1/diagrams").send({ title: "Test" });
+
+    const res = await api(app)
+      .patch(`/v1/diagrams/${body.data.id}`)
+      .send({ elements: [{ ...box, label: { text: "Queue" } }] });
+
+    assert.equal(res.body.data.elements[1].text, "Queue");
+  });
+
+  test("rejects a label that has no text", async () => {
+    const res = await api(createApp())
+      .post("/v1/diagrams")
+      .send({ elements: [{ ...box, label: "API" }] });
+
+    assert.equal(res.status, 400);
+    assert.equal(res.body.details[0].field, "label");
+  });
+});
+
+describe("/v1/diagrams element types", () => {
+  test("keeps frames and embeds unchanged when a diagram is read and written back", async () => {
+    const app = createApp();
+    const size = { x: 0, y: 0, width: 300, height: 200 };
+    const elements = [
+      { id: "f", type: "frame", name: "Backend", ...size },
+      { id: "m", type: "magicframe", name: null, ...size },
+      { id: "e", type: "embeddable", link: "https://example.com", ...size },
+      { id: "i", type: "iframe", ...size },
+      { id: "r", type: "rectangle", frameId: "f", ...size },
+    ];
+
+    const created = await api(app).post("/v1/diagrams").send({ elements });
+    assert.equal(created.status, 201);
+    const { id } = created.body.data;
+    const read = await api(app).get(`/v1/diagrams/${id}`);
+    const written = await api(app)
+      .patch(`/v1/diagrams/${id}`)
+      .send({ elements: read.body.data.elements });
+
+    assert.equal(written.status, 200);
+    assert.deepEqual(written.body.data.elements, elements);
+  });
+});
+
 describe("/v1/diagrams pagination", () => {
   test("supports limit and offset", async () => {
     const app = createApp();

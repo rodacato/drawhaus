@@ -6,6 +6,11 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+- **A `label` sent to `/v1` now shows on the board.** The API accepted it on shapes and arrows, but the board drew them empty. It is now saved as a text element bound to its shape, so it can be edited. A `label` without a `text` is rejected with a 400. Diagrams saved before this version keep their empty shapes until they are written again.
+- **`/v1` accepts frames and embeds.** Reading a diagram with a frame and writing it back returned a 400.
+
 ### Changed
 
 - **Both production containers run without root.** The backend runs as `node` and the frontend's nginx as `nginx`, still on port 80. An existing server must change the owner of its backend volumes **before** deploying this version, or database backups stop with only a log line to show for it; see [Upgrading a server whose backend ran as root](docs/guides/kamal-deploy.md#upgrading-a-server-whose-backend-ran-as-root).
