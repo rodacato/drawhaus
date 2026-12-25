@@ -10,6 +10,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 - **A `label` sent to `/v1` now shows on the board.** The API accepted it on shapes and arrows, but the board drew them empty. It is now saved as a text element bound to its shape, so it can be edited. A `label` without a `text` is rejected with a 400. Diagrams saved before this version keep their empty shapes until they are written again.
 - **`/v1` accepts frames and embeds.** Reading a diagram with a frame and writing it back returned a 400.
+- **Importing Mermaid no longer loses part of the diagram.** Flowcharts, sequence, class, state and ER diagrams now use the converter from Excalidraw instead of our own parsers, which dropped what they did not understand without a warning: `A & B --> C`, statements separated by `;`, the `@{ shape: … }` syntax, colors, notes, namespaces and messages inside a `rect`. Diagrams now import in black and white unless the code sets colors. Mindmaps keep our converter.
 
 ### Changed
 

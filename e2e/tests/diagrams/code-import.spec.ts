@@ -94,6 +94,17 @@ test.describe("Code Import Panel", () => {
       .toEqual(expect.arrayContaining(["text:A", "text:B"]));
   });
 
+  test("Add to Canvas keeps every node of an edge joined with &", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await openCodeImport(page, request);
+
+    const board = await importMermaid(page, "flowchart LR\n    A & B --> C & D");
+
+    await expect
+      .poll(() => sceneSummary(board))
+      .toEqual(expect.arrayContaining(["text:A", "text:B", "text:C", "text:D"]));
+  });
+
   test("closes panel on Escape", async ({ page, request }) => {
     await openCodeImport(page, request);
 

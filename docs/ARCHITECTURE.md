@@ -424,7 +424,7 @@ Shared by the backend, the frontend and the converters. Core exports:
 ### Diagram-as-Code Converters
 
 - **@drawhaus/plantuml-to-excalidraw**: 14+ diagram types → editable elements
-- **@drawhaus/mermaid-to-excalidraw**: 10+ diagram types → editable elements
+- **@drawhaus/mermaid-to-excalidraw**: wraps the converter from Excalidraw and adds an editable mindmap. A type gets its own converter only when upstream returns it as an image
 
 Both used by the frontend's Live Import feature and available as standalone packages.
 

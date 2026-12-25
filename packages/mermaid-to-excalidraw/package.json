@@ -1,7 +1,7 @@
 {
   "name": "@drawhaus/mermaid-to-excalidraw",
   "version": "0.1.0",
-  "description": "Convert Mermaid diagrams to Excalidraw elements with gradual custom converter support",
+  "description": "Convert Mermaid diagrams to Excalidraw elements with the upstream converter, plus an editable mindmap",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -26,7 +26,6 @@
     "playground:build": "vite build --config playground/vite.config.ts"
   },
   "dependencies": {
-    "@drawhaus/helpers": "*",
     "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
     "mermaid": "^12.4.1"
   },
@@ -36,6 +35,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^30.1.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tsup": "^9.0.0",
