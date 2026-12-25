@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expandLabels } from "../labels.js";
+import { validateElements } from "../validator.js";
 
 type El = Record<string, any>;
 const expand = (...elements: El[]) => expandLabels(elements) as El[];
@@ -45,23 +46,55 @@ describe("expandLabels", () => {
 
   it("wraps a long label and makes the shape taller to hold it", () => {
     const label = "Validates the token and loads the permissions of the user";
-    const [shape, text] = expand({ ...box, height: 40, label: { text: label } });
+    const [shape, text] = expand({ ...box, width: 100, height: 40, label: { text: label } });
 
     assert.ok(text.text.split("\n").length > 1);
     assert.equal(text.originalText, label);
-    assert.ok(text.width <= box.width - 10);
+    assert.ok(text.width <= 90);
     assert.ok(shape.height >= text.height + 10);
   });
 
-  it("replaces the text that the shape already holds", () => {
-    const first = expand({ ...box, label: { text: "Old" } });
-    const second = expand({ ...first[0], label: { text: "New" } }, first[1]);
+  it("uses a smaller font before it makes the shape taller", () => {
+    const label = { text: "Loads the permissions of the user" };
+    const [shape, text] = expand({ ...box, height: 40, label });
+
+    assert.equal(shape.height, 40);
+    assert.ok(text.fontSize < 20);
+    assert.ok(text.height <= 30);
+  });
+
+  it("keeps the text that a shape already holds, and drops the label", () => {
+    const typed = { id: "t", type: "text", x: 0, y: 0, text: "Gateway" };
+    const label = { text: "API" };
+
+    const byContainer = { ...typed, containerId: "box" };
+    assert.deepEqual(expand({ ...box, label }, byContainer), [box, byContainer]);
+
+    const bound = { ...box, boundElements: [{ type: "text", id: "t" }] };
+    assert.deepEqual(expand({ ...bound, label }, typed), [bound, typed]);
+  });
+
+  it("does not take a text without id for the text of the shape", () => {
+    const free = { type: "text", x: 0, y: 0, text: "free" };
+    const shape = { ...box, boundElements: [{ type: "arrow" }], label: { text: "API" } };
 
     assert.deepEqual(
-      second.map((el) => el.id),
-      first.map((el) => el.id),
+      expand(shape, free).map((el) => el.text),
+      [undefined, "API", "free"],
     );
-    assert.equal(second[1].text, "New");
+  });
+
+  it("measures a Korean syllable as one character", () => {
+    const [, text] = expand({ ...box, label: { text: "한국어" } });
+
+    assert.equal(text.width, 60);
+  });
+
+  it("produces elements that are valid when they are written back", () => {
+    const [shape, text] = expand({ ...box, label: { text: "x".repeat(2000) } });
+
+    assert.ok(text.text.length > 2000);
+    assert.deepEqual(validateElements([shape, text]).errors, []);
   });
 
   it("gives an id to a labeled shape that has none", () => {

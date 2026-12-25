@@ -1,6 +1,7 @@
 type RawElement = Record<string, unknown>;
 
 const DEFAULT_FONT_SIZE = 20;
+const SMALLER_FONT_SIZES = [16, 12];
 const EXCALIFONT = 5;
 const LINE_HEIGHT = 1.25;
 const PADDING = 5;
@@ -18,53 +19,38 @@ const ADVANCES = [
  * Replaces the `label` of each element with the text element that the board draws. Excalidraw
  * ignores `label` when it loads a scene, so an element that keeps it shows no text.
  *
- * The label wins over a text that the element already holds. Expects validated elements and
- * does not change them.
+ * An element that already holds a text keeps it and only loses the label: scenes saved before
+ * labels were expanded still carry them, and someone may have typed over the empty shape.
+ *
+ * Expects validated elements and does not change them.
  */
 export function expandLabels(elements: unknown[]): unknown[] {
   const raw = elements as RawElement[];
-  const texts = new Map(
-    raw.filter((el) => el.type === "text" && !el.isDeleted).map((el) => [el.id, el]),
-  );
-  const replaced = new Set<RawElement>();
+  const texts = raw.filter((el) => el.type === "text" && !el.isDeleted);
+  const textIds = new Set<unknown>(texts.map((el) => el.id).filter(isId));
+  const containerIds = new Set<unknown>(texts.map((el) => el.containerId).filter(isId));
 
-  const expanded = raw.flatMap((el) => {
+  return raw.flatMap((el) => {
     if (el.isDeleted || !("label" in el)) return [el];
 
     const { label, ...container } = el;
     const { text } = (label ?? {}) as RawElement;
-    if (typeof text !== "string" || !text.trim()) return [container];
+    const holdsText = containerIds.has(el.id) || boundRefs(el).some((ref) => textIds.has(ref.id));
+    if (holdsText || typeof text !== "string" || !text.trim()) return [container];
 
-    const current = boundRefs(el)
-      .map((ref) => texts.get(ref.id))
-      .find(Boolean);
-    if (current) replaced.add(current);
-
-    return attachText(container, label as RawElement, current);
+    return attachText(container, label as RawElement);
   });
-
-  return expanded.filter((el) => !replaced.has(el));
 }
 
-function attachText(
-  container: RawElement,
-  label: RawElement,
-  current: RawElement | undefined,
-): RawElement[] {
-  const holdsText = CAN_HOLD_TEXT.includes(container.type as string);
+function attachText(container: RawElement, label: RawElement): RawElement[] {
+  const canHoldText = CAN_HOLD_TEXT.includes(container.type as string);
   const containerId = container.id ?? crypto.randomUUID();
-  const textId = current?.id ?? crypto.randomUUID();
-  const fontSize = positive(label.fontSize) ?? DEFAULT_FONT_SIZE;
-  const originalText = label.text as string;
-  const lines = wrap(originalText, fontSize, maxTextWidth(container, fontSize));
-  const width = Math.max(...lines.map((line) => measure(line, fontSize)));
-  const height = lines.length * fontSize * LINE_HEIGHT;
-
-  const box = holdsText ? growToFit(container, height) : container;
+  const textId = crypto.randomUUID();
+  const { lines, fontSize, width, height } = layOut(container, label);
+  const box = canHoldText ? growToFit(container, height) : container;
   const center = centerOf(box);
 
   const text: RawElement = {
-    ...current,
     type: "text",
     id: textId,
     x: center.x - width / 2,
@@ -73,9 +59,9 @@ function attachText(
     height,
     angle: isLinear(container) ? 0 : (container.angle ?? 0),
     text: lines.join("\n"),
-    originalText,
+    originalText: label.text,
     fontSize,
-    fontFamily: positive(label.fontFamily) ?? EXCALIFONT,
+    fontFamily: EXCALIFONT,
     lineHeight: LINE_HEIGHT,
     textAlign: "center",
     verticalAlign: "middle",
@@ -84,15 +70,36 @@ function attachText(
     opacity: container.opacity ?? 100,
     groupIds: container.groupIds ?? [],
     frameId: container.frameId ?? null,
-    containerId: holdsText ? containerId : null,
+    containerId: canHoldText ? containerId : null,
   };
-  if (!holdsText) return [container, text];
+  if (!canHoldText) return [container, text];
 
-  const others = boundRefs(container).filter((ref) => ref.type !== "text");
-  return [
-    { ...box, id: containerId, boundElements: [...others, { type: "text", id: textId }] },
-    text,
-  ];
+  const boundElements = [...boundRefs(container), { type: "text", id: textId }];
+  return [{ ...box, id: containerId, boundElements }, text];
+}
+
+/**
+ * Prefers a smaller font to a taller shape: the client placed its arrows and the other shapes
+ * around the size that it sent.
+ */
+function layOut(container: RawElement, label: RawElement) {
+  const requested = positive(label.fontSize) ?? DEFAULT_FONT_SIZE;
+  const sizes = [requested, ...SMALLER_FONT_SIZES.filter((size) => size < requested)];
+
+  for (const fontSize of sizes) {
+    const lines = wrap(label.text as string, fontSize, maxTextWidth(container, fontSize));
+    const height = lines.length * fontSize * LINE_HEIGHT;
+    if (fontSize === sizes.at(-1) || growToFit(container, height) === container) {
+      let width = 0;
+      for (const line of lines) width = Math.max(width, measure(line, fontSize));
+      return { lines, fontSize, width, height };
+    }
+  }
+  throw new Error("unreachable: the last font size always returns");
+}
+
+function isId(value: unknown): value is string {
+  return typeof value === "string";
 }
 
 function boundRefs(el: RawElement): RawElement[] {
@@ -152,9 +159,18 @@ function measure(text: string, fontSize: number): number {
   return (hundredths * fontSize) / 100;
 }
 
+const otherAdvances = new Map<string, number>();
+
 function advanceOf(char: string): number {
-  const known = ADVANCES[char.charCodeAt(0) - 32];
+  const known = ADVANCES[char.charCodeAt(0) - 32] ?? otherAdvances.get(char);
   if (known !== undefined) return known;
+
+  const advance = readAdvance(char);
+  otherAdvances.set(char, advance);
+  return advance;
+}
+
+function readAdvance(char: string): number {
   // An accented letter is as wide as its base letter; a combining mark on its own takes no room.
   if (/^\p{M}/u.test(char)) return 0;
   return ADVANCES[char.normalize("NFD").charCodeAt(0) - 32] ?? 100;
@@ -165,6 +181,8 @@ function wrap(text: string, fontSize: number, maxWidth: number): string[] {
   const space = measure(" ", fontSize);
 
   return text.split("\n").flatMap((paragraph) => {
+    if (!paragraph) return [paragraph];
+
     const lines: string[] = [];
     let line = "";
     let lineWidth = 0;
