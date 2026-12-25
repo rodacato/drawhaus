@@ -33,15 +33,15 @@
   "devDependencies": {
     "@excalidraw/excalidraw": "^0.18.0",
     "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "peggy": "^5.1.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tsup": "^9.0.0",
-    "tsx": "^4.19.4",
-    "vite": "^8.4.1"
+    "tsx": "^4.23.16",
+    "vite": "^8.4.4"
   },
   "engines": {
     "node": ">=24.22.1"
