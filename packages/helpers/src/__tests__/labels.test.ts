@@ -97,6 +97,33 @@ describe("expandLabels", () => {
     assert.deepEqual(validateElements([shape, text]).errors, []);
   });
 
+  it("writes a long label of an image in a way that can be written back", () => {
+    const image = { ...box, type: "image", width: 20, label: { text: "x".repeat(2000) } };
+
+    assert.deepEqual(validateElements(expand(image)).errors, []);
+  });
+
+  it("replaces the reference to a text that no longer exists", () => {
+    const deleted = { id: "t", type: "text", x: 0, y: 0, text: "old", isDeleted: true };
+    const boundElements = [{ type: "text", id: "t" }];
+    const [shape, text] = expand({ ...box, boundElements, label: { text: "API" } }, deleted);
+
+    assert.deepEqual(shape.boundElements, [{ type: "text", id: text.id }]);
+  });
+
+  it("keeps the font size of a label between 8 and 100", () => {
+    const points = [
+      [0, 0],
+      [100, 0],
+    ];
+    const sizeOf = (fontSize: number) =>
+      expand({ id: "a", type: "arrow", x: 0, y: 0, points, label: { text: "go", fontSize } })[1]
+        .fontSize;
+
+    assert.equal(sizeOf(1e308), 100);
+    assert.equal(sizeOf(0.001), 8);
+  });
+
   it("gives an id to a labeled shape that has none", () => {
     const { id: _id, ...anonymous } = box;
     const [shape, text] = expand({ ...anonymous, label: { text: "API" } });
