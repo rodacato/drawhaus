@@ -27,7 +27,8 @@
   },
   "dependencies": {
     "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
-    "mermaid": "^12.4.1"
+    "mermaid": "^12.4.1",
+    "pele": "1.13.0"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "^0.18.0",
