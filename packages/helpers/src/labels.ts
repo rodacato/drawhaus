@@ -2,6 +2,8 @@ type RawElement = Record<string, unknown>;
 
 const DEFAULT_FONT_SIZE = 20;
 const SMALLER_FONT_SIZES = [16, 12];
+const MIN_FONT_SIZE = 8;
+const MAX_FONT_SIZE = 100;
 const EXCALIFONT = 5;
 const LINE_HEIGHT = 1.25;
 const PADDING = 5;
@@ -43,11 +45,11 @@ export function expandLabels(elements: unknown[]): unknown[] {
 }
 
 function attachText(container: RawElement, label: RawElement): RawElement[] {
-  const canHoldText = CAN_HOLD_TEXT.includes(container.type as string);
+  const holdsText = canHoldText(container);
   const containerId = container.id ?? crypto.randomUUID();
   const textId = crypto.randomUUID();
   const { lines, fontSize, width, height } = layOut(container, label);
-  const box = canHoldText ? growToFit(container, height) : container;
+  const box = holdsText ? growToFit(container, height) : container;
   const center = centerOf(box);
 
   const text: RawElement = {
@@ -70,11 +72,13 @@ function attachText(container: RawElement, label: RawElement): RawElement[] {
     opacity: container.opacity ?? 100,
     groupIds: container.groupIds ?? [],
     frameId: container.frameId ?? null,
-    containerId: canHoldText ? containerId : null,
+    containerId: holdsText ? containerId : null,
   };
-  if (!canHoldText) return [container, text];
+  if (!holdsText) return [container, text];
 
-  const boundElements = [...boundRefs(container), { type: "text", id: textId }];
+  // The board takes the first text of the list, so one that no longer exists would hide this one.
+  const others = boundRefs(container).filter((ref) => ref.type !== "text");
+  const boundElements = [...others, { type: "text", id: textId }];
   return [{ ...box, id: containerId, boundElements }, text];
 }
 
@@ -83,7 +87,8 @@ function attachText(container: RawElement, label: RawElement): RawElement[] {
  * around the size that it sent.
  */
 function layOut(container: RawElement, label: RawElement) {
-  const requested = positive(label.fontSize) ?? DEFAULT_FONT_SIZE;
+  const wanted = positive(label.fontSize) ?? DEFAULT_FONT_SIZE;
+  const requested = Math.min(Math.max(wanted, MIN_FONT_SIZE), MAX_FONT_SIZE);
   const sizes = [requested, ...SMALLER_FONT_SIZES.filter((size) => size < requested)];
 
   for (const fontSize of sizes) {
@@ -96,6 +101,10 @@ function layOut(container: RawElement, label: RawElement) {
     }
   }
   throw new Error("unreachable: the last font size always returns");
+}
+
+function canHoldText(el: RawElement): boolean {
+  return CAN_HOLD_TEXT.includes(el.type as string);
 }
 
 function isId(value: unknown): value is string {
@@ -114,8 +123,9 @@ function positive(value: unknown): number | undefined {
   return typeof value === "number" && value > 0 ? value : undefined;
 }
 
-/** The room that Excalidraw gives to a text inside each shape. */
+/** The room that Excalidraw gives to a text inside each shape. A free text has no limit. */
 function maxTextWidth(el: RawElement, fontSize: number): number {
+  if (!canHoldText(el)) return Infinity;
   if (isLinear(el)) {
     let min = Infinity;
     let max = -Infinity;
