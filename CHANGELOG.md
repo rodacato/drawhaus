@@ -14,6 +14,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 ### Removed
 
 - **The `@rodacato/drawhaus-mcp` package.** It made agents compute raw Excalidraw coordinates and needed a GitHub token to install. Releases no longer publish it; versions already on GitHub Packages keep working against `/v1/`, without support. An MCP endpoint served by the backend will replace it ([ADR-033](docs/adr/033-mcp-over-http-in-the-backend.md)). Until then, agents use the REST API.
+- **The Billing tab in Settings.** It only said that a self-hosted instance has nothing to bill. An old link to it opens Profile.
 
 ---
 
