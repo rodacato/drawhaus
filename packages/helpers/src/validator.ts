@@ -22,7 +22,22 @@ const VALID_TYPES = [
   "ellipse",
   "freedraw",
   "image",
+  "frame",
+  "magicframe",
+  "embeddable",
+  "iframe",
 ] as const;
+
+const BOX_TYPES = [
+  "rectangle",
+  "diamond",
+  "ellipse",
+  "image",
+  "frame",
+  "magicframe",
+  "embeddable",
+  "iframe",
+];
 
 const DANGEROUS_KEYS = ["__proto__", "constructor", "prototype"];
 
@@ -37,6 +52,8 @@ const STROKE_WIDTH_MIN = 0.5;
 const STROKE_WIDTH_MAX = 10;
 
 const pointSchema = z.tuple([z.number(), z.number()]);
+
+const labelSchema = z.object({ text: z.string().max(MAX_TEXT_LENGTH) }).loose();
 
 const baseElementSchema = z
   .object({
@@ -144,7 +161,7 @@ export function validateElements(elements: unknown[]): ValidationResult {
     }
 
     // Type-specific validation
-    if (type === "rectangle" || type === "diamond" || type === "ellipse" || type === "image") {
+    if (BOX_TYPES.includes(type)) {
       validateShapeElement(record, i, elId, errors, warnings);
     } else if (type === "text") {
       validateTextElement(record, i, elId, errors, warnings);
@@ -152,6 +169,8 @@ export function validateElements(elements: unknown[]): ValidationResult {
       validateLinearElement(record, i, elId, errors, warnings);
     }
     // freedraw: no specific validation needed
+
+    validateLabel(record, i, elId, errors);
 
     // Common optional field warnings
     if (record.fontSize !== undefined) {
@@ -323,6 +342,24 @@ function validateShapeElement(
       });
     }
   }
+}
+
+function validateLabel(
+  record: Record<string, unknown>,
+  index: number,
+  elId: string | undefined,
+  errors: ValidationError[],
+): void {
+  if (record.label === undefined || record.label === null) return;
+
+  const result = labelSchema.safeParse(record.label);
+  if (result.success) return;
+  errors.push({
+    elementIndex: index,
+    elementId: elId,
+    field: "label",
+    message: `label must be an object with a text of at most ${MAX_TEXT_LENGTH} characters`,
+  });
 }
 
 function validateTextElement(

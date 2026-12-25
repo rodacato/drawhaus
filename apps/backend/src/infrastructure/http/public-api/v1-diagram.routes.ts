@@ -10,7 +10,7 @@ import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams, validateQuery } from "../middleware/validate";
 import type { ApiKeyAuthedRequest } from "./middleware/require-api-key";
 import { ForbiddenError } from "../../../domain/errors";
-import { validateElements } from "@drawhaus/helpers";
+import { expandLabels, validateElements } from "@drawhaus/helpers";
 
 const uuidParams = z.object({ id: z.uuid() });
 
@@ -92,7 +92,7 @@ export function createV1DiagramRoutes(
         title: req.body.title,
         workspaceId: apiKeyWorkspaceId,
         folderId: req.body.folderId,
-        elements,
+        elements: elements && expandLabels(elements),
         appState: req.body.appState,
         createdVia: String(req.headers["x-drawhaus-client"] ?? "")
           .toLowerCase()
@@ -166,6 +166,7 @@ export function createV1DiagramRoutes(
         if (!validation.valid) {
           return res.status(400).json({ error: "Invalid elements", details: validation.errors });
         }
+        updateData.elements = expandLabels(updateData.elements);
       }
 
       const diagram = await useCases.update.execute(String(req.params.id), authUser.id, updateData);

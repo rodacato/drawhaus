@@ -33,6 +33,9 @@ export {
   type ValidationResult,
 } from "./validator.js";
 
+// Labels
+export { expandLabels } from "./labels.js";
+
 // Merge utilities
 export { mergeElements, mergeDelta, diffElements, type ElementDelta } from "./merge.js";
 

@@ -8,7 +8,9 @@ properties:
   elements:
     type: array
     items: {}
-    description: Excalidraw elements array
+    description: >-
+      Excalidraw elements. A `label: { text }` on an element becomes a text element when the
+      diagram is saved, so the response has that text element and no `label`.
   appState:
     type: object
     additionalProperties: true
