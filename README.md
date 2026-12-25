@@ -37,13 +37,17 @@
 
 ## What is Drawhaus?
 
-Drawhaus is a self-hosted Excalidraw alternative for developers and small teams who want full control over their diagramming tool. No SaaS, no $6/mo subscription — just deploy it on your server and own your data.
+Drawhaus is an open-source whiteboard built on Excalidraw's editor, for people who work with coding agents. You sketch an idea or an agent draws one, you discuss it on the same board, and it ends up as code. It runs on your server, with accounts, sharing, history and comments included, and no paid plan.
+
+Agents connect through the [REST API](#public-api-v1) today. A better way in, over MCP, is [the current work](docs/VISION.md#what-comes-next).
 
 ### Features
 
 - **Full Excalidraw editor** — all the drawing tools you know
+- **Diagram as code** — paste Mermaid or PlantUML and get editable shapes
+- **REST API** — create and update diagrams from a script or an agent
 - **Real-time collaboration** — live cursors, presence, viewport follow
-
+- **Version history** — snapshots you can preview and restore
 - **Share links** — invite collaborators with editor/viewer roles and expiration
 - **Guest access** — join via share token, no account required
 - **Comments** — threaded discussions with resolve/unresolve workflow
@@ -85,7 +89,7 @@ troubleshooting.
 | `SESSION_SECRET`  | Yes (prod) | `dev-secret`            | Session cookie signing key                                                                                                                                       |
 | `PORT`            | No         | `4000`                  | Server port                                                                                                                                                      |
 | `METRICS_ENABLED` | No         | `false`                 | Set to `true` to expose Prometheus `GET /metrics`. Opt-in — left off, there's no endpoint and no instrumentation overhead                                        |
-| `METRICS_TOKEN`   | No         | —                       | Bearer token guarding `/metrics`. **Required** when metrics are enabled — without it the endpoint returns 404 in every environment         |
+| `METRICS_TOKEN`   | No         | —                       | Bearer token guarding `/metrics`. **Required** when metrics are enabled — without it the endpoint returns 404 in every environment                               |
 | `FRONTEND_URL`    | Yes (prod) | `http://localhost:5173` | Public frontend URL: CORS and socket origin, links in emails, OAuth redirects. Must be an absolute `http(s)` URL in production; Kamal derives it from `APP_HOST` |
 | `COOKIE_DOMAIN`   | No         | —                       | Cookie domain for subdomain sharing (e.g. `.drawhaus.dev`)                                                                                                       |
 | `REDIS_URL`       | No         | —                       | Redis connection string. Required for multi-container deployments (Socket.IO scaling)                                                                            |
@@ -150,8 +154,6 @@ troubleshooting.
 | `npm run docs:preview`                             | Preview API docs locally                                                     |
 | `npm run build --workspace=@drawhaus/helpers`      | Build helpers package                                                        |
 | `npm test --workspace=@drawhaus/helpers`           | Run helpers tests (90 tests)                                                 |
-| `npm run build --workspace=@rodacato/drawhaus-mcp` | Build MCP server package                                                     |
-| `npm test --workspace=@rodacato/drawhaus-mcp`      | Run MCP server tests                                                         |
 
 ---
 
@@ -180,8 +182,7 @@ drawhaus/
 │               ├── services/   # External services (email, backup, encryption)
 │               └── socket/     # Socket.IO event handlers
 ├── packages/
-│   ├── helpers/                 # @drawhaus/helpers — element builders, layout, validator, spec
-│   ├── mcp/                     # @rodacato/drawhaus-mcp — MCP server for AI tools
+│   ├── helpers/                 # @drawhaus/helpers — element builders, layout, validator
 │   ├── plantuml-to-excalidraw/  # PlantUML parser and converter
 │   └── mermaid-to-excalidraw/   # Mermaid parser and converter
 ├── e2e/               # Playwright end-to-end tests
@@ -464,38 +465,6 @@ All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and
 | `PATCH`  | `/v1/diagrams/:id` | API Key | Update diagram                 |
 | `DELETE` | `/v1/diagrams/:id` | API Key | Delete diagram                 |
 
-### MCP Server
-
-The `@rodacato/drawhaus-mcp` package lets AI tools (Claude Code, Cursor, VS Code) create and manage diagrams via the Model Context Protocol.
-
-```bash
-# One-time: configure GitHub Packages registry
-echo "@rodacato:registry=https://npm.pkg.github.com" >> ~/.npmrc
-echo "//npm.pkg.github.com/:_authToken=<github token with read:packages>" >> ~/.npmrc
-
-# Via Claude Code CLI:
-claude mcp add drawhaus \
-  -e DRAWHAUS_URL=http://localhost:4000 \
-  -e DRAWHAUS_API_KEY=dhk_your_api_key \
-  -- npx @rodacato/drawhaus-mcp
-
-# Or add to .mcp.json (project root) / ~/.claude.json (user-wide):
-{
-  "mcpServers": {
-    "drawhaus": {
-      "command": "npx",
-      "args": ["@rodacato/drawhaus-mcp"],
-      "env": {
-        "DRAWHAUS_URL": "http://localhost:4000",
-        "DRAWHAUS_API_KEY": "dhk_your_api_key"
-      }
-    }
-  }
-}
-```
-
-See [packages/mcp/README.md](packages/mcp/README.md) for full setup instructions.
-
 ---
 
 ## Routes
@@ -584,7 +553,7 @@ Playwright E2E suite).
 | [GETTING_STARTED.md](GETTING_STARTED.md) | Run Drawhaus locally — all paths, social login, troubleshooting |
 | [CHANGELOG.md](CHANGELOG.md)             | Full version history                                            |
 | [docs/ROADMAP.md](docs/ROADMAP.md)       | Strategy, shipped capabilities, decision log                    |
-| [docs/VISION.md](docs/VISION.md)         | Product vision and architecture principles                      |
+| [docs/VISION.md](docs/VISION.md)         | Mission, principles and what comes next                         |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md)     | AI-assisted build cycle and conventions                         |
 | [design/brand/](design/brand/README.md)  | Brand guide, assets, and design tokens                          |
 | [docs/adr/](docs/adr/)                   | Architecture Decision Records                                   |

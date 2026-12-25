@@ -11,6 +11,10 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **Both production containers run without root.** The backend runs as `node` and the frontend's nginx as `nginx`, still on port 80. An existing server must change the owner of its backend volumes **before** deploying this version, or database backups stop with only a log line to show for it; see [Upgrading a server whose backend ran as root](docs/guides/kamal-deploy.md#upgrading-a-server-whose-backend-ran-as-root).
 - **Semgrep and Trivy findings now block a pull request.** Both jobs used to pass whatever they found. Accepted findings are suppressed next to the code, each with its reason.
 
+### Removed
+
+- **The `@rodacato/drawhaus-mcp` package.** It made agents compute raw Excalidraw coordinates and needed a GitHub token to install. Releases no longer publish it; versions already on GitHub Packages keep working against `/v1/`, without support. An MCP endpoint served by the backend will replace it ([ADR-033](docs/adr/033-mcp-over-http-in-the-backend.md)). Until then, agents use the REST API.
+
 ---
 
 ## [0.14.0] - 2026-12-13

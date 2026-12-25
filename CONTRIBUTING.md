@@ -26,7 +26,7 @@ drawhaus/
 │   └── backend/                 # Express + TypeScript (Clean Architecture)
 ├── packages/
 │   ├── helpers/                 # @drawhaus/helpers — element builders, layout, validator
-│   ├── mcp/                     # @rodacato/drawhaus-mcp — MCP server for AI tools
+│   ├── mermaid-to-excalidraw/   # Mermaid parser and converter
 │   └── plantuml-to-excalidraw/  # PlantUML parser and converter
 ├── e2e/                         # Playwright end-to-end tests
 ├── design/                      # Pencil designs; brand/ holds the brand guide and sources

@@ -5,11 +5,11 @@
 
 ---
 
-**Intent**: Drawhaus exists to replace paid whiteboard subscriptions for individuals and small teams who want full control over their data. The focus is on a polished single-user and small-team experience with collaborative diagramming, not on competing with enterprise tools. Every feature should earn its place by solving a real problem for this audience.
+**Intent**: an open-source whiteboard on your own server, where a person and their agents agree on something before it becomes code. The [vision](VISION.md) has the mission and the principles.
 
 **Current work**: tracked on the maintainer's private board, the single source of truth for the backlog.
 
-**Current phase**: Phase 2 — Programmatic Access (see [Execution Strategy](VISION.md#execution-strategy) for the full arc)
+**Current focus**: agents that draw well and lose nothing on the way (see [What comes next](VISION.md#what-comes-next))
 
 ---
 
@@ -18,7 +18,7 @@
 When two features compete, these are the tiebreaker:
 
 1. **Use it before building around it.** No new phase starts until the previous one is in daily use. Features that aren't used don't get expanded.
-2. **Core loop first.** Create → edit → save → share is the heartbeat. Anything that strengthens this loop wins over anything that extends the platform.
+2. **Core loop first.** Draw → discuss → build is the heartbeat, for people and for agents. Anything that strengthens this loop wins over anything that extends the platform.
 3. **Self-hosted simplicity wins.** If a feature makes `docker compose up` harder or requires a new external service, it needs a very strong case.
 4. **Dogfood over speculation.** Build what I actually need in my workflow. If I wouldn't use it this week, it goes to the backlog.
 5. **One new thing at a time.** Don't adopt a new library, a new pattern, and a new integration in the same feature. Isolate risk.
@@ -49,8 +49,7 @@ Shipped and working in production. See [CHANGELOG.md](../CHANGELOG.md) for full 
 | **Landing Page**    | Hero with real screenshots, "Why Drawhaus?" value props, 8-feature grid, FAQ, a self-host guide with deploy steps, automated Playwright screenshots                                                                                                                                                                                                                                                 | v0.9  |
 | **Project site**    | One-page GitHub Pages site at `rodacato.github.io/drawhaus` — what it is, what it is not, and how to run it; screenshots copied from the app at build time so they cannot drift; published by `.github/workflows/site-pages.yml`                                                                                                                                                                    | v0.13 |
 | **Public API**      | API key management (create/revoke), `/v1/` REST endpoints for diagrams (CRUD), workspace-scoped auth, rate limiting, request logging, OpenAPI 3.1 spec + Redocly docs                                                                                                                                                                                                                               | v0.11 |
-| **MCP Server**      | `@rodacato/drawhaus-mcp` npm package — 5 tools (CRUD) + validate_elements, 2 resources, 4 prompts with curated spec, stdio transport, health check on startup                                                                                                                                                                                                                                       | v0.11 |
-| **Helpers**         | `@drawhaus/helpers` — shared element builders, dagre layout engine, arrow routing, element validator, merge utilities (mergeElements, mergeDelta, diffElements), curated Excalidraw spec for LLMs                                                                                                                                                                                                   | v0.11 |
+| **Helpers**         | `@drawhaus/helpers` — shared element builders, dagre layout engine, arrow routing, element validator, merge utilities (mergeElements, mergeDelta, diffElements)                                                                                                                                                                                                                                     | v0.11 |
 | **DevOps**          | Docker + Kamal deploy (backend + frontend), Docker Hub auth in CI, automated DB backups (7-day retention), health endpoint, `/api/version`, Redis adapter for horizontal scaling, shared Redis client for rate limiting + snapshot dedup, nginx frontend with immutable asset caching, node-pg-migrate versioned migrations                                                                         | v0.1  |
 | **Testing**         | Playwright E2E suite in CI (permissions, CRUD, sharing, auth, visual regression, real-canvas collaboration), backend unit + integration tests (`node --test`), frontend tests (Vitest + jsdom), helpers tests, marketing screenshot automation                                                                                                                                                      | v0.8  |
 | **Architecture**    | Clean Architecture (application/domain/infrastructure), Vite + React Router + Axios, composition root, `validate()` middleware, `withTransaction`, response interceptor                                                                                                                                                                                                                             | v0.5  |
@@ -85,19 +84,13 @@ Evaluated and decided against. Reasoning preserved for future reference. Never d
 
 ## Specs
 
-Technical specs for features. Full specs in [`docs/specs/`](specs/).
+Plans for work that is still open, plus the webhooks reference. The spec of a shipped feature is deleted; its record is the code, the ADRs and the [OpenAPI spec](api/v1/openapi.yaml).
 
-| Spec                                                  | Feature                              | Status                                                           |
-| ----------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------- |
-| [api-keys](specs/api-keys.md)                         | API key management                   | shipped (v0.11)                                                  |
-| [public-api-v1](specs/public-api-v1.md)               | Public REST API `/v1/`               | shipped (v0.11)                                                  |
-| [openapi-redocly](specs/openapi-redocly.md)           | OpenAPI 3.1 + Redocly docs           | shipped (v0.11)                                                  |
-| [mcp-server](specs/mcp-server.md)                     | MCP server                           | shipped (v0.11)                                                  |
-| [plantuml-import](specs/plantuml-import.md)           | PlantUML import                      | shipped (v0.9)                                                   |
-| [collaboration-revamp](specs/collaboration-revamp.md) | Smart edit lock + Redis shared state | superseded by [ADR-022](adr/022-concurrent-editing-over-lock.md) |
-| [backup-all-to-drive](specs/backup-all-to-drive.md)   | Backup all to Drive                  | backlog                                                          |
-| [webhooks](specs/webhooks.md)                         | Webhooks                             | shipped                                                          |
-| [github-gist-export](specs/github-gist-export.md)     | GitHub Gist export                   | backlog                                                          |
+| Spec                                                | Feature             | Status  |
+| --------------------------------------------------- | ------------------- | ------- |
+| [backup-all-to-drive](specs/backup-all-to-drive.md) | Backup all to Drive | backlog |
+| [webhooks](specs/webhooks.md)                       | Webhooks            | shipped |
+| [github-gist-export](specs/github-gist-export.md)   | GitHub Gist export  | backlog |
 
 ---
 
@@ -118,10 +111,10 @@ Architectural decisions that shaped Drawhaus. Full ADRs in [`docs/adr/`](adr/).
 | Workspaces over per-diagram collab | Workspace-level access                                                | Separate clients cleanly, share all diagrams at once                                                | [010](adr/010-workspaces-over-per-diagram-collab.md) |
 | API namespace separation           | `/api/` internal, `/v1/` public                                       | Different auth, rate limits, and versioning guarantees                                              | [011](adr/011-api-namespace-separation.md)           |
 | API keys: hybrid env + DB          | Infra secrets in env, feature secrets encrypted in DB                 | Admin UI config without server access                                                               | [012](adr/012-api-key-hybrid-storage.md)             |
-| MCP as differentiator              | AI agents on own server                                               | Unique angle no other self-hosted whiteboard has                                                    | [013](adr/013-mcp-as-differentiator.md)              |
+| MCP over HTTP in the backend       | The backend serves MCP; the stdio package is deleted                  | Nothing to install or publish; agents send meaning and the server does the layout                   | [033](adr/033-mcp-over-http-in-the-backend.md)       |
 | Diagram as Code: import only       | Live Import panel, no bidirectional export                            | Canvas → text is lossy; keeps scope manageable                                                      | [014](adr/014-diagram-as-code-import-only.md)        |
 | PlantUML: custom converter         | Editable elements, not static SVG                                     | Users can move/style/edit imported elements                                                         | [015](adr/015-custom-plantuml-converter.md)          |
-| Monorepo structure                 | npm workspaces (frontend, backend, helpers, mcp, e2e)                 | Shared types, single CI, atomic changes                                                             | [016](adr/016-monorepo-structure.md)                 |
+| Monorepo structure                 | npm workspaces (frontend, backend, helpers, converters, e2e)          | Shared types, single CI, atomic changes                                                             | [016](adr/016-monorepo-structure.md)                 |
 | No CSRF tokens                     | SameSite=Lax + CORS origin lock + httpOnly cookies                    | SPA architecture already mitigates CSRF                                                             | [017](adr/017-no-csrf-tokens.md)                     |
 | Skip E2EE                          | Self-hosted = you own the data                                        | Breaks collab merge logic; redundant                                                                | [018](adr/018-skip-e2e-encryption.md)                |
 | Versioned migrations               | `node-pg-migrate` over inline DDL                                     | Schema changes tracked as versioned files                                                           | [019](adr/019-versioned-migrations.md)               |
@@ -163,4 +156,4 @@ Other decisions not warranting a full ADR:
 
 ---
 
-_Last updated: 2026-09-11_
+_Last updated: 2026-12-25_

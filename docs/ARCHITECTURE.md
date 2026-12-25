@@ -12,7 +12,6 @@ drawhaus.dev              # this repo — monorepo with frontend, backend, and s
   ├── apps/backend        # Express API + Socket.IO server
   ├── apps/frontend       # React SPA (Excalidraw editor)
   ├── packages/helpers    # Element builders, layout engine, merge utilities
-  ├── packages/mcp        # MCP server for AI agents
   ├── packages/plantuml-to-excalidraw  # PlantUML → Excalidraw converter
   └── packages/mermaid-to-excalidraw   # Mermaid → Excalidraw converter
 ```
@@ -47,19 +46,13 @@ External dependencies: Google OAuth, GitHub OAuth, Google Drive API, Resend (ema
     │                  Migrations   Rate limiting
     │                               Socket.IO adapter
     │
-    ├── REST /v1/* ─────────────┐
-    │   (API key auth)          ▼
-    │                  [Public API — Express]
-    │                    OpenAPI docs (Redocly)
-    │
-    └── MCP protocol ───────────┐
-                                ▼
-                       [@rodacato/drawhaus-mcp]
-                         5 tools, 2 resources
-                         Uses /v1/ API internally
+    └── REST /v1/* ─────────────┐
+        (API key auth)          ▼
+                       [Public API — Express]
+                         OpenAPI docs (Redocly)
 ```
 
-Three entry points reach the backend: the React SPA (via REST + WebSocket), external clients (via the `/v1/` public API with API key auth), and AI agents (via MCP server, which wraps the public API). All three share the same use cases and domain layer.
+Two entry points reach the backend: the React SPA (via REST + WebSocket), and external clients and AI agents (via the `/v1/` public API with API key auth). Both share the same use cases and domain layer. An MCP endpoint served by the backend is planned ([ADR-033](adr/033-mcp-over-http-in-the-backend.md)).
 
 Real-time collaboration uses Socket.IO with msgpack encoding (~30% smaller than JSON) and optional Redis adapter for horizontal scaling. Scene syncing uses element-level deltas — only changed/removed elements are broadcast, reducing payload by ~80%.
 
@@ -150,8 +143,7 @@ The project intentionally avoids bounded contexts, domain events, and event sour
 │           ├── router.tsx           # Route definitions
 │           └── main.tsx             # React root
 ├── packages/
-│   ├── helpers/                     # Element builders, layout, merge, validator, spec
-│   ├── mcp/                         # MCP server (5 tools, 2 resources)
+│   ├── helpers/                     # Element builders, layout, merge, validator
 │   ├── plantuml-to-excalidraw/      # PlantUML → Excalidraw elements
 │   └── mermaid-to-excalidraw/       # Mermaid → Excalidraw elements
 ├── e2e/                             # Playwright end-to-end tests
@@ -419,7 +411,7 @@ Subsequent requests:
 
 ### @drawhaus/helpers
 
-Shared by backend, frontend, and MCP server. Core exports:
+Shared by the backend, the frontend and the converters. Core exports:
 
 | Export                                         | Purpose                                            |
 | ---------------------------------------------- | -------------------------------------------------- |
@@ -427,20 +419,7 @@ Shared by backend, frontend, and MCP server. Core exports:
 | `layoutGraph({ nodes, edges, direction })`     | Dagre-based automatic layout                       |
 | `mergeElements`, `mergeDelta`, `diffElements`  | Version-based conflict resolution                  |
 | `validateElements`, `normalizeElements`        | Zod-based Excalidraw element validation            |
-| `EXCALIDRAW_SPEC`, `getSpecForPrompt()`        | Curated spec for AI agents                         |
 | `DIAGRAM_STYLES`                               | Bauhaus design system (colors, fonts)              |
-
-### @rodacato/drawhaus-mcp
-
-MCP server for AI agents (Claude Code, Cursor, VS Code):
-
-| Tool                | Description                                         |
-| ------------------- | --------------------------------------------------- |
-| `create_diagram`    | Generate diagram from description or elements array |
-| `list_diagrams`     | Browse workspace diagrams                           |
-| `get_diagram`       | Read elements + metadata                            |
-| `update_diagram`    | Modify existing diagram                             |
-| `validate_elements` | Check against Excalidraw spec                       |
 
 ### Diagram-as-Code Converters
 

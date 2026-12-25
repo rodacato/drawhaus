@@ -92,9 +92,8 @@ const FEATURES = [
     ),
   },
   {
-    title: "MCP Server",
-    description:
-      "AI agents in Claude Code, Cursor, or VS Code create and manage diagrams via natural language.",
+    title: "Version history",
+    description: "Snapshots you can preview, name, and restore, taken for you as you work.",
     icon: (
       <svg
         width="24"
@@ -106,9 +105,8 @@ const FEATURES = [
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.07A7 7 0 0 1 14 23h-4a7 7 0 0 1-6.93-4H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z" />
-        <circle cx="10" cy="16" r="1" />
-        <circle cx="14" cy="16" r="1" />
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="12 6 12 12 16 14" />
       </svg>
     ),
   },
@@ -182,7 +180,7 @@ const FAQ_ITEMS = [
   {
     question: "How is this different from Excalidraw?",
     answer:
-      "Same incredible editor. Drawhaus adds the infrastructure layer: user auth, workspaces with roles, persistent storage, share links, snapshots, admin panel, REST API, and MCP server for AI tools.",
+      "Same incredible editor. Drawhaus adds the infrastructure layer: user auth, workspaces with roles, persistent storage, share links, snapshots, admin panel, and a REST API that scripts and AI agents can use.",
   },
   {
     question: "Do I need Excalidraw+ to use this?",
@@ -197,7 +195,7 @@ const FAQ_ITEMS = [
   {
     question: "Can AI tools create diagrams?",
     answer:
-      "Yes. The @rodacato/drawhaus-mcp package lets Claude Code, Cursor, and VS Code create, read, update, and delete diagrams via natural language. AI-generated diagrams are fully editable in the editor.",
+      "Yes, through the REST API. An agent with an API key can create, read, update, and delete diagrams, and what it draws is fully editable in the editor.",
   },
   {
     question: "Is my data secure?",
@@ -351,8 +349,8 @@ export function LandingPage() {
             </h1>
 
             <p className="max-w-lg text-lg text-text-secondary">
-              Self-hosted collaborative diagramming built on Excalidraw. Real-time collab, REST API,
-              MCP for AI tools, diagram-as-code — all on your infrastructure.
+              Self-hosted collaborative diagramming built on Excalidraw. Real-time collab, a REST
+              API for scripts and agents, diagram-as-code — all on your infrastructure.
             </p>
 
             <div className="flex flex-wrap gap-3">
@@ -486,8 +484,8 @@ export function LandingPage() {
           <div>
             <h3 className="font-sora text-2xl font-bold">Developer-first workflow</h3>
             <p className="mt-3 text-text-secondary">
-              Paste Mermaid or PlantUML code and get editable elements. Use the REST API or MCP
-              server to create diagrams programmatically. AI agents draw for you.
+              Paste Mermaid or PlantUML code and get editable elements. Use the REST API to create
+              diagrams from a script or an AI agent.
             </p>
             <ul className="mt-4 space-y-2 text-sm text-text-secondary">
               <li className="flex items-center gap-2">
@@ -500,7 +498,7 @@ export function LandingPage() {
               </li>
               <li className="flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                MCP server for Claude Code, Cursor, VS Code
+                Workspace-scoped API keys
               </li>
               <li className="flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-primary" />

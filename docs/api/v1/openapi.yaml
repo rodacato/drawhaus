@@ -11,7 +11,7 @@ info:
     All endpoints (except `/v1/health`) require two headers:
 
     1. **Authorization** — Bearer token with your API key (`dhk_` prefix)
-    2. **X-Drawhaus-Client** — Client identifier string (e.g. `mcp-server`, `cli`, your app name)
+    2. **X-Drawhaus-Client** — Client identifier string (e.g. `claude-code`, `cli`, your app name)
 
     ### Getting an API key
 
@@ -58,49 +58,6 @@ info:
       -H "Authorization: Bearer $DHK_TOKEN" \
       -H "X-Drawhaus-Client: quickstart"
     ```
-
-    ## MCP Setup
-
-    The `@rodacato/drawhaus-mcp` package is published to GitHub Packages. Configure the registry once:
-
-    ```bash
-    echo "@rodacato:registry=https://npm.pkg.github.com" >> ~/.npmrc
-    echo "//npm.pkg.github.com/:_authToken=<github token with read:packages>" >> ~/.npmrc
-    ```
-
-    **Claude Code (`.mcp.json` or `~/.claude.json`)**
-    ```json
-    {
-      "mcpServers": {
-        "drawhaus": {
-          "command": "npx",
-          "args": ["@rodacato/drawhaus-mcp"],
-          "env": {
-            "DRAWHAUS_URL": "${baseUrl}",
-            "DRAWHAUS_API_KEY": "dhk_your_key"
-          }
-        }
-      }
-    }
-    ```
-
-    **VS Code (`.vscode/mcp.json`)**
-    ```json
-    {
-      "servers": {
-        "drawhaus": {
-          "command": "npx",
-          "args": ["@rodacato/drawhaus-mcp"],
-          "env": {
-            "DRAWHAUS_URL": "${baseUrl}",
-            "DRAWHAUS_API_KEY": "dhk_your_key"
-          }
-        }
-      }
-    }
-    ```
-
-    See [MCP Setup Guide](../../guides/mcp-setup.md) for full instructions.
 
 servers:
   - url: "{baseUrl}/v1"

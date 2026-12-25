@@ -148,7 +148,7 @@ describe("ApiKeysSettings", () => {
     // Trigger button is the only "Create key" before modal opens.
     await user.click(screen.getByRole("button", { name: "Create key" }));
     expect(screen.getByText("New API Key")).toBeTruthy();
-    expect(screen.getByPlaceholderText(/e\.g\. MCP Server/)).toBeTruthy();
+    expect(screen.getByPlaceholderText(/e\.g\. Claude Code/)).toBeTruthy();
   });
 
   test("submit button is disabled with empty name", async () => {
@@ -173,7 +173,7 @@ describe("ApiKeysSettings", () => {
     renderKeys();
     await waitFor(() => expect(screen.queryByText(/^Loading\.\.\.$/)).toBeNull());
     await user.click(screen.getByRole("button", { name: "Create key" }));
-    await user.type(screen.getByPlaceholderText(/e\.g\. MCP Server/), "My key");
+    await user.type(screen.getByPlaceholderText(/e\.g\. Claude Code/), "My key");
 
     await user.click(getCreateSubmit());
 
@@ -201,7 +201,7 @@ describe("ApiKeysSettings", () => {
     renderKeys();
     await waitFor(() => expect(screen.queryByText(/^Loading\.\.\.$/)).toBeNull());
     await user.click(screen.getByRole("button", { name: "Create key" }));
-    await user.type(screen.getByPlaceholderText(/e\.g\. MCP Server/), "X");
+    await user.type(screen.getByPlaceholderText(/e\.g\. Claude Code/), "X");
     await user.click(getCreateSubmit());
 
     const copyBtn = await screen.findByRole("button", { name: "Copy" });
@@ -221,7 +221,7 @@ describe("ApiKeysSettings", () => {
     renderKeys();
     await waitFor(() => expect(screen.queryByText(/^Loading\.\.\.$/)).toBeNull());
     await user.click(screen.getByRole("button", { name: "Create key" }));
-    await user.type(screen.getByPlaceholderText(/e\.g\. MCP Server/), "Dup");
+    await user.type(screen.getByPlaceholderText(/e\.g\. Claude Code/), "Dup");
     await user.click(getCreateSubmit());
 
     await waitFor(() => expect(screen.getByText("Name already taken")).toBeTruthy());
@@ -236,7 +236,7 @@ describe("ApiKeysSettings", () => {
     renderKeys();
     await waitFor(() => expect(screen.queryByText(/^Loading\.\.\.$/)).toBeNull());
     await user.click(screen.getByRole("button", { name: "Create key" }));
-    await user.type(screen.getByPlaceholderText(/e\.g\. MCP Server/), "Z");
+    await user.type(screen.getByPlaceholderText(/e\.g\. Claude Code/), "Z");
     await user.click(getCreateSubmit());
 
     await waitFor(() => expect(screen.getByText("Failed to create key")).toBeTruthy());
