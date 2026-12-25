@@ -15,7 +15,9 @@ properties:
     items: {}
     description: >-
       Excalidraw elements. A `label: { text }` on an element becomes a text element when the
-      diagram is saved, so the response has that text element and no `label`.
+      diagram is saved, so the response has that text element and no `label`. `fontSize` and `strokeColor`
+      are optional. An element that already holds a text keeps it: change that text element
+      instead. Not supported on `text` and `freedraw`.
   appState:
     type: object
     additionalProperties: true

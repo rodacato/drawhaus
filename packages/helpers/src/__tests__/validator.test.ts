@@ -123,6 +123,24 @@ describe("validateElements", () => {
 
   // ── Errors: structural problems ───────────────────────────────
 
+  it("rejects a label on an element that cannot have one", () => {
+    const label = { text: "note" };
+    const result = validateElements([
+      { type: "freedraw", x: 0, y: 0, points: [], label },
+      { type: "text", x: 0, y: 0, text: "a", label },
+    ]);
+    assert.deepEqual(
+      result.errors.map((e) => e.field),
+      ["label", "label"],
+    );
+  });
+
+  it("counts each label as one more element", () => {
+    const labeled = { type: "rectangle", x: 0, y: 0, width: 9, height: 9, label: { text: "a" } };
+    assert.equal(validateElements(Array(2500).fill(labeled)).valid, true);
+    assert.equal(validateElements(Array(2501).fill(labeled)).valid, false);
+  });
+
   it("rejects invalid type", () => {
     const result = validateElements([{ type: "circle", x: 0, y: 0, width: 100, height: 100 }]);
     assert.equal(result.valid, false);

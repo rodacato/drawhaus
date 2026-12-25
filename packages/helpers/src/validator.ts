@@ -73,11 +73,13 @@ export function validateElements(elements: unknown[]): ValidationResult {
     return { valid: false, errors, warnings };
   }
 
-  if (elements.length > MAX_ELEMENTS) {
+  // Each label is saved as one more element.
+  const count = elements.length + elements.filter(hasLabel).length;
+  if (count > MAX_ELEMENTS) {
     errors.push({
       elementIndex: -1,
       field: "elements",
-      message: `Too many elements: ${elements.length} (max ${MAX_ELEMENTS})`,
+      message: `Too many elements: ${count} (max ${MAX_ELEMENTS})`,
     });
     return { valid: false, errors, warnings };
   }
@@ -334,6 +336,12 @@ function validateShapeElement(
   }
 }
 
+function hasLabel(element: unknown): boolean {
+  return (
+    typeof element === "object" && element !== null && !!(element as { label?: unknown }).label
+  );
+}
+
 function validateLabel(
   record: Record<string, unknown>,
   index: number,
@@ -341,6 +349,16 @@ function validateLabel(
   errors: ValidationError[],
 ): void {
   if (record.label === undefined || record.label === null) return;
+
+  if (record.type === "text" || record.type === "freedraw") {
+    errors.push({
+      elementIndex: index,
+      elementId: elId,
+      field: "label",
+      message: `label is not supported on ${record.type} elements`,
+    });
+    return;
+  }
 
   const result = labelSchema.safeParse(record.label);
   if (result.success) return;
@@ -366,12 +384,17 @@ function validateTextElement(
       field: "text",
       message: "text is required for text elements",
     });
-  } else if (record.text.length > MAX_TEXT_LENGTH) {
+    return;
+  }
+
+  // The line breaks of a text inside a shape come from wrapping it, so they do not count.
+  const { length } = record.containerId ? record.text.replaceAll("\n", "") : record.text;
+  if (length > MAX_TEXT_LENGTH) {
     errors.push({
       elementIndex: index,
       elementId: elId,
       field: "text",
-      message: `text must be at most ${MAX_TEXT_LENGTH} characters, got ${record.text.length}`,
+      message: `text must be at most ${MAX_TEXT_LENGTH} characters, got ${length}`,
     });
   }
 }
