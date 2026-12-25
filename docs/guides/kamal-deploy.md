@@ -155,7 +155,7 @@ sudo systemctl restart cloudflared
 
 On a new host, open **Actions → Deploy → Run workflow**, pick `master`, and set `action` to `setup`. `kamal setup` installs Docker if needed, starts kamal-proxy, boots the accessories (PostgreSQL 16, Redis 7), and then builds, pushes and deploys the backend; the frontend job runs `setup` against the same host after it.
 
-**Emergency only: from a host shell.** If Actions is unavailable, the same commands run from a machine with Kamal 2.12.0 (the `KAMAL_VERSION` in `cd-deploy.yml`), SSH access as `deploy`, and every name in `.kamal/secrets` exported. A name missing from the environment resolves to an empty string without any error, so check the list before running:
+**Emergency only: from a host shell.** If Actions is unavailable, the same commands run from a machine with Kamal 2.13.0 (the `KAMAL_VERSION` in `cd-deploy.yml`), SSH access as `deploy`, and every name in `.kamal/secrets` exported. A name missing from the environment resolves to an empty string without any error, so check the list before running:
 
 ```bash
 export HOST_IP=<your-vps-ip> APP_HOST=draw.example.com API_HOST=draw-api.example.com
@@ -335,6 +335,16 @@ If the non-root image is already running, it cannot take ownership itself. Run i
 ### Deploy fails with "permission denied"
 
 Your SSH key doesn't have access. Ensure `SSH_PRIVATE_KEY` corresponds to a public key in `~/.ssh/authorized_keys` on the VPS for the `deploy` user.
+
+### Deploy stops with "kamal-proxy version ... is too old"
+
+Each Kamal release needs a minimum kamal-proxy; 2.13.0 needs v0.10.5, so a server set up with an older Kamal stops here once. The running app is not touched. From a machine prepared as in the emergency part of [Step 4](#step-4-first-deploy-setup), run this once and deploy again:
+
+```bash
+kamal proxy reboot -y -c config/deploy.backend.yml
+```
+
+It briefly interrupts every app behind that proxy, not only Drawhaus.
 
 ### Health check fails
 
