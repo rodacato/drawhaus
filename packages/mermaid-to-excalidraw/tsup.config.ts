@@ -6,5 +6,5 @@ export default defineConfig({
   dts: { compilerOptions: { ignoreDeprecations: "6.0" } },
   clean: true,
   sourcemap: true,
-  external: ["@drawhaus/helpers", "@excalidraw/mermaid-to-excalidraw", "mermaid"],
+  external: ["@excalidraw/mermaid-to-excalidraw", "mermaid"],
 });

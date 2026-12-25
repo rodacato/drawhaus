@@ -4,21 +4,15 @@ export interface Example {
   code: string;
 }
 
-export type SupportLevel = "native" | "fallback" | "unsupported";
-
 export interface ExampleSection {
   title: string;
-  supported: boolean;
-  supportLevel: SupportLevel;
   examples: Example[];
 }
 
-// ─── Supported: Flowchart Diagrams ──────────────────────────────────────────
+// ─── Flowchart Diagrams ──────────────────────────────────────────
 
 const FLOWCHART_BASICS: ExampleSection = {
   title: "Flowchart — Basics",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Simple Flow",
@@ -65,8 +59,6 @@ const FLOWCHART_BASICS: ExampleSection = {
 
 const FLOWCHART_SUBGRAPHS: ExampleSection = {
   title: "Flowchart — Subgraphs",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Basic Subgraph",
@@ -121,8 +113,6 @@ const FLOWCHART_SUBGRAPHS: ExampleSection = {
 
 const FLOWCHART_PATTERNS: ExampleSection = {
   title: "Flowchart — Real-World Patterns",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Auth Flow",
@@ -171,12 +161,10 @@ const FLOWCHART_PATTERNS: ExampleSection = {
   ],
 };
 
-// ─── Supported: Class Diagrams ──────────────────────────────────────────────
+// ─── Class Diagrams ──────────────────────────────────────────────
 
 const CLASS_BASICS: ExampleSection = {
   title: "Class Diagrams — Basics",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Simple Class",
@@ -251,8 +239,6 @@ const CLASS_BASICS: ExampleSection = {
 
 const CLASS_PATTERNS: ExampleSection = {
   title: "Class Diagrams — Patterns",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Interface & Abstract",
@@ -332,12 +318,10 @@ const CLASS_PATTERNS: ExampleSection = {
   ],
 };
 
-// ─── Supported: Sequence Diagrams ───────────────────────────────────────────
+// ─── Sequence Diagrams ───────────────────────────────────────────
 
 const SEQUENCE_BASICS: ExampleSection = {
   title: "Sequence Diagrams — Basics",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Simple Messages",
@@ -387,8 +371,6 @@ const SEQUENCE_BASICS: ExampleSection = {
 
 const SEQUENCE_PATTERNS: ExampleSection = {
   title: "Sequence Diagrams — Real-World",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "OAuth2 Flow",
@@ -443,12 +425,10 @@ const SEQUENCE_PATTERNS: ExampleSection = {
   ],
 };
 
-// ─── Unsupported Diagram Types ──────────────────────────────────────────────
+// ─── Other Diagram Types ────────────────────────────────────────────────────
 
 const ENTITY_RELATIONSHIP: ExampleSection = {
   title: "Entity Relationship Diagrams",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Basic ER",
@@ -505,8 +485,6 @@ const ENTITY_RELATIONSHIP: ExampleSection = {
 
 const STATE_DIAGRAMS: ExampleSection = {
   title: "State Diagrams",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Simple State Machine",
@@ -537,8 +515,6 @@ const STATE_DIAGRAMS: ExampleSection = {
 
 const GANTT_DIAGRAMS: ExampleSection = {
   title: "Gantt Diagrams",
-  supported: true,
-  supportLevel: "fallback",
   examples: [
     {
       title: "Project Timeline",
@@ -576,8 +552,6 @@ const GANTT_DIAGRAMS: ExampleSection = {
 
 const PIE_DIAGRAMS: ExampleSection = {
   title: "Pie Charts",
-  supported: true,
-  supportLevel: "fallback",
   examples: [
     {
       title: "Browser Share",
@@ -594,8 +568,6 @@ const PIE_DIAGRAMS: ExampleSection = {
 
 const MINDMAP_DIAGRAMS: ExampleSection = {
   title: "Mindmaps",
-  supported: true,
-  supportLevel: "native",
   examples: [
     {
       title: "Project Brainstorm",
@@ -672,8 +644,6 @@ const MINDMAP_DIAGRAMS: ExampleSection = {
 
 const TIMELINE_DIAGRAMS: ExampleSection = {
   title: "Timeline",
-  supported: true,
-  supportLevel: "fallback",
   examples: [
     {
       title: "Company History",
@@ -694,8 +664,6 @@ const TIMELINE_DIAGRAMS: ExampleSection = {
 
 const GITGRAPH_DIAGRAMS: ExampleSection = {
   title: "Git Graph",
-  supported: true,
-  supportLevel: "fallback",
   examples: [
     {
       title: "Feature Branch",
@@ -716,8 +684,6 @@ const GITGRAPH_DIAGRAMS: ExampleSection = {
 
 const QUADRANT_DIAGRAMS: ExampleSection = {
   title: "Quadrant Chart",
-  supported: true,
-  supportLevel: "fallback",
   examples: [
     {
       title: "Priority Matrix",
@@ -741,7 +707,6 @@ const QUADRANT_DIAGRAMS: ExampleSection = {
 // ─── Exports ────────────────────────────────────────────────────────────────
 
 export const ALL_EXAMPLES: ExampleSection[] = [
-  // Native: custom @drawhaus converters (editable elements with theme)
   FLOWCHART_BASICS,
   FLOWCHART_SUBGRAPHS,
   FLOWCHART_PATTERNS,
@@ -749,7 +714,6 @@ export const ALL_EXAMPLES: ExampleSection[] = [
   CLASS_PATTERNS,
   SEQUENCE_BASICS,
   SEQUENCE_PATTERNS,
-  // Fallback: @excalidraw/mermaid-to-excalidraw (SVG image, not editable)
   ENTITY_RELATIONSHIP,
   STATE_DIAGRAMS,
   GANTT_DIAGRAMS,
@@ -760,14 +724,14 @@ export const ALL_EXAMPLES: ExampleSection[] = [
   QUADRANT_DIAGRAMS,
 ];
 
-/** Flat list of all supported examples with their section title. */
+/** One example with the title of its section. */
 export interface FlatExample {
   sectionTitle: string;
   example: Example;
 }
 
-export const FLAT_SUPPORTED_EXAMPLES: FlatExample[] = ALL_EXAMPLES.filter(
-  (s) => s.supported,
-).flatMap((s) => s.examples.map((e) => ({ sectionTitle: s.title, example: e })));
+export const FLAT_EXAMPLES: FlatExample[] = ALL_EXAMPLES.flatMap((s) =>
+  s.examples.map((e) => ({ sectionTitle: s.title, example: e })),
+);
 
 export const DEFAULT_CODE = FLOWCHART_BASICS.examples[0].code;

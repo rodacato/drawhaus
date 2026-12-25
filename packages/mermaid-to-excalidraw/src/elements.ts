@@ -39,63 +39,6 @@ export function createRect(opts: {
   };
 }
 
-export function createText(opts: {
-  x: number;
-  y: number;
-  text: string;
-  fontSize?: number;
-  textAlign?: "left" | "center" | "right";
-  color?: string;
-}): ExcalidrawElementSkeleton {
-  return {
-    type: "text",
-    x: opts.x,
-    y: opts.y,
-    text: opts.text,
-    id: nextId(),
-    fontSize: opts.fontSize ?? 16,
-    textAlign: opts.textAlign ?? "left",
-    ...(opts.color ? { strokeColor: opts.color } : {}),
-  };
-}
-
-export function createArrow(opts: {
-  points: Array<{ x: number; y: number }>;
-  label?: string;
-  startArrowhead?: "arrow" | "bar" | "dot" | "triangle" | "diamond" | null;
-  endArrowhead?: "arrow" | "bar" | "dot" | "triangle" | "diamond" | null;
-  strokeStyle?: "solid" | "dashed" | "dotted";
-  strokeColor?: string;
-  strokeWidth?: number;
-  startId?: string;
-  endId?: string;
-}): ExcalidrawElementSkeleton {
-  const first = opts.points[0];
-  const last = opts.points[opts.points.length - 1];
-  const relativePoints = opts.points.map((p) => [p.x - first.x, p.y - first.y]);
-
-  const midIdx = Math.floor(opts.points.length / 2);
-  const midPoint = opts.points[midIdx];
-
-  return {
-    type: "arrow",
-    x: first.x,
-    y: first.y,
-    width: last.x - first.x,
-    height: last.y - first.y,
-    id: nextId(),
-    points: relativePoints,
-    startArrowhead: opts.startArrowhead !== undefined ? opts.startArrowhead : null,
-    endArrowhead: opts.endArrowhead !== undefined ? opts.endArrowhead : "arrow",
-    strokeStyle: opts.strokeStyle ?? "solid",
-    strokeColor: opts.strokeColor,
-    strokeWidth: opts.strokeWidth,
-    ...(opts.label ? { label: { text: opts.label, x: midPoint.x, y: midPoint.y } } : {}),
-    ...(opts.startId ? { start: { id: opts.startId } } : {}),
-    ...(opts.endId ? { end: { id: opts.endId } } : {}),
-  };
-}
-
 export function createDiamond(opts: {
   x: number;
   y: number;
