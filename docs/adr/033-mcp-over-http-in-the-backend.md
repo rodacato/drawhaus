@@ -1,0 +1,33 @@
+# ADR-033: MCP over HTTP in the Backend
+
+**Status:** accepted
+**Date:** 2026-12-25
+
+## Context
+
+ADR-013 shipped MCP as a separate stdio package, `@rodacato/drawhaus-mcp`. It saw little use, for reasons in its design:
+
+- An agent had to write raw Excalidraw elements and compute every coordinate. The curated spec recommended `label` on shapes, which the board does not turn into text.
+- `update_diagram` replaced the whole diagram, and no tool showed the agent the result or the comments on it.
+- Installing it needed a GitHub token with `read:packages` and an `.npmrc` entry, and each release had to publish it.
+
+The Mermaid and PlantUML converters and the layout engine were already in the repo, but the package exposed neither.
+
+## Decision
+
+Delete the package. Agents remain first-class users, and MCP remains their way in, but the **existing backend serves it over HTTP** with the same workspace-scoped API keys as `/v1/`. The tools take meaning (Mermaid, or nodes and edges) and the server does the layout.
+
+This ADR records the removal and the direction. The endpoint is not built yet; until it is, agents use `/v1/`.
+
+## Alternatives Considered
+
+- **Keep the stdio package and improve it** — rejected: the install and release cost stays, and conversion would run on each client.
+- **A skill plus plain `/v1/` calls** — rejected as the only path: every agent would handle keys and curl by itself. A skill on top of the endpoint is still planned.
+- **A CLI** — rejected: it brings back a package to install and publish.
+
+## Consequences
+
+- `packages/mcp`, its release workflow, its docs and the LLM spec in `@drawhaus/helpers` are gone. A `v*` tag no longer publishes anything.
+- Versions already published on GitHub Packages keep working against `/v1/`, without support.
+- `created_via = 'mcp'` stays valid, so existing diagrams keep their badge.
+- Until the endpoint exists there is no MCP support, and the product copy must not claim it.

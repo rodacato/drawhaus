@@ -1,6 +1,6 @@
 # ADR-016: Monorepo Reorganization (apps/ + packages/)
 
-**Status:** accepted
+**Status:** accepted · amended 2026-12-25
 **Date:** 2026-03-20
 
 ## Context
@@ -35,3 +35,7 @@ npm workspaces handle cross-package resolution by `package.json` name, not path.
 - Each package can be published to npm independently.
 - CI builds all workspaces; changes to a package trigger dependent app builds.
 - Import paths use package names: `import { createRect } from "@drawhaus/helpers"`.
+
+## Amendment, 2026-12-25
+
+`packages/mcp` was deleted ([ADR-033](033-mcp-over-http-in-the-backend.md)). The remaining packages are internal: none is published.

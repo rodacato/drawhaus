@@ -33,9 +33,6 @@ export {
   type ValidationResult,
 } from "./validator.js";
 
-// Spec
-export { EXCALIDRAW_SPEC, getSpecForPrompt } from "./spec.js";
-
 // Merge utilities
 export { mergeElements, mergeDelta, diffElements, type ElementDelta } from "./merge.js";
 

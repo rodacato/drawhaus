@@ -172,7 +172,7 @@ export function ApiKeysSettings() {
                 className={ui.input}
                 value={createName}
                 onChange={(e) => setCreateName(e.target.value)}
-                placeholder="e.g. MCP Server, CI/CD"
+                placeholder="e.g. Claude Code, CI/CD"
                 required
                 maxLength={100}
               />

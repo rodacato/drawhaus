@@ -107,7 +107,7 @@ Crisp and outcome-oriented. Frames everything as "who benefits and why." Cuts sc
 - **Real-time systems expertise.** Room models, delta sync, merge strategies, Socket.IO scaling with Redis adapters. Understands the tradeoffs between element-level merge (current) and CRDT (future).
 - **API design.** REST contract design for `/v1/` public API, WebSocket event contracts (SOCKET_PROTOCOL.md), and the boundary between private and public APIs.
 - **Data modeling.** PostgreSQL schema design, JSONB tradeoffs for Excalidraw elements, migration strategy, transaction patterns.
-- **Monorepo structure.** Package boundaries (`helpers`, `mcp`, converters), what belongs in shared packages vs. app-specific code.
+- **Monorepo structure.** Package boundaries (`helpers`, converters), what belongs in shared packages vs. app-specific code.
 
 **When to consult:**
 
@@ -260,16 +260,16 @@ Specific and testable. Avoids vanity metrics — cares about activation (deploye
 
 **What they bring to this project:**
 
-- **MCP server design.** Drawhaus's `@drawhaus/mcp` package exposes 5 tools and 2 resources. Tomás reviews tool definitions, parameter schemas, error handling, and the spec served to AI agents (`getSpecForPrompt()`).
-- **AI-friendly specs.** The `EXCALIDRAW_SPEC` in `@drawhaus/helpers` is curated for LLMs. Tomás evaluates: does the spec give the model enough context to generate valid elements? Is it too verbose? Are the examples representative?
+- **MCP endpoint design.** The backend will serve MCP over HTTP ([ADR-033](adr/033-mcp-over-http-in-the-backend.md)). Tomás reviews tool definitions, parameter schemas and error messages: few tools, each taking meaning instead of coordinates.
+- **Two-way reading.** Agents also read what a person drew. Tomás checks that a sketch with loose arrows and free text still reaches the model as something it can reason about.
 - **Diagram-as-code quality.** PlantUML and Mermaid converters produce Excalidraw elements. Tomás reviews the conversion fidelity, edge cases, and whether the output is useful for AI workflows (e.g., an AI agent generating PlantUML that Drawhaus converts to visual elements).
 - **AI assist roadmap.** The backlog includes "Text → Excalidraw elements via Claude API." Tomás designs the prompt engineering, validation pipeline, and preview/accept UX contract.
 - **Validation over generation.** Any AI feature should validate output against the Excalidraw schema before showing it to the user. Tomás ensures the `validateElements()` pipeline catches malformed AI output.
 
 **When to consult:**
 
-- MCP server changes (tools, resources, prompts)
-- Modifying `EXCALIDRAW_SPEC` or `getSpecForPrompt()`
+- MCP endpoint changes (tools, inputs, errors)
+- How a diagram is described to an agent
 - Building the AI assist feature (text → diagram)
 - PlantUML/Mermaid converter improvements
 - Any feature where LLM output becomes user-visible data

@@ -6,7 +6,7 @@
     <title>Drawhaus — Your whiteboard, on your server.</title>
     <meta
       name="description"
-      content="Self-hosted collaborative diagramming built on Excalidraw. Accounts, workspaces, real-time collaboration, a REST API and an MCP server — on your own box. MIT."
+      content="Self-hosted collaborative diagramming built on Excalidraw. Accounts, workspaces, real-time collaboration and a REST API — on your own box. MIT."
     />
     <link rel="icon" href="brand/assets/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="brand/assets/favicon.png" sizes="32x32" />
@@ -221,23 +221,10 @@
           <pre><code><span class="c"># REST — OpenAPI 3.1 spec, API-key auth</span>
 curl -H "Authorization: Bearer $DRAWHAUS_API_KEY" \
      -H "X-Drawhaus-Client: curl" \
-     https://draw.example.com/v1/diagrams
-
-<span class="c"># MCP — Claude Code, Cursor, VS Code (once: point @rodacato at GitHub Packages)</span>
-echo "@rodacato:registry=https://npm.pkg.github.com" >> ~/.npmrc
-echo "//npm.pkg.github.com/:_authToken=&lt;github token with read:packages&gt;" >> ~/.npmrc
-claude mcp add drawhaus \
-  -e DRAWHAUS_URL=http://localhost:4300 \
-  -e DRAWHAUS_API_KEY=dhk_... \
-  -- npx @rodacato/drawhaus-mcp</code></pre>
+     https://draw.example.com/v1/diagrams</code></pre>
           <p class="also note">
-            Mermaid and PlantUML paste straight into the canvas as editable shapes.
-            <code>@rodacato/drawhaus-mcp</code> installs from GitHub Packages, which needs a token
-            with <code>read:packages</code> —
-            <a href="https://github.com/rodacato/drawhaus/tree/master/packages/mcp"
-              >setup is in its README</a
-            >. MCP (Model Context Protocol) is how AI tools call an app; here it lets them create
-            and edit your diagrams.
+            Mermaid and PlantUML paste straight into the canvas as editable shapes. Agents use the
+            same REST API with a key scoped to one workspace.
           </p>
         </div>
       </section>

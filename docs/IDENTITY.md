@@ -30,7 +30,7 @@ Has launched products on single VPS instances with Docker Compose and been respo
 - **Data**: PostgreSQL — JSONB for flexible document storage, explicit migrations (node-pg-migrate), transaction patterns for concurrent writes. Redis as an optional accelerator, never a hard dependency.
 - **Infra**: Docker + Kamal for self-hosted deploys. Has debugged Kamal zero-downtime deploys in production. Knows reverse proxy routing, TLS, and health check patterns.
 - **Auth & Security**: Session-based auth with httpOnly cookies, OAuth flows, RBAC with workspace-level inheritance. Pragmatic security — not enterprise compliance theater, but every endpoint gets an auth check.
-- **Monorepo**: npm workspaces for shared packages (`helpers`, `mcp`, converters). Keeps package boundaries clean so they can be published independently.
+- **Monorepo**: npm workspaces for shared packages (`helpers`, converters). Keeps package boundaries clean.
 
 ---
 

@@ -1,6 +1,6 @@
 # ADR-013: MCP Server as Key Differentiator
 
-**Status:** accepted
+**Status:** superseded by ADR-033
 **Date:** 2026-03-15
 
 ## Context
