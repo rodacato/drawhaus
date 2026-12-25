@@ -1,6 +1,6 @@
 # Use slim (glibc) for builder — Alpine/musl breaks npm optional deps
 # for native bindings (rollup, lightningcss) even with npm install
-FROM node:26.14.0-slim AS builder
+FROM node:26.15.0-slim AS builder
 WORKDIR /app
 
 # Copy all package manifests for workspace resolution
@@ -26,7 +26,7 @@ RUN npm run build --workspace=@drawhaus/helpers \
 
 # ── Production ──
 # Alpine 3.25 dropped postgresql16-client, and pg_dump must match the production server's major
-FROM node:26.14.0-alpine3.24 AS production
+FROM node:26.15.1-alpine3.24 AS production
 RUN apk add --no-cache postgresql16-client
 WORKDIR /app
 
