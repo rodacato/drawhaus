@@ -1,20 +1,8 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Socket } from "socket.io-client";
 import { mergeElements, mergeDelta } from "@/lib/collaboration";
-import { applyRemoteScene, type ExcalidrawApi } from "@/lib/excalidraw";
+import { applyRemoteScene, restoreElements, type ExcalidrawApi } from "@/lib/excalidraw";
 import type { SceneSync } from "@/lib/scene-sync";
-
-// Lazy-loaded restoreElements to normalise raw DB elements that may be
-// missing Excalidraw-internal fields (seed, version, opacity, …).
-let _restoreElements: ((elements: unknown[], localElements: null) => unknown[]) | null = null;
-const getRestoreElements = async () => {
-  if (!_restoreElements) {
-    const mod = await import("@excalidraw/excalidraw");
-    _restoreElements = (mod as unknown as { restoreElements: typeof _restoreElements })
-      .restoreElements!;
-  }
-  return _restoreElements;
-};
 
 type Revision = number | null | undefined;
 
@@ -100,10 +88,8 @@ export function useSceneManager({
         applyRemoteScene(api, { elements: scene });
       };
 
-      // Normalise elements — DB rows may lack Excalidraw-internal fields
-      // (seed, version, opacity …) which causes updateScene to render blanks.
-      getRestoreElements()
-        .then((restore) => apply(restore(elements, null)))
+      restoreElements(elements)
+        .then(apply)
         .catch(() => apply(elements)); // fallback: apply raw if import fails
     };
 

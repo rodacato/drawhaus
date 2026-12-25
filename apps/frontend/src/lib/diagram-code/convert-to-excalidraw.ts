@@ -1,11 +1,7 @@
 import { parsePlantUMLToExcalidraw } from "@drawhaus/plantuml-to-excalidraw";
+import { elementsFromSkeletons } from "@/lib/excalidraw";
 
-// Excalidraw and the Mermaid parser are imported on demand: a static import here would
-// pull both into every chunk that reaches the code-import panel.
-async function convertSkeletons(skeletons: unknown) {
-  const { convertToExcalidrawElements } = await import("@excalidraw/excalidraw");
-  return convertToExcalidrawElements(skeletons as any);
-}
+// The Mermaid parser is imported on demand, to keep it out of the chunk of the import panel.
 
 /**
  * Convert Mermaid code into Excalidraw elements ready for the canvas.
@@ -13,7 +9,7 @@ async function convertSkeletons(skeletons: unknown) {
 export async function mermaidToElements(code: string) {
   const { parseMermaidToExcalidraw } = await import("@drawhaus/mermaid-to-excalidraw");
   const { elements: skeletons } = await parseMermaidToExcalidraw(code);
-  return convertSkeletons(skeletons);
+  return elementsFromSkeletons(skeletons);
 }
 
 /**
@@ -21,5 +17,5 @@ export async function mermaidToElements(code: string) {
  */
 export async function plantumlToElements(code: string) {
   const { elements: skeletons, diagramType } = parsePlantUMLToExcalidraw(code);
-  return { elements: await convertSkeletons(skeletons), diagramType };
+  return { elements: await elementsFromSkeletons(skeletons), diagramType };
 }

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Dialog } from "@/components/Dialog";
+import { exportCanvas } from "@/lib/excalidraw";
 import { ui } from "@/lib/ui";
 import { diagramsApi } from "@/api/diagrams";
 import type { SnapshotFull } from "@/api/snapshots";
@@ -30,15 +31,10 @@ export function SnapshotPreview({
       const container = canvasRef.current;
       if (!container || !snapshot.elements.length) return;
       try {
-        const { exportToCanvas } = await import("@excalidraw/excalidraw");
-        const canvas = await exportToCanvas({
-          elements: snapshot.elements as Parameters<typeof exportToCanvas>[0]["elements"],
-          appState: { ...snapshot.appState, exportWithDarkMode: false } as Parameters<
-            typeof exportToCanvas
-          >[0]["appState"],
-          files: null,
-          maxWidthOrHeight: 600,
-        });
+        const canvas = await exportCanvas(
+          { elements: snapshot.elements, appState: snapshot.appState, files: null },
+          600,
+        );
         if (cancelled) return;
         container.innerHTML = "";
         canvas.style.maxWidth = "100%";

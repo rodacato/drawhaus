@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { templatesApi } from "@/api/templates";
 import { workspacesApi } from "@/api/workspaces";
-import type { ExcalidrawApi } from "@/lib/types";
+import { exportThumbnail, type ExcalidrawApi } from "@/lib/excalidraw";
 import { ui } from "@/lib/ui";
 
 type SaveTemplatePanelProps = {
@@ -16,15 +16,6 @@ const CATEGORIES = [
   { value: "process", label: "Process" },
   { value: "general", label: "General" },
 ];
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
 
 export function SaveTemplatePanel({ excalidrawApiRef, workspaceId }: SaveTemplatePanelProps) {
   const [title, setTitle] = useState("");
@@ -67,14 +58,7 @@ export function SaveTemplatePanel({ excalidrawApiRef, workspaceId }: SaveTemplat
       // Capture thumbnail from the canvas
       let thumbnail: string | null = null;
       try {
-        const { exportToBlob } = await import("@excalidraw/excalidraw");
-        const blob = await exportToBlob({
-          elements: elements as Parameters<typeof exportToBlob>[0]["elements"],
-          appState: { ...appState, exportWithDarkMode: false },
-          files: null,
-          maxWidthOrHeight: 300,
-        });
-        thumbnail = await blobToDataUrl(blob);
+        thumbnail = await exportThumbnail({ elements, appState, files: null });
       } catch {
         /* thumbnail is optional */
       }

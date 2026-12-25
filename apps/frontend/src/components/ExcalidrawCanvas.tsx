@@ -1,27 +1,26 @@
-import { lazy, Suspense, type ComponentType } from "react";
+import { lazy, Suspense } from "react";
+import type { ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import { useTheme } from "@/contexts/ThemeContext";
-import type { ExcalidrawApi } from "@/lib/types";
+import { loadExcalidraw } from "@/lib/excalidraw";
 
 const ExcalidrawLazy = lazy(async () => {
-  const mod = await import("@excalidraw/excalidraw");
-  return { default: mod.Excalidraw as unknown as ComponentType<ExcalidrawCanvasProps> };
+  const { Excalidraw } = await loadExcalidraw();
+  return { default: Excalidraw };
 });
 
-type ExcalidrawCanvasProps = {
-  readonly excalidrawAPI?: (api: ExcalidrawApi) => void;
+type ExcalidrawCanvasProps = Readonly<
+  Pick<ExcalidrawProps, "excalidrawAPI" | "viewModeEnabled" | "objectsSnapModeEnabled">
+> & {
+  // Scenes are untyped JSON in the rest of the app, so these two are cast below.
   readonly initialData: {
     elements: unknown[];
     appState: Record<string, unknown>;
   };
   readonly onChange?: (elements: readonly unknown[], appState: Record<string, unknown>) => void;
-  readonly viewModeEnabled?: boolean;
-  readonly objectsSnapModeEnabled?: boolean;
-  readonly UIOptions?: Record<string, unknown>;
-  readonly theme?: "light" | "dark";
 };
 
-export function ExcalidrawCanvas(props: Omit<ExcalidrawCanvasProps, "theme">) {
+export function ExcalidrawCanvas({ initialData, onChange, ...props }: ExcalidrawCanvasProps) {
   const { theme } = useTheme();
   return (
     <Suspense
@@ -33,10 +32,11 @@ export function ExcalidrawCanvas(props: Omit<ExcalidrawCanvasProps, "theme">) {
     >
       <ExcalidrawLazy
         {...props}
+        initialData={initialData as ExcalidrawInitialDataState}
+        onChange={onChange as ExcalidrawProps["onChange"]}
         theme={theme}
         UIOptions={{
           canvasActions: {
-            toggleLibrary: false,
             export: false,
             saveAsImage: false,
             loadScene: false,
