@@ -29,7 +29,7 @@
   "devDependencies": {
     "@types/dagre": "^0.7.52",
     "@types/node": "^26.6.11",
-    "tsx": "^4.19.4"
+    "tsx": "^4.23.16"
   },
   "engines": {
     "node": ">=24.22.1"
