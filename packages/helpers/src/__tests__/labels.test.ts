@@ -90,6 +90,27 @@ describe("expandLabels", () => {
     assert.equal(text.text, "border");
   });
 
+  it("splits a word that is wider than the shape, without losing characters", () => {
+    const word = "x".repeat(100);
+    const [, text] = expand({ ...box, label: { text: `id ${word}` } });
+
+    assert.equal(text.text.replaceAll("\n", ""), `id${word}`);
+    assert.ok(text.width <= box.width - 10);
+  });
+
+  it("accepts an empty reference among the bound elements", () => {
+    const [shape, text] = expand({ ...box, boundElements: [null], label: { text: "API" } });
+
+    assert.deepEqual(shape.boundElements, [{ type: "text", id: text.id }]);
+  });
+
+  it("accepts an arrow with more points than a call can take as arguments", () => {
+    const points = Array.from({ length: 200_000 }, (_, i) => [i, 0]);
+    const [, text] = expand({ id: "a", type: "arrow", x: 0, y: 0, points, label: { text: "go" } });
+
+    assert.equal(text.text, "go");
+  });
+
   it("only drops an empty label, and leaves deleted elements alone", () => {
     const deleted = { ...box, isDeleted: true, label: { text: "gone" } };
 

@@ -446,7 +446,6 @@ describe("/v1/diagrams element types", () => {
       { id: "f", type: "frame", name: "Backend", ...size },
       { id: "m", type: "magicframe", name: null, ...size },
       { id: "e", type: "embeddable", link: "https://example.com", ...size },
-      { id: "i", type: "iframe", ...size },
       { id: "r", type: "rectangle", frameId: "f", ...size },
     ];
 

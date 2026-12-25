@@ -35,8 +35,9 @@ export function expandLabels(elements: unknown[]): unknown[] {
     const { text } = (label ?? {}) as RawElement;
     if (typeof text !== "string" || !text.trim()) return [container];
 
-    const bound = Array.isArray(el.boundElements) ? (el.boundElements as RawElement[]) : [];
-    const current = bound.map((ref) => texts.get(ref.id)).find(Boolean);
+    const current = boundRefs(el)
+      .map((ref) => texts.get(ref.id))
+      .find(Boolean);
     if (current) replaced.add(current);
 
     return attachText(container, label as RawElement, current);
@@ -87,13 +88,15 @@ function attachText(
   };
   if (!holdsText) return [container, text];
 
-  const others = Array.isArray(container.boundElements)
-    ? (container.boundElements as RawElement[]).filter((ref) => ref.type !== "text")
-    : [];
+  const others = boundRefs(container).filter((ref) => ref.type !== "text");
   return [
     { ...box, id: containerId, boundElements: [...others, { type: "text", id: textId }] },
     text,
   ];
+}
+
+function boundRefs(el: RawElement): RawElement[] {
+  return Array.isArray(el.boundElements) ? el.boundElements.filter(Boolean) : [];
 }
 
 function isLinear(el: RawElement): boolean {
@@ -107,8 +110,13 @@ function positive(value: unknown): number | undefined {
 /** The room that Excalidraw gives to a text inside each shape. */
 function maxTextWidth(el: RawElement, fontSize: number): number {
   if (isLinear(el)) {
-    const xs = (el.points as [number, number][]).map(([x]) => x);
-    return Math.max((Math.max(...xs) - Math.min(...xs)) * 0.7, fontSize * 11);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const [x] of el.points as [number, number][]) {
+      min = Math.min(min, x);
+      max = Math.max(max, x);
+    }
+    return Math.max((max - min) * 0.7, fontSize * 11);
   }
   return Math.max((el.width as number) * innerRatio(el) - PADDING * 2, fontSize);
 }
@@ -140,32 +148,50 @@ function centerOf(el: RawElement): { x: number; y: number } {
 
 function measure(text: string, fontSize: number): number {
   let hundredths = 0;
-  for (const char of text.normalize("NFD").replace(/\p{M}/gu, "")) {
-    hundredths += ADVANCES[char.charCodeAt(0) - 32] ?? 100;
-  }
+  for (const char of text) hundredths += advanceOf(char);
   return (hundredths * fontSize) / 100;
 }
 
+function advanceOf(char: string): number {
+  const known = ADVANCES[char.charCodeAt(0) - 32];
+  if (known !== undefined) return known;
+  // An accented letter is as wide as its base letter; a combining mark on its own takes no room.
+  if (/^\p{M}/u.test(char)) return 0;
+  return ADVANCES[char.normalize("NFD").charCodeAt(0) - 32] ?? 100;
+}
+
+/** Keeps a running width, because measuring each longer line again is quadratic. */
 function wrap(text: string, fontSize: number, maxWidth: number): string[] {
-  const fits = (line: string) => measure(line, fontSize) <= maxWidth;
+  const space = measure(" ", fontSize);
 
   return text.split("\n").flatMap((paragraph) => {
     const lines: string[] = [];
     let line = "";
-    for (const word of paragraph.split(" ")) {
-      const longer = line ? `${line} ${word}` : word;
-      if (fits(longer)) {
-        line = longer;
-        continue;
-      }
+    let lineWidth = 0;
+    const breakLine = () => {
       if (line) lines.push(line);
       line = "";
+      lineWidth = 0;
+    };
+
+    for (const word of paragraph.split(" ")) {
+      const wordWidth = measure(word, fontSize);
+      if (line && lineWidth + space + wordWidth <= maxWidth) {
+        line += ` ${word}`;
+        lineWidth += space + wordWidth;
+        continue;
+      }
+      breakLine();
+      if (wordWidth <= maxWidth) {
+        line = word;
+        lineWidth = wordWidth;
+        continue;
+      }
       for (const char of word) {
-        if (line && !fits(line + char)) {
-          lines.push(line);
-          line = "";
-        }
+        const charWidth = measure(char, fontSize);
+        if (lineWidth + charWidth > maxWidth) breakLine();
         line += char;
+        lineWidth += charWidth;
       }
     }
     return [...lines, line];
