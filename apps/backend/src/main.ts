@@ -73,7 +73,10 @@ import { createRequireAuth } from "./infrastructure/http/middleware/require-auth
 import { requireSdkHeader } from "./infrastructure/http/public-api/middleware/require-sdk-header";
 import { createRequireApiKey } from "./infrastructure/http/public-api/middleware/require-api-key";
 import { createLogApiRequest } from "./infrastructure/http/public-api/middleware/log-api-request";
-import { apiKeyRateLimiter } from "./infrastructure/http/public-api/middleware/api-rate-limit";
+import {
+  apiIpRateLimiter,
+  apiKeyRateLimiter,
+} from "./infrastructure/http/public-api/middleware/api-rate-limit";
 import { createV1DiagramRoutes } from "./infrastructure/http/public-api/v1-diagram.routes";
 import { createV1HealthRoutes } from "./infrastructure/http/public-api/v1-health.routes";
 
@@ -358,7 +361,7 @@ app.use("/v1/docs", express.static(path.resolve(__dirname, "../../docs/api")));
 
 const requireApiKey = createRequireApiKey(useCases.validateApiKey);
 const logApiRequest = createLogApiRequest(repos.apiKeyRepo);
-app.use("/v1", apiKeyRateLimiter, requireSdkHeader, requireApiKey, logApiRequest);
+app.use("/v1", apiIpRateLimiter, requireSdkHeader, requireApiKey, apiKeyRateLimiter, logApiRequest);
 app.use(
   "/v1/diagrams",
   createV1DiagramRoutes(
