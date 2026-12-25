@@ -20,7 +20,6 @@ as context for AI agents (`AGENTS.md` points them here).
 | `flows/*.pen`         | **One file per domain** (a user journey with enough weight to justify one) |
 | `_playground.pen`     | Experiments — **inside the system** (vendors the kit like any flow)        |
 | `DECISIONS.md`        | The numbered findings registry the `.pen` briefs cite                      |
-| `CODE_CHANGES.md`     | Work order for design-decided consolidations pending in code               |
 | `exports/`            | Canvas PNGs for PM/PO/PR review — **committed** (they must travel)         |
 | `references/`         | Local-only device captures — **never commit: real user data** (gitignored) |
 | `brand/`              | **Brand source and guide** — start at [brand/README.md](brand/README.md)   |
@@ -51,7 +50,6 @@ dated line per change, newest first.
 | **Brief frame** (`.pen`) | the flow's **present state**                        |
 | **Log frame** (`.pen`)   | **what changed and when** — one line each           |
 | `DECISIONS.md`           | the **why** — findings, open questions, who decides |
-| `CODE_CHANGES.md`        | landing decided changes in code                     |
 | `ui-kit.CHANGELOG.md`    | kit versions and open kit gaps                      |
 | this `README.md`         | the method + the inventory — **no history**         |
 

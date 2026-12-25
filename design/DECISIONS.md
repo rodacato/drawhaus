@@ -70,10 +70,6 @@ what the code does, what it probably should do, and who decides. Measured on `ma
 | **D52** ✅    | Unnamed or colour-only controls: background swatches and grid sizes (title only, no pressed state, selected = text colour change on the same fill), Mermaid/PlantUML pills, the import textarea, the version refresh and item menu buttons (24 px)                                                                             | `SettingsPanel.tsx`, `CodeImportPanel.tsx`, `SnapshotPanel.tsx`, `SnapshotItem.tsx`                                                                                                                 | `aria-label`, `aria-pressed`, a filled selected state, 32 px targets                             | Adrian                                             |
 | **D53** ✅    | Save as Template: the category `<select>` uses `ui.input` instead of `ui.select` (D37 missed it) and the “Title is required” error does not mark the field invalid                                                                                                                                                             | `SaveTemplatePanel.tsx`                                                                                                                                                                             | `ui.select`, `aria-invalid`                                                                      | Adrian                                             |
 
-## Changes to make in code (once decisions land)
-
-Execution lives in [CODE_CHANGES.md](CODE_CHANGES.md).
-
 ## Out of scope (confirmed)
 
 - **Spacing and elevation scales:** the code has none beyond Tailwind's defaults and an ad hoc

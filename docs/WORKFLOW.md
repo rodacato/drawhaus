@@ -61,7 +61,7 @@ Create `docs/specs/<feature-name>.md` with:
 - **File-by-file plan** — specific files to create or modify.
 - **Verification steps** — concrete steps to confirm it works.
 
-Link the spec from the story. When the spec closes, its status line says where it went: `Decided in ADR-NNN`, `Shipped`, `Discarded`, or `Reference only`.
+Link the spec from the story. Delete it once the feature ships or is discarded: the code, the ADR and the OpenAPI spec are the record, and git keeps the plan.
 
 ### 3. Consult the expert panel (when uncertain)
 
@@ -148,44 +148,3 @@ When making changes, update corresponding docs **in the same commit**:
 - New frontend routes → `README.md` Routes table
 - Architectural decisions → `docs/adr/` + Decision Log in `docs/ROADMAP.md`
 - New planned work or findings → story on the private board (maintenance can go straight to a PR)
-
----
-
-## Quick Reference: Prompts That Work
-
-### For specs
-
-```
-"Write a spec for [feature]. Include scope, technical approach,
-file-by-file plan, and verification steps.
-Reference the architecture from CLAUDE.md."
-```
-
-### For implementation
-
-```
-"Implement the spec at docs/specs/[feature].md.
-Follow the spec exactly. Start with [component]."
-```
-
-### For architecture decisions
-
-```
-"I need to decide between [A] and [B] for [purpose].
-Act as the [relevant expert] and give me tradeoffs.
-Then write an ADR documenting the decision."
-```
-
-### For expert panel consultation
-
-```
-"Convene [Expert 1] and [Expert 2] to review [design/decision].
-I want both perspectives before deciding."
-```
-
-### For releases
-
-```
-"Prepare a release for v[X.Y.Z]. Follow RELEASING.md.
-Bump the version and move the CHANGELOG's [Unreleased] section."
-```
