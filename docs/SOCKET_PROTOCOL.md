@@ -197,7 +197,8 @@ Cursor and viewport events use `socket.volatile` — messages may be dropped und
 
 The four `S → Room` events above are also emitted for the REST comment routes, which the client
 falls back to when the socket is down. `POST /comments/:threadId/like` has no socket counterpart
-and broadcasts nothing.
+and broadcasts nothing. A `reply` written over MCP is broadcast too; its `agentName` is the name of the API
+key, and `null` when a person wrote it.
 
 ### Snapshots
 

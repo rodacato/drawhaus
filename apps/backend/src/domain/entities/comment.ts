@@ -21,6 +21,8 @@ export type CommentReply = {
   threadId: string;
   authorId: string;
   authorName: string;
+  /** Set when an agent wrote it with an API key of the author. */
+  agentName: string | null;
   body: string;
   createdAt: Date;
 };

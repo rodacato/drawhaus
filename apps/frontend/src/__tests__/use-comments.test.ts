@@ -37,6 +37,7 @@ function makeReply(over: Partial<CommentReply> = {}): CommentReply {
     id: "r1",
     threadId: "th1",
     authorId: "u1",
+    agentName: null,
     authorName: "Ana",
     body: "reply",
     createdAt: "2026-01-01",

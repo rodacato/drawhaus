@@ -6,6 +6,7 @@ export type ApiKeyAuthedRequest = Request & {
   authUser: { id: string; email: string; name: string; role: UserRole; disabled: boolean };
   apiKeyWorkspaceId: string;
   apiKeyId: string;
+  apiKeyName: string;
 };
 
 export function createRequireApiKey(validateApiKey: ValidateApiKeyUseCase) {
@@ -32,6 +33,7 @@ export function createRequireApiKey(validateApiKey: ValidateApiKeyUseCase) {
       (req as ApiKeyAuthedRequest).authUser = result.user;
       (req as ApiKeyAuthedRequest).apiKeyWorkspaceId = result.workspaceId;
       (req as ApiKeyAuthedRequest).apiKeyId = result.apiKeyId;
+      (req as ApiKeyAuthedRequest).apiKeyName = result.apiKeyName;
       next();
     } catch {
       res.status(401).json({ error: "Invalid or expired API key" });

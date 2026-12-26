@@ -8,6 +8,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Added
 
+- **Agents answer the comments on a board.** Over MCP, `view` lists the open comments with the shape or the connection that each one is about, and `reply` answers them. The answer appears on the open board, signed with the name of the API key: check the names of your keys before you connect an agent, because everyone on the board sees them. Only a person resolves a comment.
 - **Agents connect over MCP, with nothing to install.** The backend serves it at `/mcp` with the same API keys as `/v1`. The tools are `draw`, `view` and `find`. `view` also describes what a person drew by hand, and says when a connection is only a guess. Settings shows the command for Claude Code when you create a key.
 - **`POST /v1/draw`: agents draw without computing coordinates.** Send Mermaid, or a list of nodes and edges, and the server lays it out as editable elements with bound arrows. With `diagramId` it redraws a diagram: nodes keep their ids, so comments stay on them, and what was on the board goes to its version history first.
 - **Sticky notes, a minimap and a new mobile toolbar in the editor**, from a newer version of Excalidraw. `/v1` accepts the `stickynote` element.

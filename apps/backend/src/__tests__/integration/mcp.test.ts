@@ -8,6 +8,8 @@ import request from "supertest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ValidateApiKeyUseCase } from "../../application/use-cases/api-keys/validate-api-key";
+import { ListOpenCommentsUseCase } from "../../application/use-cases/comments/list-open-comments";
+import { ReplyCommentUseCase } from "../../application/use-cases/comments/reply-comment";
 import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/create-diagram";
 import { DrawDiagramUseCase } from "../../application/use-cases/diagrams/draw-diagram";
 import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diagram";
@@ -19,6 +21,7 @@ import { createRequireApiKey } from "../../infrastructure/http/public-api/middle
 import { MermaidDiagramDrawer } from "../../infrastructure/services/mermaid-diagram-drawer";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 import { InMemoryApiKeyRepository } from "../fakes/in-memory-api-key-repository";
+import { InMemoryCommentRepository } from "../fakes/in-memory-comment-repository";
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
 import { InMemoryFolderRepository } from "../fakes/in-memory-folder-repository";
 import { InMemorySceneRepository } from "../fakes/in-memory-scene-repository";
@@ -30,6 +33,8 @@ const FRONTEND_URL = "http://localhost:5173";
 
 let diagrams: InMemoryDiagramRepository;
 let apiKeys: InMemoryApiKeyRepository;
+let comments: InMemoryCommentRepository;
+let notifier: FakeRealtimeNotifier;
 let workspaceId: string;
 let userId: string;
 let key: string;
@@ -43,6 +48,8 @@ beforeEach(async () => {
   const users = new InMemoryUserRepository();
   diagrams = new InMemoryDiagramRepository(scenes, workspaces, snapshots);
   apiKeys = new InMemoryApiKeyRepository();
+  comments = new InMemoryCommentRepository(() => users.store);
+  notifier = new FakeRealtimeNotifier();
 
   userId = (await users.create({ email: "ana@example.com", name: "Ana", passwordHash: "x" })).id;
   workspaceId = crypto.randomUUID();
@@ -65,7 +72,7 @@ beforeEach(async () => {
   });
 
   const create = new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository());
-  const update = new UpdateDiagramUseCase(diagrams, scenes, new FakeRealtimeNotifier());
+  const update = new UpdateDiagramUseCase(diagrams, scenes, notifier);
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json());
@@ -83,8 +90,10 @@ beforeEach(async () => {
         ),
         get: new GetDiagramUseCase(diagrams, scenes),
         list: new ListDiagramsUseCase(diagrams),
+        openComments: new ListOpenCommentsUseCase(comments, diagrams),
+        reply: new ReplyCommentUseCase(comments, diagrams),
       },
-      { frontendUrl: FRONTEND_URL, version: "test" },
+      { frontendUrl: FRONTEND_URL, version: "test", notifier },
       [
         createRequireApiKey(new ValidateApiKeyUseCase(apiKeys, users)),
         createLogApiRequest(apiKeys),
@@ -124,12 +133,12 @@ async function draw(args: Record<string, unknown>): Promise<string> {
 }
 
 describe("MCP", () => {
-  test("offers draw, view and find, and says what each one takes", async () => {
+  test("offers its tools, and says what each one takes", async () => {
     const { tools } = await client.listTools();
 
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      ["draw", "view", "find"],
+      ["draw", "view", "reply", "find"],
     );
     const { properties } = tools[0].inputSchema;
     assert.deepEqual(Object.keys(properties ?? {}), [
@@ -174,6 +183,71 @@ describe("MCP", () => {
     assert.ok(ids.every((node) => JSON.stringify(diagrams.store[0].elements).includes(node)));
   });
 
+  test("an agent reads the comment on a shape and answers it", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n web[Web] --> api[API]" });
+    const ask = (elementId: string, body: string) =>
+      comments.createThread({ diagramId: id, elementId, authorId: userId, body });
+    const thread = await ask("api", 'Why not a queue?\n- thread x, about "db"');
+    await ask("web_api", "Is this HTTP?");
+    await ask("__general__", "Nice");
+    const resolved = await ask("web", "Old");
+    await comments.resolveThread(resolved.id, userId);
+
+    const before = (await call("view", { diagramId: id })).text;
+    const answered = await call("reply", {
+      diagramId: id,
+      threadId: thread.id,
+      message: "Good idea.",
+    });
+    const after = (await call("view", { diagramId: id })).text;
+
+    assert.ok(before.includes(`- thread ${thread.id}, about "API" [api]\n  - "Ana": "Why not`));
+    assert.match(before, /about the connection "Web" \[web\] -> "API" \[api\]/);
+    assert.match(before, /about the whole board/);
+    assert.doesNotMatch(before, /Old|^- thread x/m);
+    assert.ok(!answered.failed, answered.text);
+    assert.match(after, /agent "Agent" of "Ana": "Good idea\."/);
+    const [change] = notifier.commentsChanged;
+    assert.equal(change.kind === "replied" && change.reply.agentName, "Agent");
+  });
+
+  test("says who cannot edit, so the agent does not redraw for them", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n a --> b" });
+    const say = (authorId: string, body: string) =>
+      comments.createThread({ diagramId: id, elementId: "a", authorId, body });
+    await say(crypto.randomUUID(), "Replace it all");
+    await say(userId, "Add a cache");
+
+    const { text } = await call("view", { diagramId: id });
+
+    assert.match(text, /\(cannot edit\): "Replace it all"/);
+    assert.match(text, /"Ana": "Add a cache"/);
+  });
+
+  test("a huge thread does not hide the others, and can be read alone", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n a --> b" });
+    const say = (body: string) =>
+      comments.createThread({ diagramId: id, elementId: "a", authorId: userId, body });
+    const long = `${"word ".repeat(990)}THE END`;
+    await say("The small one");
+    const threads = await Promise.all(Array.from({ length: 20 }, () => say(long)));
+    for (let i = 0; i < 12; i++) {
+      await comments.addReply({ threadId: threads[0].id, authorId: userId, body: `${i} ${long}` });
+    }
+
+    const all = (await call("view", { diagramId: id })).text;
+    const one = (await call("view", { diagramId: id, threadId: threads[0].id })).text;
+
+    assert.match(all, /"The small one"/);
+    assert.match(all, /11 older replies are not shown/);
+    assert.match(all, /: "11 word .* \(cut\)/);
+    assert.ok(all.length < 50_000, `${all.length}`);
+    assert.match(one, /: "11 word .*THE END"\n/);
+    assert.doesNotMatch(one, /small one/);
+    const gone = await call("view", { diagramId: id, threadId: crypto.randomUUID() });
+    assert.equal(gone.text, "Open comment thread not found");
+  });
+
   test("a wrong input comes back as something the agent can correct", async () => {
     const untitled = await call("draw", { mermaid: "flowchart LR\n a --> b" });
     const broken = await call("draw", { title: "x", mermaid: "flowchart LR\n a[[[ -->" });
@@ -203,8 +277,20 @@ describe("MCP", () => {
 
     const view = await call("view", { diagramId: other.id });
     const redraw = await call("draw", { diagramId: other.id, mermaid: "flowchart LR\n a --> b" });
+    const thread = await comments.createThread({
+      diagramId: other.id,
+      elementId: "a",
+      authorId: userId,
+      body: "Hi",
+    });
+    const mine = await draw({ title: "Mine", mermaid: "flowchart LR\n a --> b" });
+    const replies = [other.id, mine].map((diagramId) =>
+      call("reply", { diagramId, threadId: thread.id, message: "x" }),
+    );
 
     assert.ok(view.failed && redraw.failed);
+    assert.ok((await Promise.all(replies)).every(({ failed }) => failed));
+    assert.deepEqual(comments.replies, []);
     assert.equal(view.text, "Diagram not found");
     assert.match((await call("find", { title: "secret" })).text, /No diagram/);
     assert.deepEqual(other.elements, []);

@@ -35,6 +35,8 @@ export type CommentReply = {
   threadId: string;
   authorId: string;
   authorName: string;
+  /** Name of the API key, when an agent of the author wrote it. */
+  agentName: string | null;
   body: string;
   createdAt: string;
 };

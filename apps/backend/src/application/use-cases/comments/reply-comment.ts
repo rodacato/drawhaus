@@ -15,6 +15,7 @@ export class ReplyCommentUseCase {
     userId: string,
     body: string,
     diagramId: string,
+    agentName?: string,
   ): Promise<CommentReply> {
     const thread = await this.comments.findThreadById(threadId);
     if (thread?.diagramId !== diagramId) throw new NotFoundError("Comment thread");
@@ -22,6 +23,6 @@ export class ReplyCommentUseCase {
     const role = await this.diagrams.findAccessRole(thread.diagramId, userId);
     requireAccess(role);
 
-    return this.comments.addReply({ threadId, authorId: userId, body });
+    return this.comments.addReply({ threadId, authorId: userId, body, agentName });
   }
 }

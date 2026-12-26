@@ -41,3 +41,27 @@ test("an agent sees over MCP what a person draws on its diagram", async ({ page,
   expect(seen).toContain('"web" [web] -> "api" [api]');
   expect(seen).toMatch(/- \(no text\) \[[^\]]+\]: rectangle/);
 });
+
+test("a person comments on a shape, and the answer of the agent appears on the open board", async ({
+  page,
+  request,
+}) => {
+  const call = await mcpWithKey(request);
+  const drawn = await call("draw", { title: "Login", mermaid: "flowchart LR\n web --> api" });
+  const diagramId = /id: (\S+)/.exec(drawn)![1];
+  const board = new BoardPage(page);
+  await board.open(diagramId);
+  await board.waitForEditorRole();
+  await request.post(`/api/diagrams/${diagramId}/comments`, {
+    data: { elementId: "api", body: "Should this be a queue?" },
+  });
+
+  const seen = await call("view", { diagramId });
+  const threadId = /- thread (\S+), about "api" \[api\]/.exec(seen)![1];
+  await page.getByTitle(/^Comments/).click();
+  await expect(page.getByText("Should this be a queue?")).toBeVisible();
+  await call("reply", { diagramId, threadId, message: "Yes, it is one now." });
+
+  await expect(page.getByText("Yes, it is one now.")).toBeVisible();
+  await expect(page.getByText(/^Agent of /)).toBeVisible();
+});

@@ -387,18 +387,25 @@ export function CommentsPanel({
                     <div key={reply.id} className="flex items-start gap-2">
                       {/* Reply avatar */}
                       <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                        {reply.authorName.charAt(0).toUpperCase()}
+                        {(reply.agentName ?? reply.authorName).charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-xs font-semibold text-text-primary">
-                            {reply.authorName}
+                            {reply.agentName ?? reply.authorName}
                           </span>
+                          {reply.agentName && (
+                            <span className="max-w-full truncate rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                              Agent of {reply.authorName}
+                            </span>
+                          )}
                           <span className="text-xs text-text-muted">
                             {timeAgo(reply.createdAt)}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-sm text-text-secondary">{reply.body}</p>
+                        <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-text-secondary">
+                          {reply.body}
+                        </p>
                       </div>
                     </div>
                   ))}

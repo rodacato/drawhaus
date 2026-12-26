@@ -71,6 +71,7 @@ describe("CommentsPanel", () => {
       threadId: "th1",
       authorId: "u2",
       authorName: "Bo",
+      agentName: null,
       body: "agreed",
       createdAt: new Date().toISOString(),
     };
@@ -82,6 +83,23 @@ describe("CommentsPanel", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith("th1"));
+  });
+
+  test("a reply from an agent is signed by the agent, and says whose it is", () => {
+    const reply = {
+      id: "r1",
+      threadId: "th1",
+      authorId: "u2",
+      authorName: "Bo",
+      agentName: "Claude Code",
+      body: "It is a queue now.",
+      createdAt: new Date().toISOString(),
+    };
+    setup({ threads: [makeThread({ replies: [reply] })] });
+
+    expect(screen.getByText("Claude Code")).toBeTruthy();
+    expect(screen.getByText("Agent of Bo")).toBeTruthy();
+    expect(screen.queryByText("Bo")).toBeNull();
   });
 
   test("cancelling the confirmation keeps the thread", async () => {

@@ -14,7 +14,12 @@ export interface CommentRepository {
     authorId: string;
     body: string;
   }): Promise<CommentThread>;
-  addReply(data: { threadId: string; authorId: string; body: string }): Promise<CommentReply>;
+  addReply(data: {
+    threadId: string;
+    authorId: string;
+    body: string;
+    agentName?: string;
+  }): Promise<CommentReply>;
   resolveThread(id: string, userId: string): Promise<CommentThread | null>;
   unresolveThread(id: string): Promise<CommentThread | null>;
   deleteThread(id: string): Promise<void>;

@@ -86,6 +86,7 @@ import { UnassignTagUseCase } from "../application/use-cases/tags/unassign-tag";
 
 // --- Comments ---
 import { ListCommentsUseCase } from "../application/use-cases/comments/list-comments";
+import { ListOpenCommentsUseCase } from "../application/use-cases/comments/list-open-comments";
 import { CreateCommentUseCase } from "../application/use-cases/comments/create-comment";
 import { ReplyCommentUseCase } from "../application/use-cases/comments/reply-comment";
 import { ResolveCommentUseCase } from "../application/use-cases/comments/resolve-comment";
@@ -348,6 +349,7 @@ export function createUseCases(repos: Repositories, services: Services) {
 
   // Comments
   const listComments = new ListCommentsUseCase(repos.commentRepo, repos.diagramRepo);
+  const listOpenComments = new ListOpenCommentsUseCase(repos.commentRepo, repos.diagramRepo);
   const createComment = new CreateCommentUseCase(
     repos.commentRepo,
     repos.diagramRepo,
@@ -532,6 +534,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     unassignTag,
     // comments
     listComments,
+    listOpenComments,
     createComment,
     replyComment,
     resolveComment,
