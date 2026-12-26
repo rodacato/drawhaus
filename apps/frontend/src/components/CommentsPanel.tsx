@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
-import type { CommentThread, ExcalidrawElement } from "@/lib/types";
+import { elementName, shorten } from "@/lib/element-name";
+import type { CommentThread } from "@/lib/types";
 import { IconThumbUp, IconReply, IconCheck, IconPointer } from "@/components/Icons";
 import { LoadError } from "@/components/LoadError";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -39,26 +40,6 @@ function timeAgo(dateStr: string): string {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
-}
-
-function findElement(
-  elements: readonly unknown[],
-  elementId: string,
-): ExcalidrawElement | undefined {
-  return (elements as ExcalidrawElement[]).find((e) => e.id === elementId);
-}
-
-function elementLabel(el: ExcalidrawElement): string {
-  const type = (el.type as string) ?? "element";
-  if (type === "text" && "text" in el && typeof el.text === "string") {
-    const preview = el.text.slice(0, 30);
-    return preview.length < el.text.length ? `"${preview}..."` : `"${preview}"`;
-  }
-  return type.charAt(0).toUpperCase() + type.slice(1);
-}
-
-function shortId(id: string): string {
-  return id.slice(0, 4).toUpperCase();
 }
 
 export function CommentsPanel({
@@ -113,6 +94,8 @@ export function CommentsPanel({
     if (filter === "resolved") return t.resolved;
     return true;
   });
+
+  const selectedName = selectedElementId ? elementName(elements, selectedElementId) : null;
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
@@ -237,12 +220,9 @@ export function CommentsPanel({
 
       {/* Enhanced comment input */}
       <form onSubmit={handleCreate} className="border-b border-border px-4 py-3">
-        <p className="mb-2 text-xs text-text-muted">
+        <p className="mb-2 text-xs text-text-muted" title={selectedName ?? undefined}>
           {selectedElementId
-            ? (() => {
-                const sel = findElement(elements, selectedElementId);
-                return sel ? `Comment on: ${elementLabel(sel)}` : "Comment on selected element";
-              })()
+            ? `Comment on: ${shorten(selectedName ?? "the selected element")}`
             : "General comment"}
         </p>
         <textarea
@@ -280,8 +260,8 @@ export function CommentsPanel({
         )}
         {filtered.map((thread) => {
           const isGeneral = thread.elementId === "__general__";
-          const el = isGeneral ? undefined : findElement(elements, thread.elementId);
-          const exists = isGeneral || !!el;
+          const name = isGeneral ? null : elementName(elements, thread.elementId);
+          const exists = isGeneral || name !== null;
           return (
             <div key={thread.id} className="border-b border-border px-4 py-3">
               {/* Enhanced comment card */}
@@ -301,14 +281,14 @@ export function CommentsPanel({
                   </div>
 
                   {/* Element badge */}
-                  {!isGeneral && el && (
+                  {name !== null && (
                     <button
                       onClick={() => onHighlightElement(thread.elementId)}
-                      className="mt-1 inline-flex items-center gap-1 rounded bg-surface-raised px-1.5 py-0.5 text-xs font-medium text-text-secondary hover:text-primary"
-                      title="Focus element"
+                      className="mt-1 inline-flex items-center gap-1 rounded bg-surface-raised px-1.5 py-0.5 text-left text-xs font-medium text-text-secondary hover:text-primary"
+                      title={`Go to ${name}`}
                     >
                       <IconPointer />
-                      ON ELEMENT #{shortId(thread.elementId)}
+                      {shorten(name)}
                     </button>
                   )}
                   {isGeneral && (

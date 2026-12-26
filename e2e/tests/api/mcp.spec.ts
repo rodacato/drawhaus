@@ -60,6 +60,7 @@ test("a person comments on a shape, and the answer of the agent appears on the o
   const threadId = /- thread (\S+), about "api" \[api\]/.exec(seen)![1];
   await page.getByTitle(/^Comments/).click();
   await expect(page.getByText("Should this be a queue?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "api", exact: true })).toBeVisible();
   await call("reply", { diagramId, threadId, message: "Yes, it is one now." });
 
   await expect(page.getByText("Yes, it is one now.")).toBeVisible();

@@ -131,4 +131,22 @@ describe("CommentsPanel", () => {
       expect(screen.queryByTitle(name)).toBeNull();
     }
   });
+
+  test("names the element by its text, cut, with all of it at hand", async () => {
+    const text = "Payments service of the new platform";
+    const elements = [
+      { id: "box", type: "rectangle" },
+      { id: "t", type: "text", containerId: "box", text },
+    ];
+    const threads = [
+      makeThread({ elementId: "box" }),
+      makeThread({ id: "th2", elementId: "gone" }),
+    ];
+    const props = setup({ elements, threads, selectedElementId: "box" });
+
+    expect(screen.getByText("Comment on: Payments service of the new plat…")).toBeTruthy();
+    expect(screen.getAllByText("Element removed")).toHaveLength(1);
+    await userEvent.click(screen.getByTitle(`Go to ${text}`));
+    expect(props.onHighlightElement).toHaveBeenCalledWith("box");
+  });
 });
