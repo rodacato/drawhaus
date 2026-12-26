@@ -5,10 +5,15 @@ cd "$(dirname "$0")/.."
 
 if [ ! -f .env ]; then
   cp .env.example .env
+  # The example uses the host "db", which exists in the Dev Container. Elsewhere, the last value wins.
+  if ! node -e 'require("node:dns").lookup("db", (error) => process.exit(error ? 1 : 0))'; then
+    printf '\nDATABASE_URL=postgres://drawhaus:drawhaus@localhost:5432/drawhaus\n' >> .env
+  fi
   echo "Created .env from .env.example"
 fi
 
 npm install
+npm run build:packages
 
 echo
 echo "Setup complete. Start the app with:"

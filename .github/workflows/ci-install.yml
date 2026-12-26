@@ -1,0 +1,83 @@
+name: CI · Install
+
+# The steps of GETTING_STARTED.md on a clean checkout, up to the first diagram of an agent.
+# docker compose up was broken for months because nothing here ran it.
+on:
+  pull_request:
+    branches: [master, main]
+    paths: &install-inputs
+      - apps/*/package.json
+      - apps/frontend/vite.config.ts
+      - apps/backend/src/infrastructure/config.ts
+      - packages/**
+      - bin/**
+      - package.json
+      - package-lock.json
+      - .env.example
+      - .dockerignore
+      - docker-compose.yml
+      - Dockerfile.dev
+      - .github/workflows/ci-install.yml
+  push:
+    branches: [master, main]
+    paths: *install-inputs
+  workflow_dispatch:
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    name: Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: docker compose up --detach --wait
+      - run: node bin/check-install.mjs
+
+      - if: failure()
+        run: docker compose logs
+
+  bare-metal:
+    name: Bare metal
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: drawhaus
+          POSTGRES_USER: drawhaus
+          POSTGRES_PASSWORD: drawhaus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: bin/setup
+      - run: |
+          npm run dev > dev.log 2>&1 &
+          node bin/check-install.mjs
+
+      - if: failure()
+        run: cat dev.log
