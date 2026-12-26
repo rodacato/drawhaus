@@ -28,9 +28,13 @@ const ADVANCES = [
  * An element that already holds a text keeps it and only loses the label: scenes saved before
  * labels were expanded still carry them, and someone may have typed over the empty shape.
  *
- * Expects validated elements and does not change them.
+ * Expects validated elements and does not change them. `textIdFor` names each new text after its
+ * container; without it the ids are random.
  */
-export function expandLabels(elements: unknown[]): unknown[] {
+export function expandLabels(
+  elements: unknown[],
+  textIdFor: (containerId: unknown) => string = () => crypto.randomUUID(),
+): unknown[] {
   const raw = elements as RawElement[];
   const texts = raw.filter((el) => el.type === "text" && !el.isDeleted);
   const textIds = new Set<unknown>(texts.map((el) => el.id).filter(isId));
@@ -44,24 +48,30 @@ export function expandLabels(elements: unknown[]): unknown[] {
     const holdsText = containerIds.has(el.id) || boundRefs(el).some((ref) => textIds.has(ref.id));
     if (holdsText || typeof text !== "string" || !text.trim()) return [container];
 
-    return attachText(container, label as RawElement);
+    return attachText(container, label as RawElement, textIdFor);
   });
 }
 
-function attachText(element: RawElement, label: RawElement): RawElement[] {
+function attachText(
+  element: RawElement,
+  label: RawElement,
+  textIdFor: (containerId: unknown) => string,
+): RawElement[] {
   const container = isNote(element) ? withNoteSize(element) : element;
   const holdsText = canHoldText(container);
   const containerId = container.id ?? crypto.randomUUID();
-  const textId = crypto.randomUUID();
+  const textId = textIdFor(containerId);
   const { lines, fontSize, requested, width, height } = layOut(container, label);
   const box = holdsText ? growToFit(container, height) : container;
-  const center = centerOf(box, height);
+  const position = positionOf(label);
+  const atTop = holdsText && !isLinear(container) && label.verticalAlign === "top";
+  const center = centerOf(box, height, position);
 
   const text: RawElement = {
     type: "text",
     id: textId,
     x: center.x - width / 2,
-    y: center.y - height / 2,
+    y: atTop ? (box.y as number) + insetTop(box) : center.y - height / 2,
     width,
     height,
     angle: isLinear(container) ? 0 : (container.angle ?? 0),
@@ -72,13 +82,14 @@ function attachText(element: RawElement, label: RawElement): RawElement[] {
     fontFamily: EXCALIFONT,
     lineHeight: LINE_HEIGHT,
     textAlign: "center",
-    verticalAlign: "middle",
+    verticalAlign: atTop ? "top" : "middle",
     autoResize: true,
     strokeColor: label.strokeColor ?? container.strokeColor ?? "#1e1e1e",
     opacity: container.opacity ?? 100,
     groupIds: container.groupIds ?? [],
     frameId: container.frameId ?? null,
     containerId: holdsText ? containerId : null,
+    ...(isLinear(container) && position !== undefined && { labelPosition: position }),
   };
   if (!holdsText) return [container, text];
 
@@ -89,7 +100,7 @@ function attachText(element: RawElement, label: RawElement): RawElement[] {
 }
 
 /**
- * Prefers a smaller font to a taller shape: the client placed its arrows and the other shapes
+ * Prefers a smaller font to a taller shape or a broken word: the client placed its arrows and the other shapes
  * around the size that it sent.
  */
 function layOut(container: RawElement, label: RawElement) {
@@ -100,9 +111,12 @@ function layOut(container: RawElement, label: RawElement) {
   const sizes = [requested, ...smaller];
 
   for (const fontSize of sizes) {
-    const lines = wrap(label.text as string, fontSize, maxTextWidth(container, fontSize));
+    const maxWidth = maxTextWidth(container, fontSize);
+    const lines = wrap(label.text as string, fontSize, maxWidth);
     const height = lines.length * fontSize * LINE_HEIGHT;
-    if (fontSize === sizes.at(-1) || growToFit(container, height) === container) {
+    const breaksWord = longestWord(label.text as string, fontSize) > maxWidth;
+    const fits = !breaksWord && growToFit(container, height) === container;
+    if (fits || fontSize === sizes.at(-1)) {
       let width = 0;
       for (const line of lines) width = Math.max(width, measure(line, fontSize));
       return { lines, fontSize, requested, width, height };
@@ -167,6 +181,11 @@ function innerRatio(el: RawElement): number {
   return 1;
 }
 
+/** How far below the top of the shape its text can start. */
+function insetTop(el: RawElement): number {
+  return paddingOf(el) + ((el.height as number) * (1 - innerRatio(el))) / 2;
+}
+
 /** A note shows its date at the bottom. */
 function footerOf(el: RawElement): number {
   return isNote(el) ? NOTE_FOOTER : 0;
@@ -179,7 +198,7 @@ function growToFit(el: RawElement, textHeight: number): RawElement {
   return needed > (el.height as number) ? { ...el, height: needed } : el;
 }
 
-function centerOf(el: RawElement, textHeight: number): { x: number; y: number } {
+function centerOf(el: RawElement, textHeight: number, position?: number): { x: number; y: number } {
   const x = el.x as number;
   const y = el.y as number;
   if (!isLinear(el)) {
@@ -189,12 +208,39 @@ function centerOf(el: RawElement, textHeight: number): { x: number; y: number } 
     return { x: x + (el.width as number) / 2, y: y + middle };
   }
   const points = el.points as [number, number][];
-  const after = points[Math.floor(points.length / 2)];
-  const before = points[Math.floor((points.length - 1) / 2)];
-  return { x: x + (before[0] + after[0]) / 2, y: y + (before[1] + after[1]) / 2 };
+  const [dx, dy] = position === undefined ? middleOf(points) : pointAlong(points, position);
+  return { x: x + dx, y: y + dy };
 }
 
-function measure(text: string, fontSize: number): number {
+/** Where the text of an arrow goes, from 0 at its start to 1 at its end. */
+function positionOf(label: RawElement): number | undefined {
+  const position = label.labelPosition;
+  return typeof position === "number" && position >= 0 && position <= 1 ? position : undefined;
+}
+
+function middleOf(points: [number, number][]): [number, number] {
+  const after = points[Math.floor(points.length / 2)];
+  const before = points[Math.floor((points.length - 1) / 2)];
+  return [(before[0] + after[0]) / 2, (before[1] + after[1]) / 2];
+}
+
+function pointAlong(points: [number, number][], position: number): [number, number] {
+  const lengths = points
+    .slice(1)
+    .map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  let left = lengths.reduce((sum, length) => sum + length, 0) * position;
+  for (const [i, length] of lengths.entries()) {
+    if (length > 0 && left <= length) {
+      const [[x0, y0], [x1, y1]] = [points[i], points[i + 1]];
+      return [x0 + ((x1 - x0) * left) / length, y0 + ((y1 - y0) * left) / length];
+    }
+    left -= length;
+  }
+  return points[points.length - 1] ?? [0, 0];
+}
+
+/** The width of a line of text in Excalifont, close to what the board measures. */
+export function measure(text: string, fontSize: number): number {
   let hundredths = 0;
   for (const char of text) hundredths += advanceOf(char);
   return (hundredths * fontSize) / 100;
@@ -215,6 +261,12 @@ function readAdvance(char: string): number {
   // An accented letter is as wide as its base letter; a combining mark on its own takes no room.
   if (/^\p{M}/u.test(char)) return 0;
   return ADVANCES[char.normalize("NFD").charCodeAt(0) - 32] ?? 100;
+}
+
+function longestWord(text: string, fontSize: number): number {
+  let longest = 0;
+  for (const word of text.split(/[ \n]/)) longest = Math.max(longest, measure(word, fontSize));
+  return longest;
 }
 
 /** Keeps a running width, because measuring each longer line again is quadratic. */

@@ -10,6 +10,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js",
+      "default": "./dist/node/index.js"
     }
   },
   "files": [
@@ -26,17 +31,19 @@
     "playground:build": "vite build --config playground/vite.config.ts"
   },
   "dependencies": {
+    "@drawhaus/helpers": "*",
     "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
+    "jsdom": "^31.3.0",
     "mermaid": "^12.4.1",
     "pele": "1.13.0"
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "0.18.0-6917251",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "jsdom": "^31.3.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tsup": "^9.0.0",

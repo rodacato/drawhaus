@@ -76,6 +76,19 @@ describe("expandLabels", () => {
     assert.equal(text.y + text.height / 2, 10);
   });
 
+  it("puts the label of an arrow where labelPosition says", () => {
+    const points = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+    ];
+    const label = { text: "calls", labelPosition: 0.25 };
+    const [, text] = expand({ id: "a", type: "arrow", x: 0, y: 0, points, label });
+
+    assert.equal(text.x + text.width / 2, 50);
+    assert.equal(text.labelPosition, 0.25);
+  });
+
   it("wraps a long label and makes the shape taller to hold it", () => {
     const label = "Validates the token and loads the permissions of the user";
     const [shape, text] = expand({ ...box, width: 100, height: 40, label: { text: label } });
@@ -93,6 +106,20 @@ describe("expandLabels", () => {
     assert.equal(shape.height, 40);
     assert.ok(text.fontSize < 20);
     assert.ok(text.height <= 30);
+  });
+
+  it("uses a smaller font before it breaks a word", () => {
+    const [, text] = expand({ ...box, width: 90, label: { text: "Drawhaus" } });
+
+    assert.equal(text.text, "Drawhaus");
+    assert.ok(text.fontSize < 20);
+  });
+
+  it("puts the label at the top of the shape when it asks for that", () => {
+    const [shape, text] = expand({ ...box, label: { text: "User", verticalAlign: "top" } });
+
+    assert.equal(text.y, shape.y + 5);
+    assert.equal(text.verticalAlign, "top");
   });
 
   it("keeps the text that a shape already holds, and drops the label", () => {

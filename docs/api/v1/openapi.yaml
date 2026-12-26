@@ -38,7 +38,7 @@ info:
 
     ## Quickstart
 
-    Create your first diagram in 3 commands:
+    Create your first diagrams in 4 commands:
 
     ```bash
     export DHK_TOKEN="dhk_..."  # your API key
@@ -53,7 +53,14 @@ info:
       -H "Content-Type: application/json" \
       -d '{"title": "My first API diagram"}'
 
-    # 3. List all diagrams
+    # 3. Draw something, and open the `url` of the response
+    curl -X POST "${baseUrl}/v1/draw" \
+      -H "Authorization: Bearer $DHK_TOKEN" \
+      -H "X-Drawhaus-Client: quickstart" \
+      -H "Content-Type: application/json" \
+      -d '{"title": "Login", "mermaid": "flowchart LR\n web --> api --> db"}'
+
+    # 4. List all diagrams
     curl "${baseUrl}/v1/diagrams" \
       -H "Authorization: Bearer $DHK_TOKEN" \
       -H "X-Drawhaus-Client: quickstart"
@@ -79,6 +86,8 @@ tags:
 paths:
   /health:
     $ref: "./paths/health.yaml"
+  /draw:
+    $ref: "./paths/draw.yaml"
   /diagrams:
     $ref: "./paths/diagrams.yaml"
   /diagrams/{id}:

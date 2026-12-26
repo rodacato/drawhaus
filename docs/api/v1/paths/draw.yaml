@@ -1,0 +1,66 @@
+post:
+  operationId: drawDiagram
+  summary: Draw a diagram
+  description: |
+    Draws what you describe and decides where everything goes, so you never compute coordinates.
+    Send **either** `mermaid` **or** `nodes` with `edges`.
+
+    Without `diagramId` it creates a diagram in the workspace of the API key, and `title` is
+    required. With `diagramId` it replaces the content of that diagram, and boards that are open
+    update without a reload. What was on the board is saved first in its version history.
+
+    Each node keeps its id as the id of its element, so comments stay on it after a redraw.
+
+    Mermaid types that become editable elements: flowchart, sequence, class, state, ER, mindmap,
+    gantt, timeline and quadrant chart. Any other type gets a 400, and so does a drawing with more
+    than 5,000 elements.
+  tags: [Diagrams]
+  parameters:
+    - $ref: "../parameters/XDrawhausClient.yaml"
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../schemas/DrawRequest.yaml"
+        examples:
+          mermaid:
+            summary: Mermaid
+            value:
+              title: "Login"
+              mermaid: "sequenceDiagram\n Web->>API: POST /login\n API-->>Web: token"
+          graph:
+            summary: Nodes and edges
+            value:
+              title: "Services"
+              direction: LR
+              nodes:
+                - { id: web, label: "Web app", kind: frontend }
+                - { id: api, label: "API", kind: backend, group: "Server" }
+                - { id: db, label: "PostgreSQL", kind: database, group: "Server" }
+              edges:
+                - { from: web, to: api, label: "REST" }
+                - { from: api, to: db }
+  responses:
+    "200":
+      description: Diagram redrawn
+      content:
+        application/json:
+          schema:
+            $ref: "../schemas/DrawResponse.yaml"
+    "201":
+      description: Diagram created
+      content:
+        application/json:
+          schema:
+            $ref: "../schemas/DrawResponse.yaml"
+    "400":
+      $ref: "../responses/BadRequest.yaml"
+    "401":
+      $ref: "../responses/Unauthorized.yaml"
+    "403":
+      $ref: "../responses/Forbidden.yaml"
+    "404":
+      $ref: "../responses/NotFound.yaml"
+    "429":
+      $ref: "../responses/TooManyRequests.yaml"

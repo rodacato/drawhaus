@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
 import type { CreateDiagramUseCase } from "../../../application/use-cases/diagrams/create-diagram";
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
@@ -37,7 +37,7 @@ const listQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-function formatDiagram(d: Diagram, frontendUrl: string, includeScene = false) {
+export function formatDiagram(d: Diagram, frontendUrl: string, includeScene = false) {
   const base: Record<string, unknown> = {
     id: d.id,
     title: d.title,
@@ -52,6 +52,11 @@ function formatDiagram(d: Diagram, frontendUrl: string, includeScene = false) {
     base.appState = d.appState;
   }
   return base;
+}
+
+export function createdViaOf(req: Request): "mcp" | "api" {
+  const client = String(req.headers["x-drawhaus-client"] ?? "").toLowerCase();
+  return client.includes("mcp") ? "mcp" : "api";
 }
 
 function ensureWorkspaceScope(diagram: Diagram, apiKeyWorkspaceId: string): void {
@@ -94,11 +99,7 @@ export function createV1DiagramRoutes(
         folderId: req.body.folderId,
         elements: elements && expandLabels(elements),
         appState: req.body.appState,
-        createdVia: String(req.headers["x-drawhaus-client"] ?? "")
-          .toLowerCase()
-          .includes("mcp")
-          ? "mcp"
-          : "api",
+        createdVia: createdViaOf(req),
       });
 
       return res.status(201).json({ data: formatDiagram(diagram, frontendUrl, true) });

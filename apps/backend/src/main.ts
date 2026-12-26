@@ -78,6 +78,7 @@ import {
   apiKeyRateLimiter,
 } from "./infrastructure/http/public-api/middleware/api-rate-limit";
 import { createV1DiagramRoutes } from "./infrastructure/http/public-api/v1-diagram.routes";
+import { createV1DrawRoutes } from "./infrastructure/http/public-api/v1-draw.routes";
 import { createV1HealthRoutes } from "./infrastructure/http/public-api/v1-health.routes";
 
 // --- Socket ---
@@ -375,6 +376,8 @@ app.use(
     config.frontendUrl,
   ),
 );
+
+app.use("/v1/draw", createV1DrawRoutes({ draw: useCases.drawDiagram }, config.frontendUrl));
 
 // --- Sentry error handler (must be after all routes) ---
 if (config.sentryDsn) {

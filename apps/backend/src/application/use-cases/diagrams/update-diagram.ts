@@ -22,11 +22,18 @@ export class UpdateDiagramUseCase {
     private readonly webhooks?: WebhookDispatcher,
   ) {}
 
-  async execute(diagramId: string, userId: string, data: UpdateData) {
+  async execute(
+    diagramId: string,
+    userId: string,
+    data: UpdateData,
+    { keepPrevious = false }: { keepPrevious?: boolean } = {},
+  ) {
     const role = await this.diagrams.findAccessRole(diagramId, userId);
     requireEditAccess(role);
 
-    const updated = await this.diagrams.update(diagramId, data);
+    const updated = await this.diagrams.update(diagramId, data, {
+      snapshotBy: keepPrevious ? userId : undefined,
+    });
     if (!updated) throw new NotFoundError("Diagram");
 
     const [scene] = await this.scenes.findByDiagram(diagramId);

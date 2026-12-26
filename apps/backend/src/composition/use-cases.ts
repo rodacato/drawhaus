@@ -18,6 +18,7 @@ import { CreateDiagramUseCase } from "../application/use-cases/diagrams/create-d
 import { GetDiagramUseCase } from "../application/use-cases/diagrams/get-diagram";
 import { ListDiagramsUseCase } from "../application/use-cases/diagrams/list-diagrams";
 import { SearchDiagramsUseCase } from "../application/use-cases/diagrams/search-diagrams";
+import { DrawDiagramUseCase } from "../application/use-cases/diagrams/draw-diagram";
 import { UpdateDiagramUseCase } from "../application/use-cases/diagrams/update-diagram";
 import { DeleteDiagramUseCase } from "../application/use-cases/diagrams/delete-diagram";
 import { UpdateThumbnailUseCase } from "../application/use-cases/diagrams/update-thumbnail";
@@ -416,6 +417,14 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.sceneRepo,
     repos.diagramRepo,
   );
+  const drawDiagram = new DrawDiagramUseCase(
+    services.diagramDrawer,
+    repos.diagramRepo,
+    repos.workspaceRepo,
+    createDiagram,
+    updateDiagram,
+    repos.snapshotRepo,
+  );
   const listSnapshots = new ListSnapshotsUseCase(repos.snapshotRepo, repos.diagramRepo);
   const getSnapshot = new GetSnapshotUseCase(repos.snapshotRepo, repos.diagramRepo);
   const restoreSnapshot = new RestoreSnapshotUseCase(
@@ -472,6 +481,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     listDiagrams,
     searchDiagrams,
     updateDiagram,
+    drawDiagram,
     deleteDiagram,
     updateThumbnail,
     toggleStar,

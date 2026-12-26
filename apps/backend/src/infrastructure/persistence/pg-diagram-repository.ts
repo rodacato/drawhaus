@@ -80,6 +80,25 @@ async function writeFirstScene(
   return created[0].id;
 }
 
+/** The scene stays locked until the end of the transaction, so no edit lands after its snapshot. */
+async function snapshotContent(client: PoolClient, diagramId: string, userId: string) {
+  await client.query(
+    "SELECT 1 FROM scenes WHERE diagram_id = $1 ORDER BY sort_order, created_at LIMIT 1 FOR UPDATE",
+    [diagramId],
+  );
+  await client.query(
+    `INSERT INTO diagram_snapshots (diagram_id, created_by, trigger, elements, app_state)
+     SELECT d.id, $2, 'manual', COALESCE(s.elements, d.elements), COALESCE(s.app_state, d.app_state)
+     FROM diagrams d
+     LEFT JOIN LATERAL (
+       SELECT elements, app_state FROM scenes WHERE diagram_id = d.id
+       ORDER BY sort_order, created_at LIMIT 1
+     ) s ON true
+     WHERE d.id = $1 AND COALESCE(s.elements, d.elements) <> '[]'::jsonb`,
+    [diagramId, userId],
+  );
+}
+
 export class PgDiagramRepository implements DiagramRepository {
   async findById(id: string): Promise<Diagram | null> {
     const { rows } = await pool.query<DiagramRow>(
@@ -210,6 +229,7 @@ export class PgDiagramRepository implements DiagramRepository {
   async update(
     id: string,
     data: Partial<Pick<Diagram, "title" | "elements" | "appState">>,
+    { snapshotBy }: { snapshotBy?: string } = {},
   ): Promise<Diagram | null> {
     if (data.elements === undefined && data.appState === undefined) {
       const { rows } = await pool.query<DiagramRow>(
@@ -229,6 +249,7 @@ export class PgDiagramRepository implements DiagramRepository {
       ]);
       if (locked.rowCount === 0) return null;
 
+      if (snapshotBy) await snapshotContent(client, id, snapshotBy);
       const sceneId = await writeFirstScene(client, id, elements, appState);
       const { rows } = await client.query<DiagramRow>(
         `UPDATE diagrams d

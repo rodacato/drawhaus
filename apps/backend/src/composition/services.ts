@@ -10,6 +10,7 @@ import { SocketIoRealtimeNotifier } from "../infrastructure/socket/realtime-noti
 import { OutboxWebhookDispatcher } from "../infrastructure/services/webhook-dispatcher";
 import { FetchWebhookSender } from "../infrastructure/services/webhook-sender";
 import { WebhookDeliveryService } from "../infrastructure/services/webhook-delivery-service";
+import { MermaidDiagramDrawer } from "../infrastructure/services/mermaid-diagram-drawer";
 import type { Repositories } from "./repositories";
 
 export function createServices(repos: Repositories) {
@@ -31,7 +32,10 @@ export function createServices(repos: Repositories) {
     ? new WebhookDeliveryService(repos.webhookRepo, webhookSender)
     : undefined;
 
+  const diagramDrawer = new MermaidDiagramDrawer();
+
   return {
+    diagramDrawer,
     hasher,
     configProvider,
     emailService,

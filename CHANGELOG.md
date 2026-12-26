@@ -8,6 +8,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Added
 
+- **`POST /v1/draw`: agents draw without computing coordinates.** Send Mermaid, or a list of nodes and edges, and the server lays it out as editable elements with bound arrows. With `diagramId` it redraws a diagram: nodes keep their ids, so comments stay on them, and what was on the board goes to its version history first.
 - **Sticky notes, a minimap and a new mobile toolbar in the editor**, from a newer version of Excalidraw. `/v1` accepts the `stickynote` element.
 
 ### Fixed

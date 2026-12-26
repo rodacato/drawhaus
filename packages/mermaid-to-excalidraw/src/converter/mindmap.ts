@@ -14,6 +14,7 @@ import type {
 import type { MindmapAST, MindmapNode, MindmapShape } from "../parser/mindmap-types.js";
 import type { MermaidTheme, ShapeStyle } from "../theme/types.js";
 import { DEFAULT_THEME } from "../theme/default.js";
+import { withoutPreamble } from "../detect.js";
 import { parseMermaidMindmap } from "../parser/mindmap.js";
 import {
   createRect,
@@ -52,7 +53,7 @@ export async function convertMindmap(
 ): Promise<MermaidToExcalidrawResult> {
   resetIdCounter();
 
-  const ast = parseMermaidMindmap(definition);
+  const ast = parseMermaidMindmap(withoutPreamble(definition));
   const elements = mapMindmap(ast, DEFAULT_THEME);
 
   return {

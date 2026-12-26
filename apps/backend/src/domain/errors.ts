@@ -43,6 +43,12 @@ export class InvalidInputError extends DomainError {
   }
 }
 
+export class BusyError extends DomainError {
+  constructor(message: string) {
+    super("BUSY", message);
+  }
+}
+
 export class DriveTokenError extends DomainError {
   constructor(message = "Google Drive authorization required") {
     super("DRIVE_TOKEN_ERROR", message);

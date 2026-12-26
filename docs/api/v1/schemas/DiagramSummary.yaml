@@ -12,7 +12,7 @@ properties:
     description: Direct link to open the diagram in the Drawhaus UI
   createdVia:
     type: string
-    enum: [ui, api]
+    enum: [ui, api, mcp]
     description: How the diagram was created
   folderId:
     type: ["string", "null"]

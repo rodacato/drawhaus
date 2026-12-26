@@ -14,14 +14,16 @@ COPY e2e/package.json e2e/
 
 RUN npm ci
 
-# Copy source for backend and its workspace dependency
+# Copy source for backend and its workspace dependencies
 # Package tsconfigs extend this base; without it tsc fails with TS5083
 COPY packages/tsconfig.base.json packages/
 COPY packages/helpers/ packages/helpers/
+COPY packages/mermaid-to-excalidraw/ packages/mermaid-to-excalidraw/
 COPY apps/backend/ apps/backend/
 
-# Build helpers first (backend depends on it), then backend
+# Build in order of dependency: helpers, the Mermaid converter, then backend
 RUN npm run build --workspace=@drawhaus/helpers \
+ && npm run build --workspace=@drawhaus/mermaid-to-excalidraw \
  && npm run build --workspace=backend
 
 # ── Production ──
@@ -49,6 +51,7 @@ RUN npm ci --omit=dev
 COPY --from=builder /app/apps/backend/dist apps/backend/dist
 COPY --from=builder /app/apps/backend/src/migrations apps/backend/dist/migrations
 COPY --from=builder /app/packages/helpers/dist packages/helpers/dist
+COPY --from=builder /app/packages/mermaid-to-excalidraw/dist packages/mermaid-to-excalidraw/dist
 
 # A fresh named volume copies this ownership; one created by an older root image needs a chown first.
 RUN mkdir -p /data/files /data/backups && chown -R node:node /data

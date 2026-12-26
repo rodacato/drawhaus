@@ -15,10 +15,12 @@ export interface DiagramRepository {
     createdVia?: string;
   }): Promise<Diagram>;
   // Content goes to the first scene (created if missing), mirrored on the row in one transaction;
-  // a title-only update never touches the scene (ADR-025).
+  // a title-only update never touches the scene (ADR-025). With `snapshotBy`, the content that is
+  // replaced goes to the version history in that same transaction, unless there is none.
   update(
     id: string,
     data: Partial<Pick<Diagram, "title" | "elements" | "appState">>,
+    options?: { snapshotBy?: string },
   ): Promise<Diagram | null>;
   moveTo(id: string, folderId: string | null): Promise<void>;
   moveToWorkspace(id: string, workspaceId: string | null): Promise<void>;
