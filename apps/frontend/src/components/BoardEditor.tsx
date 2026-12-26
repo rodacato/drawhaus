@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExcalidrawCanvas } from "@/components/ExcalidrawCanvas";
+import { CanvasTopBar } from "@/components/CanvasTopBar";
 import { CursorOverlay } from "@/components/CursorOverlay";
+import { useDiagramTitle } from "@/lib/hooks/useDiagramTitle";
 import { ConnectionBadge } from "@/components/ConnectionBadge";
 import { DriveSyncBadge } from "@/components/DriveSyncBadge";
 import { FollowingBanner } from "@/components/BoardToolbar";
@@ -46,9 +48,9 @@ export default function BoardEditor({
 }: BoardEditorProps) {
   const [commentsPanelOpen, setCommentsPanelOpen] = useState(false);
   const [showCommentIndicators, setShowCommentIndicators] = useState(true);
-  const [diagramTitle, setDiagramTitle] = useState(initialTitle);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
+  const titleBeforeEdit = useRef("");
 
   const { prefs: canvasPrefs, updatePrefs: updateCanvasPrefs } = useCanvasPrefs();
 
@@ -92,6 +94,12 @@ export default function BoardEditor({
     socketRef: collab.socketRef,
     onRejected: (message) => toast(message, "error"),
   });
+
+  const [diagramTitle, setDiagramTitle] = useDiagramTitle(
+    diagramId,
+    initialTitle,
+    collab.socketRef,
+  );
 
   // Drive sync status from socket
   const { driveSyncState, driveSyncError } = useDriveSyncStatus(collab.socketRef);
@@ -193,6 +201,7 @@ export default function BoardEditor({
 
   function startEditingTitle() {
     if (!canEdit) return;
+    titleBeforeEdit.current = diagramTitle;
     setTitleDraft(diagramTitle || "");
     setEditingTitle(true);
   }
@@ -200,13 +209,15 @@ export default function BoardEditor({
   async function saveTitle() {
     setEditingTitle(false);
     const newTitle = titleDraft.trim();
-    if (!newTitle || newTitle === diagramTitle) return;
+    // Not the current one: someone else may have changed it while this box was open.
+    if (!newTitle || newTitle === titleBeforeEdit.current) return;
     const previousTitle = diagramTitle;
     setDiagramTitle(newTitle);
     try {
       await diagramsApi.update(diagramId, { title: newTitle });
     } catch {
-      setDiagramTitle(previousTitle);
+      // Someone else's title may have arrived in the meantime.
+      setDiagramTitle((current) => (current === newTitle ? previousTitle : current));
     }
   }
 
@@ -238,66 +249,6 @@ export default function BoardEditor({
 
       {/* Main content area */}
       <div className="relative flex-1 flex h-full min-w-0 overflow-hidden">
-        {/* Top bar — floats over canvas */}
-        <div className="pointer-events-none absolute left-2 top-3 z-20 flex flex-col gap-1 phone-editor:top-15">
-          <div className="flex h-10 items-stretch gap-3">
-            {/* Title */}
-            <div className="pointer-events-auto flex min-w-[250px] items-center rounded-lg bg-surface-raised px-4 shadow-sm">
-              {editingTitle ? (
-                <input
-                  className="w-full border-b border-primary bg-transparent text-lg font-medium text-text-primary outline-none"
-                  value={titleDraft}
-                  onChange={(e) => setTitleDraft(e.target.value)}
-                  onBlur={saveTitle}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") saveTitle();
-                    if (e.key === "Escape") setEditingTitle(false);
-                  }}
-                  autoFocus
-                />
-              ) : (
-                <button
-                  className="text-left text-lg font-medium text-text-primary hover:text-info transition-colors"
-                  onClick={startEditingTitle}
-                  title={canEdit ? "Click to rename" : undefined}
-                >
-                  {diagramTitle || "Untitled"}
-                </button>
-              )}
-              {createdVia && createdVia !== "ui" && (
-                <span className="ml-2 rounded-full bg-accent-violet/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-accent-violet">
-                  {createdVia}
-                </span>
-              )}
-            </div>
-            {/* Connection badge */}
-            <div className="pointer-events-auto flex items-center">
-              <ConnectionBadge
-                connectionState={collab.connectionState}
-                connectionError={collab.connectionError}
-              />
-            </div>
-          </div>
-          {/* Save status + Lock status + Drive sync */}
-          <div className="pointer-events-auto flex items-center gap-2">
-            {canEdit && (
-              <div
-                className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium shadow-sm ${collab.saveColor}`}
-              >
-                {collab.saveLabel}
-              </div>
-            )}
-            <CollaborationBadge
-              canEdit={canEdit}
-              raisedHands={collab.raisedHands}
-              isHandRaised={collab.isHandRaised}
-              onRaiseHand={collab.raiseHand}
-              onLowerHand={collab.lowerHand}
-            />
-            <DriveSyncBadge state={driveSyncState} error={driveSyncError} />
-          </div>
-        </div>
-
         {collab.followingUserId && (
           <FollowingBanner
             presenceUsers={collab.presenceUsers}
@@ -315,6 +266,63 @@ export default function BoardEditor({
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={collab.onPointerMove}
         >
+          <CanvasTopBar>
+            <div className="flex h-10 items-stretch">
+              {/* Title */}
+              <div className="pointer-events-auto flex min-w-0 items-center rounded-lg bg-surface-raised px-4 shadow-sm @min-[600px]:min-w-[250px]">
+                {editingTitle ? (
+                  <input
+                    className="w-full border-b border-primary bg-transparent text-lg font-medium text-text-primary outline-none"
+                    value={titleDraft}
+                    onChange={(e) => setTitleDraft(e.target.value)}
+                    onBlur={saveTitle}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") saveTitle();
+                      if (e.key === "Escape") setEditingTitle(false);
+                    }}
+                    autoFocus
+                  />
+                ) : (
+                  <button
+                    className="min-w-0 truncate text-left text-lg font-medium text-text-primary hover:text-info transition-colors"
+                    onClick={startEditingTitle}
+                    title={
+                      canEdit ? `${diagramTitle || "Untitled"} (click to rename)` : diagramTitle
+                    }
+                  >
+                    {diagramTitle || "Untitled"}
+                  </button>
+                )}
+                {createdVia && createdVia !== "ui" && (
+                  <span className="ml-2 shrink-0 rounded-full bg-accent-violet/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-accent-violet">
+                    {createdVia}
+                  </span>
+                )}
+              </div>
+            </div>
+            {/* Save status + Lock status + Drive sync + Connection */}
+            <div className="pointer-events-auto flex w-max max-w-[calc(100cqw-1rem)] flex-wrap items-center gap-2">
+              {canEdit && (
+                <div
+                  className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium shadow-sm ${collab.saveColor}`}
+                >
+                  {collab.saveLabel}
+                </div>
+              )}
+              <CollaborationBadge
+                canEdit={canEdit}
+                raisedHands={collab.raisedHands}
+                isHandRaised={collab.isHandRaised}
+                onRaiseHand={collab.raiseHand}
+                onLowerHand={collab.lowerHand}
+              />
+              <DriveSyncBadge state={driveSyncState} error={driveSyncError} />
+              <ConnectionBadge
+                connectionState={collab.connectionState}
+                connectionError={collab.connectionError}
+              />
+            </div>
+          </CanvasTopBar>
           {showCommentIndicators && (
             <CommentIndicators
               elementsWithComments={comments.elementsWithComments}

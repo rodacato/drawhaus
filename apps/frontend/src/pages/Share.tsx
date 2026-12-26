@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { shareApi } from "@/api/share";
+import { CanvasTopBar } from "@/components/CanvasTopBar";
 import { ExcalidrawCanvas } from "@/components/ExcalidrawCanvas";
+import { useDiagramTitle } from "@/lib/hooks/useDiagramTitle";
 import { CursorOverlay } from "@/components/CursorOverlay";
 import { ConnectionBadge } from "@/components/ConnectionBadge";
 import { BoardToolbarTrigger, BoardToolbarPanel, FollowingBanner } from "@/components/BoardToolbar";
@@ -282,6 +284,7 @@ function ShareCanvas({
     ...feedback.callbacks,
   });
   feedback.collabRef.current = collab;
+  const [title] = useDiagramTitle(data.diagramId, data.title, collab.socketRef);
   const { canEdit } = collab;
 
   // No lock acquisition needed — concurrent editing
@@ -297,17 +300,31 @@ function ShareCanvas({
 
   return (
     <div className="relative h-screen w-screen">
-      <div className="pointer-events-none fixed left-4 top-3 z-20 flex flex-col gap-1 phone-editor:top-15">
-        <div className="flex items-center gap-3">
-          <div className="pointer-events-auto rounded-lg bg-surface-raised px-4 py-2 shadow-sm">
-            <span className="text-lg font-medium text-text-primary">
-              {data.title || "Untitled"}
+      <CanvasTopBar>
+        <div className="flex items-center">
+          <div className="pointer-events-auto min-w-0 truncate rounded-lg bg-surface-raised px-4 py-2 shadow-sm">
+            <span className="text-lg font-medium text-text-primary" title={title}>
+              {title || "Untitled"}
             </span>
           </div>
-          <div className="pointer-events-auto rounded-full bg-accent-violet/10 px-2.5 py-1 text-xs font-medium text-accent-violet shadow-sm">
+        </div>
+        <div className="pointer-events-auto flex w-max max-w-[calc(100cqw-1rem)] flex-wrap items-center gap-2">
+          <div
+            className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium shadow-sm ${statusBadge.className}`}
+          >
+            {statusBadge.label}
+          </div>
+          <CollaborationBadge
+            canEdit={canEdit}
+            raisedHands={collab.raisedHands}
+            isHandRaised={collab.isHandRaised}
+            onRaiseHand={collab.raiseHand}
+            onLowerHand={collab.lowerHand}
+          />
+          <div className="hidden max-w-32 truncate @min-[600px]:block rounded-full bg-accent-violet/10 px-2.5 py-1 text-xs font-medium text-accent-violet shadow-sm">
             {guestName} (guest)
           </div>
-          <div className="pointer-events-auto relative">
+          <div className="relative">
             <BoardToolbarTrigger
               open={collab.toolbarOpen}
               onToggle={() => collab.setToolbarOpen(!collab.toolbarOpen)}
@@ -330,21 +347,7 @@ function ShareCanvas({
             connectionError={collab.connectionError}
           />
         </div>
-        <div className="pointer-events-auto flex items-center gap-2">
-          <div
-            className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium shadow-sm ${statusBadge.className}`}
-          >
-            {statusBadge.label}
-          </div>
-          <CollaborationBadge
-            canEdit={canEdit}
-            raisedHands={collab.raisedHands}
-            isHandRaised={collab.isHandRaised}
-            onRaiseHand={collab.raiseHand}
-            onLowerHand={collab.lowerHand}
-          />
-        </div>
-      </div>
+      </CanvasTopBar>
 
       {collab.followingUserId && (
         <FollowingBanner

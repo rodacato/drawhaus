@@ -20,6 +20,11 @@ export type SceneReplaced = {
   edits?: SceneEdit[];
 };
 
+export type TitleChanged = {
+  diagramId: string;
+  title: string;
+};
+
 export type SnapshotRestored = {
   diagramId: string;
   snapshotId: string;
@@ -57,6 +62,7 @@ export type AccessRevoked =
  */
 export interface RealtimeNotifier {
   sceneReplaced(event: SceneReplaced): void;
+  titleChanged(event: TitleChanged): void;
   snapshotRestored(event: SnapshotRestored): void;
   snapshotCreated(event: SnapshotCreated): void;
   commentChanged(event: CommentChanged): void;

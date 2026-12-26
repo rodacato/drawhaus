@@ -5,10 +5,12 @@ import type {
   SceneReplaced,
   SnapshotCreated,
   SnapshotRestored,
+  TitleChanged,
 } from "../../domain/ports/realtime-notifier";
 
 export class FakeRealtimeNotifier implements RealtimeNotifier {
   readonly scenesReplaced: SceneReplaced[] = [];
+  readonly titlesChanged: TitleChanged[] = [];
   readonly snapshotsRestored: SnapshotRestored[] = [];
   readonly snapshotsCreated: SnapshotCreated[] = [];
   readonly commentsChanged: CommentChanged[] = [];
@@ -19,6 +21,10 @@ export class FakeRealtimeNotifier implements RealtimeNotifier {
 
   sceneReplaced(event: SceneReplaced): void {
     this.scenesReplaced.push(event);
+  }
+
+  titleChanged(event: TitleChanged): void {
+    this.titlesChanged.push(event);
   }
 
   snapshotRestored(event: SnapshotRestored): void {

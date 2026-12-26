@@ -19,6 +19,7 @@ export class JoinRoomUseCase {
   ): Promise<{
     user: AuthUser;
     role: DiagramRole;
+    title: string;
     scenes: Scene[];
     elements: unknown[];
     appState: Record<string, unknown>;
@@ -29,11 +30,11 @@ export class JoinRoomUseCase {
 
     const role = requireAccess(await this.diagrams.findAccessRole(roomId, user.id));
 
+    const diagram = await this.diagrams.findById(roomId);
     let scenes = await this.scenes.findByDiagram(roomId);
 
     // Lazy migration: create default scene from diagram data
     if (scenes.length === 0) {
-      const diagram = await this.diagrams.findById(roomId);
       const scene = await this.scenes.create({
         diagramId: roomId,
         name: "Scene 1",
@@ -48,6 +49,7 @@ export class JoinRoomUseCase {
     return {
       user,
       role,
+      title: diagram?.title ?? "",
       scenes,
       elements: firstScene.elements,
       appState: firstScene.appState,
