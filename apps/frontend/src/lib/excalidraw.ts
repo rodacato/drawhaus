@@ -66,6 +66,38 @@ export function savedAppState(appState: Record<string, unknown> = {}): Record<st
   );
 }
 
+/** Longer than the animation of the panels at the sides of the canvas. */
+const PANELS_SETTLE_MS = 400;
+
+/**
+ * Selects an element and brings its middle to the middle of the canvas, at any zoom. The click that
+ * asks for it can open or close a panel, so it follows the size of the canvas until that ends.
+ */
+export async function centerOnElement(
+  api: ExcalidrawApi,
+  elementId: string,
+  canvas: HTMLElement,
+): Promise<void> {
+  const element = api.getSceneElements().find((el) => el.id === elementId);
+  if (!element) return;
+  const { getCommonBounds } = await loadExcalidraw();
+  const [left, top, right, bottom] = getCommonBounds([element]);
+  api.updateScene({ appState: { selectedElementIds: { [elementId]: true } } });
+
+  // It also calls back once at the start.
+  const observer = new ResizeObserver(() => {
+    const { zoom } = api.getAppState();
+    api.updateScene({
+      appState: {
+        scrollX: canvas.clientWidth / 2 / zoom.value - (left + right) / 2,
+        scrollY: canvas.clientHeight / 2 / zoom.value - (top + bottom) / 2,
+      },
+    });
+  });
+  observer.observe(canvas);
+  setTimeout(() => observer.disconnect(), PANELS_SETTLE_MS);
+}
+
 /** Apply a scene the user chose, as one undoable step. */
 export function applyLocalScene(api: ExcalidrawApi, scene: UntypedScene): void {
   update(api, scene, IMMEDIATELY);

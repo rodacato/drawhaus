@@ -23,7 +23,7 @@ import { findOrCreateShareUrl } from "@/lib/share-links";
 import { useBoardShortcuts } from "@/lib/hooks/useBoardShortcuts";
 import { diagramsApi } from "@/api/diagrams";
 import type { AppState } from "@excalidraw/excalidraw/types";
-import { applyLocalScene, savedAppState } from "@/lib/excalidraw";
+import { applyLocalScene, centerOnElement, savedAppState } from "@/lib/excalidraw";
 
 type BoardEditorProps = {
   readonly diagramId: string;
@@ -167,18 +167,13 @@ export default function BoardEditor({
     [diagramId],
   );
 
+  const canvasRef = useRef<HTMLDivElement>(null);
   const handleHighlightElement = useCallback(
     (elementId: string) => {
       const api = collab.excalidrawApiRef.current;
-      const el = api?.getSceneElements().find((e) => e.id === elementId);
-      if (!api || !el) return;
-      api.updateScene({
-        appState: {
-          selectedElementIds: { [elementId]: true },
-          scrollX: -el.x + window.innerWidth / 2 - el.width / 2,
-          scrollY: -el.y + window.innerHeight / 2 - el.height / 2,
-        },
-      });
+      if (api && canvasRef.current) {
+        centerOnElement(api, elementId, canvasRef.current).catch(() => {});
+      }
     },
     [collab.excalidrawApiRef],
   );
@@ -312,20 +307,21 @@ export default function BoardEditor({
         )}
 
         <CursorOverlay cursors={collab.cursors} />
-        {showCommentIndicators && (
-          <CommentIndicators
-            elementsWithComments={comments.elementsWithComments}
-            excalidrawApiRef={collab.excalidrawApiRef}
-            onClickIndicator={handleClickIndicator}
-          />
-        )}
 
         {/* Canvas */}
         <div
+          ref={canvasRef}
           className="relative flex-1 h-full min-w-0"
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={collab.onPointerMove}
         >
+          {showCommentIndicators && (
+            <CommentIndicators
+              elementsWithComments={comments.elementsWithComments}
+              excalidrawApiRef={collab.excalidrawApiRef}
+              onClickIndicator={handleClickIndicator}
+            />
+          )}
           <ExcalidrawCanvas
             files={collab.boardFiles}
             onExcalidrawAPI={collab.onExcalidrawApi}
