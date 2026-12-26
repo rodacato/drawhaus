@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CommandPaletteItem } from "@excalidraw/excalidraw/components/CommandPalette/types";
 import type { LibraryPersistenceAdapter } from "@excalidraw/excalidraw/data/library";
 import type { ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
@@ -15,12 +16,14 @@ import { canEmbed, guarded, hasForeignHtml, withoutForeignHtml } from "@/lib/for
 type EditorProps = ExcalidrawProps & {
   /** Where the library of the person is kept. Without it, the library ends with the page. */
   readonly library?: LibraryPersistenceAdapter;
+  /** Added to those of Excalidraw in the command palette. Without them there is no palette. */
+  readonly commands?: CommandPaletteItem[];
 };
 
 const ExcalidrawLazy = lazy(async () => {
-  const { Excalidraw, useHandleLibrary } = await loadExcalidraw();
+  const { CommandPalette, Excalidraw, useHandleLibrary } = await loadExcalidraw();
 
-  function Editor({ library, onInitialize, ...props }: EditorProps) {
+  function Editor({ library, commands, onInitialize, ...props }: EditorProps) {
     const [api, setApi] = useState<ExcalidrawApi | null>(null);
     const handleInitialize = useCallback(
       (editor: ExcalidrawApi) => {
@@ -30,7 +33,16 @@ const ExcalidrawLazy = lazy(async () => {
       [onInitialize],
     );
     useHandleLibrary(library ? { excalidrawAPI: api, adapter: library } : { excalidrawAPI: null });
-    return <Excalidraw {...props} onInitialize={handleInitialize} />;
+    // The same element while the commands do not change, or the editor would render again each time.
+    const palette = useMemo(
+      () => commands && <CommandPalette customCommandPaletteItems={commands} />,
+      [commands],
+    );
+    return (
+      <Excalidraw {...props} onInitialize={handleInitialize}>
+        {palette}
+      </Excalidraw>
+    );
   }
   return { default: Editor };
 });
@@ -47,6 +59,7 @@ type ExcalidrawCanvasProps = Readonly<
   Pick<
     EditorProps,
     | "library"
+    | "commands"
     | "onExcalidrawAPI"
     | "onInitialize"
     | "viewModeEnabled"
@@ -155,6 +168,8 @@ export function ExcalidrawCanvas({
         initialState={initialState}
         validateEmbeddable={canEmbed}
         renderEmbeddable={renderEmbeddable}
+        // Text to diagram needs a service that Drawhaus does not have. Mermaid stays.
+        aiEnabled={false}
         onChange={handleChange as unknown as ExcalidrawProps["onChange"]}
         theme={theme}
         UIOptions={{

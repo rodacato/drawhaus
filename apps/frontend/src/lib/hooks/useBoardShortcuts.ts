@@ -2,17 +2,12 @@ import { useEffect } from "react";
 
 export interface UseBoardShortcutsParams {
   flushSave: () => Promise<boolean>;
-  onToggleComments: () => void;
   toast: (msg: string, type?: "success" | "error" | "info") => void;
 }
 
-export function useBoardShortcuts({ flushSave, onToggleComments, toast }: UseBoardShortcutsParams) {
+export function useBoardShortcuts({ flushSave, toast }: UseBoardShortcutsParams) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
-        e.preventDefault();
-        onToggleComments();
-      }
       if ((e.metaKey || e.ctrlKey) && e.key === "s") {
         e.preventDefault();
         flushSave().then((ok) => {
@@ -22,5 +17,5 @@ export function useBoardShortcuts({ flushSave, onToggleComments, toast }: UseBoa
     }
     globalThis.addEventListener("keydown", handleKeyDown);
     return () => globalThis.removeEventListener("keydown", handleKeyDown);
-  }, [flushSave, onToggleComments, toast]);
+  }, [flushSave, toast]);
 }

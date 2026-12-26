@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 vi.mock("@excalidraw/excalidraw/index.css", () => ({}));
 vi.mock("@excalidraw/excalidraw", () => ({
   useHandleLibrary: () => {},
+  CommandPalette: () => null,
   Excalidraw: (props: { theme?: string; initialData?: { appState: object } }) => (
     <div
       data-testid="canvas"
