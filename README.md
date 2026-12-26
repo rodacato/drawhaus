@@ -496,14 +496,14 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 | ------ | -------- | ------- | -------------------------------------------- |
 | `POST` | `/mcp`   | API Key | MCP (streamable HTTP, stateless, JSON reply) |
 
-| Tool    | What it does                                                                                                                                                                                                          |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `draw`  | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history                                                           |
-| `edit`  | Adds, changes or removes shapes and connections by id. Everything else stays where it is, also what a person drew or moved                                                                                            |
-| `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about |
-| `image` | Returns a picture of the board, so the agent can check how it looks                                                                                                                                                   |
-| `reply` | Answers a comment on the board, signed with the name of the API key. Only a person resolves a comment                                                                                                                 |
-| `find`  | Finds diagrams of the workspace by title                                                                                                                                                                              |
+| Tool    | What it does                                                                                                                                                                                                                                                                     |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `draw`  | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history. The answer names what came out hard to read: shapes that overlap, text that does not fit and arrows through a shape |
+| `edit`  | Adds, changes or removes shapes and connections by id. Everything else stays where it is, also what a person drew or moved. It also names what is hard to read around what changed                                                                                               |
+| `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about                                                            |
+| `image` | Returns a picture of the board, so the agent can check how it looks                                                                                                                                                                                                              |
+| `reply` | Answers a comment on the board, signed with the name of the API key. Only a person resolves a comment                                                                                                                                                                            |
+| `find`  | Finds diagrams of the workspace by title                                                                                                                                                                                                                                         |
 
 There is no tool to delete, on purpose.
 
