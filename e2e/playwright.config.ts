@@ -1,9 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 import { e2eDatabaseUrl } from "./support/e2e-env";
+import { API_PORT, API_URL, WEB_PORT, WEB_URL } from "./support/ports";
 
 const CI = !!process.env.CI;
 // Never attach to a server we did not start unless explicitly asked: on a shared
-// machine a foreign dev server on 4000/5173 would run the suite against its database.
+// machine a foreign dev server on our ports would run the suite against its database.
 const reuseExistingServer = process.env.E2E_REUSE_SERVER === "1";
 const databaseUrl = e2eDatabaseUrl();
 
@@ -29,7 +30,7 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
 
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: WEB_URL,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     actionTimeout: 10_000,
@@ -60,7 +61,7 @@ export default defineConfig({
       // Runs the backend directly (not the dev script) so no developer .env leaks in:
       // Redis is only used when REDIS_URL is already in the environment.
       command: "npx tsx ../../e2e/scripts/reset-db.ts && npx tsx src/main.ts",
-      url: "http://localhost:4000/health",
+      url: `${API_URL}/health`,
       reuseExistingServer,
       cwd: "../apps/backend",
       env: {
@@ -69,14 +70,15 @@ export default defineConfig({
         SESSION_SECRET: process.env.SESSION_SECRET ?? "e2e-test-secret",
         // Without it the webhook repository is null and its admin surface reports itself unavailable.
         ENCRYPTION_KEY: "0".repeat(64),
-        PORT: "4000",
-        FRONTEND_URL: "http://localhost:5173",
+        PORT: API_PORT,
+        FRONTEND_URL: WEB_URL,
       },
       timeout: 90_000,
     },
     {
-      command: "npx vite --port 5173 --strictPort",
-      port: 5173,
+      command: `npx vite --port ${WEB_PORT} --strictPort`,
+      port: Number(WEB_PORT),
+      env: { API_PORT },
       reuseExistingServer,
       cwd: "../apps/frontend",
       timeout: 90_000,

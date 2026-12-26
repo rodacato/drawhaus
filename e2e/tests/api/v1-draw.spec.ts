@@ -2,6 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "../../fixtures/test";
 import { personalWorkspaceId } from "../../fixtures/api";
 import { BoardPage } from "../../pages/board.page";
+import { API_URL } from "../../support/ports";
 
 async function drawWithKey(api: APIRequestContext) {
   const key = await api.post("/api/api-keys", {
@@ -9,7 +10,7 @@ async function drawWithKey(api: APIRequestContext) {
   });
   const { plainKey } = (await key.json()) as { plainKey: string };
   return async (data: object) => {
-    const res = await api.post("http://localhost:4000/v1/draw", {
+    const res = await api.post(`${API_URL}/v1/draw`, {
       headers: { Authorization: `Bearer ${plainKey}`, "X-Drawhaus-Client": "e2e" },
       data,
     });

@@ -7,8 +7,9 @@ import {
   type Page,
 } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { WEB_URL } from "../support/ports";
 
-export const BASE_URL = "http://localhost:5173";
+export const BASE_URL = WEB_URL;
 export const PRIMARY_AUTH_FILE = "tests/.auth/user.json";
 
 export const ADMIN_USER = {

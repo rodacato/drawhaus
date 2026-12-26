@@ -2,9 +2,10 @@ import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "../../fixtures/test";
 import { personalWorkspaceId } from "../../fixtures/api";
 import { BoardPage } from "../../pages/board.page";
+import { API_URL } from "../../support/ports";
 
 // Vite does not proxy /v1, so these requests go straight to the backend.
-const V1_DIAGRAMS = "http://localhost:4000/v1/diagrams";
+const V1_DIAGRAMS = `${API_URL}/v1/diagrams`;
 
 async function createThroughV1(api: APIRequestContext, elements: unknown[]): Promise<string> {
   const key = await api.post("/api/api-keys", {
