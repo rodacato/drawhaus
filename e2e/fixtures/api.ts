@@ -42,10 +42,17 @@ function required<T>(value: T | undefined | null, what: string): T {
 
 export async function createDiagram(
   api: APIRequestContext,
-  init: { title?: string; workspaceId?: string; elements?: unknown[] } = {},
+  init: {
+    title?: string;
+    workspaceId?: string;
+    elements?: unknown[];
+    appState?: Record<string, unknown>;
+  } = {},
 ): Promise<Diagram> {
+  // A saved view, so a point of the scene is the same point of the canvas in the tests.
+  const appState = { scrollX: 0, scrollY: 0, zoom: { value: 1 } };
   const { diagram } = await body<{ diagram: Diagram }>(
-    await api.post("/api/diagrams", { data: { title: "E2E diagram", ...init } }),
+    await api.post("/api/diagrams", { data: { title: "E2E diagram", appState, ...init } }),
     "create diagram",
   );
   return diagram;

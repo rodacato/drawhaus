@@ -35,13 +35,43 @@ type ExcalidrawCanvasProps = Readonly<
   /** Where the images of the board come from. */
   readonly files: BoardFiles;
   readonly onChange?: (elements: readonly unknown[], appState: Record<string, unknown>) => void;
+  /** The page puts its own bar, with the title, on top of the canvas. */
+  readonly hasTopBar?: boolean;
 };
+
+/** The sidebar of a board, which the canvas does not get. */
+const SIDEBAR_WIDTH = 56;
+
+/**
+ * Where the bar of the page ends, with some room. It goes below the toolbar when the editor takes
+ * its phone layout, which is by the size of the canvas: up to 599 px wide, or 1000 if it is low.
+ */
+function topBarEnd(): number {
+  const width = window.innerWidth - SIDEBAR_WIDTH;
+  const isPhone = width < 600 || (window.innerHeight < 500 && width < 1000);
+  return isPhone ? 148 : 100;
+}
+
+type InitialState = NonNullable<ExcalidrawProps["initialState"]>;
+
+/** A board that nobody has moved yet, such as one that an agent drew, opens with all of it in view. */
+function firstView(
+  { elements, appState }: ExcalidrawCanvasProps["initialData"],
+  hasTopBar?: boolean,
+): InitialState | undefined {
+  const drawn = (elements as readonly { isDeleted?: boolean }[]).filter((el) => !el.isDeleted);
+  if (typeof appState.scrollX === "number" || drawn.length === 0) return undefined;
+  const target = drawn as unknown as NonNullable<InitialState["viewport"]>["target"];
+  const offsets = { ui: true as const, ...(hasTopBar && { top: topBarEnd() }) };
+  return { viewport: { target, fit: "scale-down", offsets } };
+}
 
 export function ExcalidrawCanvas({
   initialData,
   files,
   onChange,
   onExcalidrawAPI,
+  hasTopBar,
   ...props
 }: ExcalidrawCanvasProps) {
   const { theme } = useTheme();
@@ -52,6 +82,9 @@ export function ExcalidrawCanvas({
     }),
     [initialData],
   );
+
+  // The same object each time: a new one draws the editor again, which can call back here forever.
+  const initialState = useMemo(() => firstView(loaded, hasTopBar), [loaded, hasTopBar]);
 
   const apiRef = useRef<ExcalidrawApi | null>(null);
 
@@ -96,6 +129,7 @@ export function ExcalidrawCanvas({
         {...props}
         onExcalidrawAPI={handleApi}
         initialData={loaded as ExcalidrawInitialDataState}
+        initialState={initialState}
         validateEmbeddable={canEmbed}
         renderEmbeddable={renderEmbeddable}
         onChange={handleChange as unknown as ExcalidrawProps["onChange"]}
