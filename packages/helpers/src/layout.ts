@@ -1,4 +1,4 @@
-import dagre from "dagre";
+import dagre from "@dagrejs/dagre";
 
 export interface LayoutNode {
   id: string;
@@ -26,6 +26,41 @@ export interface EdgePosition {
 export interface LayoutResult {
   nodes: Map<string, NodePosition>;
   edges: Map<string, EdgePosition>;
+}
+
+/** What `customOrder` gets. The types of dagre do not resolve in an ES module, and end up as `any`. */
+interface RankedGraph {
+  nodes(): string[];
+  node(id: string): { rank?: number; order?: number; dummy?: string };
+}
+
+/**
+ * Of the layouts with the fewest crossings, dagre can take the one that goes from right to left.
+ * Turning every rank around crosses the same edges, so this keeps the side that reads as declared.
+ */
+function declaredOrder(graph: RankedGraph, order: (graph: RankedGraph) => void): void {
+  order(graph);
+  const ranks = new Map<number, { size: number; declared: number[] }>();
+  // `nodes()` keeps the order in which they were declared.
+  for (const id of graph.nodes()) {
+    const { rank = 0, order: place = 0, dummy } = graph.node(id);
+    const row = ranks.get(rank) ?? { size: 0, declared: [] };
+    ranks.set(rank, row);
+    row.size++;
+    // A dummy is a piece of a long edge: it takes a place, but nobody declared it.
+    if (!dummy) row.declared.push(place);
+  }
+  let turned = 0;
+  for (const { declared } of ranks.values()) {
+    declared.forEach((place, i) => {
+      for (const later of declared.slice(i + 1)) turned += place > later ? 1 : -1;
+    });
+  }
+  if (turned <= 0) return;
+  for (const id of graph.nodes()) {
+    const node = graph.node(id);
+    node.order = ranks.get(node.rank ?? 0)!.size - 1 - (node.order ?? 0);
+  }
 }
 
 export function layoutGraph(
@@ -58,7 +93,7 @@ export function layoutGraph(
     });
   }
 
-  dagre.layout(g);
+  dagre.layout(g, { customOrder: declaredOrder });
 
   const nodePositions = new Map<string, NodePosition>();
   for (const nodeId of g.nodes()) {
