@@ -6,6 +6,14 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+---
+
+## [0.15.0] - 2026-12-26
+
+Agents draw, read, change and discuss diagrams over MCP, on the same boards that people edit.
+
+**Before you deploy it on an existing server:** make a database backup, and change the owner of the backend volumes. Both are explained under "Changed" below. Boards that are open during the deploy must be reloaded.
+
 ### Added
 
 - **Search finds what is written on a board**, not only its title, without caring about case or accents. Titles come first. The MCP tool `find` does the same, and its parameter `title` is now `text`.
