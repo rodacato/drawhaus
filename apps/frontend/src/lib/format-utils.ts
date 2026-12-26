@@ -39,11 +39,8 @@ export function formatDate(iso: string): string {
 export type DiagramFormat = "mermaid" | "plantuml";
 
 export function detectDiagramFormat(code: string): DiagramFormat {
-  const trimmed = code.trimStart();
-  if (trimmed.startsWith("@startuml") || trimmed.startsWith("@startactivity")) {
-    return "plantuml";
-  }
-  return "mermaid";
+  // Every kind of PlantUML diagram opens this way: @startuml, @startmindmap, @startjson...
+  return /^\s*@start[a-z]/i.test(code) ? "plantuml" : "mermaid";
 }
 
 export function formatUpdatedAt(value?: string | null): string | null {

@@ -3,7 +3,12 @@ import { ui } from "@/lib/ui";
 import type { ExcalidrawApi } from "@/lib/types";
 import { renderMermaid } from "@/lib/diagram-code/mermaid-renderer";
 import { mermaidToElements, plantumlToElements } from "@/lib/diagram-code/convert-to-excalidraw";
-import { PlantUMLParseError, PlantUMLUnsupportedError } from "@drawhaus/plantuml-to-excalidraw";
+import {
+  PlantUMLParseError,
+  PlantUMLUnsupportedError,
+  SUPPORTED_DIAGRAM_TYPES,
+  type DiagramType,
+} from "@drawhaus/plantuml-to-excalidraw";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { detectDiagramFormat, type DiagramFormat } from "@/lib/format-utils";
 
@@ -14,10 +19,20 @@ type Props = {
   readonly onClose: () => void;
 };
 
-type ValidationInfo = {
-  entityCount: number;
-  relationCount: number;
-} | null;
+const PLANTUML_NAMES: Record<DiagramType, string> = {
+  class: "class",
+  object: "object",
+  usecase: "use case",
+  state: "state",
+  component: "component",
+  deployment: "deployment",
+  sequence: "sequence",
+  mindmap: "mind map",
+  activity: "activity",
+  unknown: "PlantUML",
+};
+
+const SUPPORTED_NAMES = SUPPORTED_DIAGRAM_TYPES.map((type) => PLANTUML_NAMES[type]).join(", ");
 
 const MERMAID_PLACEHOLDER = `graph TD
     A[Start] --> B{Decision}
@@ -39,6 +54,18 @@ class Order {
 User --> Order : places
 @enduml`;
 
+function errorMessage(err: unknown): string {
+  if (err instanceof PlantUMLUnsupportedError) {
+    return err.diagramType === "unknown"
+      ? "This kind of PlantUML diagram was not recognized."
+      : `PlantUML ${err.diagramType} diagrams cannot be imported.`;
+  }
+  if (err instanceof PlantUMLParseError) {
+    return `Line ${err.line}, Column ${err.column}: ${err.message}`;
+  }
+  return err instanceof Error ? err.message : "Invalid syntax";
+}
+
 export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
   const [code, setCode] = useState("");
   const [format, setFormat] = useState<Format>("mermaid");
@@ -50,7 +77,7 @@ export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
   const [importing, setImporting] = useState(false);
   const [replaceAll, setReplaceAll] = useState(false);
   const [isFallback, setIsFallback] = useState(false);
-  const [validationInfo, setValidationInfo] = useState<ValidationInfo>(null);
+  const [validType, setValidType] = useState<DiagramType | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const userOverrodeFormat = useRef(false);
 
@@ -78,57 +105,25 @@ export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
   // Debounced preview render
   const updatePreview = useCallback((text: string, fmt: Format) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+
+    function show(result: { preview?: string; validType?: DiagramType; failure?: unknown }) {
+      const { preview = null, validType = null, failure } = result;
+      setPreview(preview);
+      setValidType(validType);
+      setIsFallback(failure instanceof PlantUMLUnsupportedError);
+      setError(failure === undefined ? null : errorMessage(failure));
+    }
+
     if (!text.trim()) {
-      setPreview(null);
-      setError(null);
-      setIsFallback(false);
-      setValidationInfo(null);
+      show({});
       return;
     }
     debounceRef.current = setTimeout(async () => {
       try {
-        if (fmt === "mermaid") {
-          const svg = await renderMermaid(text);
-          setPreview(svg);
-          setValidationInfo(null);
-        } else {
-          // For PlantUML, validate parse and extract stats for feedback
-          try {
-            const result = await plantumlToElements(text);
-            setPreview(null);
-            setIsFallback(false);
-            // Extract entity/relation counts from the parsed elements
-            const rects = result.elements.filter(
-              (e: { type: string }) => e.type === "rectangle",
-            ).length;
-            const arrows = result.elements.filter(
-              (e: { type: string }) => e.type === "arrow",
-            ).length;
-            setValidationInfo({
-              entityCount: rects,
-              relationCount: arrows,
-            });
-          } catch (err) {
-            if (err instanceof PlantUMLUnsupportedError) {
-              setPreview(null);
-              setIsFallback(true);
-              setValidationInfo(null);
-              setError(`${err.diagramType} diagrams are not yet supported for editable import.`);
-              return;
-            }
-            throw err;
-          }
-        }
-        setError(null);
-      } catch (err) {
-        setPreview(null);
-        setIsFallback(false);
-        setValidationInfo(null);
-        if (err instanceof PlantUMLParseError) {
-          setError(`Line ${err.line}, Column ${err.column}: ${err.message}`);
-        } else {
-          setError(err instanceof Error ? err.message : "Invalid syntax");
-        }
+        if (fmt === "mermaid") show({ preview: await renderMermaid(text) });
+        else show({ validType: (await plantumlToElements(text)).diagramType });
+      } catch (failure) {
+        show({ failure: failure ?? "Invalid syntax" });
       }
     }, 500);
   }, []);
@@ -180,8 +175,6 @@ export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
 
   const placeholder = format === "mermaid" ? MERMAID_PLACEHOLDER : PLANTUML_PLACEHOLDER;
 
-  const buttonLabel = computeButtonLabel({ importing, validationInfo, format });
-
   return (
     <div className="space-y-3">
       <h3 className={`${ui.h2} mb-3`}>Import from Code</h3>
@@ -228,7 +221,7 @@ export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
       />
 
       {/* PlantUML validation feedback (no SVG preview yet) */}
-      {validationInfo && format === "plantuml" && !error && (
+      {validType && format === "plantuml" && !error && (
         <div className="rounded-lg bg-success/10 border border-success/30 px-3 py-2 text-xs text-success flex items-center gap-1.5">
           <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -237,9 +230,7 @@ export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
               clipRule="evenodd"
             />
           </svg>
-          Valid class diagram — {validationInfo.entityCount} class
-          {validationInfo.entityCount !== 1 ? "es" : ""}, {validationInfo.relationCount} relation
-          {validationInfo.relationCount !== 1 ? "s" : ""}
+          Valid {PLANTUML_NAMES[validType]} diagram
         </div>
       )}
 
@@ -257,10 +248,7 @@ export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
             Diagram type not supported yet
           </div>
           <p>{error}</p>
-          <p className="text-warning">
-            Currently supported: class diagrams (class, interface, enum, abstract). Sequence and
-            activity diagrams are coming soon.
-          </p>
+          <p className="text-warning">Supported PlantUML diagrams: {SUPPORTED_NAMES}.</p>
         </div>
       )}
 
@@ -312,26 +300,9 @@ export function CodeImportPanel({ excalidrawApiRef, onClose }: Props) {
           disabled={!code.trim() || !!error || isFallback || importing}
           className={`${ui.btn} ${ui.btnPrimary} flex-1 text-xs`}
         >
-          {buttonLabel}
+          {importing ? "Importing..." : "Add to Canvas"}
         </button>
       </div>
     </div>
   );
-}
-
-function computeButtonLabel({
-  importing,
-  validationInfo,
-  format,
-}: {
-  importing: boolean;
-  validationInfo: ValidationInfo;
-  format: Format;
-}): string {
-  if (importing) return "Importing...";
-  if (validationInfo && format === "plantuml") {
-    const plural = validationInfo.entityCount !== 1 ? "s" : "";
-    return `Add ${validationInfo.entityCount} element${plural} to Canvas`;
-  }
-  return "Add to Canvas";
 }

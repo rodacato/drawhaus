@@ -112,6 +112,13 @@ describe("detectDiagramFormat", () => {
     assert.equal(detectDiagramFormat("  @startuml\nclass A {}"), "plantuml");
   });
 
+  test.each(["@startmindmap\n* Root", "@startMindMap\n* Root", "@startjson\n{}"])(
+    "detects PlantUML in %j",
+    (code) => {
+      assert.equal(detectDiagramFormat(code), "plantuml");
+    },
+  );
+
   test("defaults to mermaid", () => {
     assert.equal(detectDiagramFormat("graph TD\nA --> B"), "mermaid");
   });

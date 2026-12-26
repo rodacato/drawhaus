@@ -35,6 +35,9 @@ const PARSERS = new Map<DiagramType, ParserFn>([
   ["mindmap", (code) => parseWithPeggy(parseMindmapGrammar, code)],
 ]);
 
+/** The kinds of diagram that can be converted. */
+export const SUPPORTED_DIAGRAM_TYPES: readonly DiagramType[] = [...PARSERS.keys()];
+
 // ── Detection Rules ─────────────────────────────────────────────
 //
 // Ordered list of heuristic rules. First match wins.

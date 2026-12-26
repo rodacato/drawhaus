@@ -17,6 +17,7 @@ import { resolveTheme } from "./theme/index.js";
 
 // ── Re-exports ─────────────────────────────────────────────────
 
+export { SUPPORTED_DIAGRAM_TYPES } from "./parser/index.js";
 export { PlantUMLParseError, PlantUMLUnsupportedError } from "./parser/types.js";
 
 export type {
@@ -93,6 +94,8 @@ export { DEFAULT_THEME, resolveTheme } from "./theme/index.js";
  * - State diagrams (states, transitions, composite states)
  * - Component diagrams (components, containers, interfaces, relations)
  * - Deployment diagrams (nodes, artifacts, clouds, databases, nested containers)
+ * - Sequence diagrams (participants, messages, notes)
+ * - Mind maps
  *
  * For unsupported types, throws PlantUMLUnsupportedError.
  * For invalid syntax, throws PlantUMLParseError with line/column info.
