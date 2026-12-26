@@ -8,6 +8,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Added
 
+- **Agents connect over MCP, with nothing to install.** The backend serves it at `/mcp` with the same API keys as `/v1`. The tools are `draw`, `view` and `find`. `view` also describes what a person drew by hand, and says when a connection is only a guess. Settings shows the command for Claude Code when you create a key.
 - **`POST /v1/draw`: agents draw without computing coordinates.** Send Mermaid, or a list of nodes and edges, and the server lays it out as editable elements with bound arrows. With `diagramId` it redraws a diagram: nodes keep their ids, so comments stay on them, and what was on the board goes to its version history first.
 - **Sticky notes, a minimap and a new mobile toolbar in the editor**, from a newer version of Excalidraw. `/v1` accepts the `stickynote` element.
 
@@ -20,13 +21,14 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Changed
 
+- **Diagrams created through `/v1` are always marked as `api`.** The `mcp` mark used to depend on a header that any client could send; now only the MCP endpoint sets it.
 - **The editor runs on an unreleased build of Excalidraw** (`0.18.0-6917251`), because the last stable release does not have these features. **Make a database backup before you deploy this version:** the previous one does not know sticky notes, so going back to it loses them. Boards that were open during the deploy must be reloaded, because the old editor stops when someone else adds a sticky note.
 - **Both production containers run without root.** The backend runs as `node` and the frontend's nginx as `nginx`, still on port 80. An existing server must change the owner of its backend volumes **before** deploying this version, or database backups stop with only a log line to show for it; see [Upgrading a server whose backend ran as root](docs/guides/kamal-deploy.md#upgrading-a-server-whose-backend-ran-as-root).
 - **Semgrep and Trivy findings now block a pull request.** Both jobs used to pass whatever they found. Accepted findings are suppressed next to the code, each with its reason.
 
 ### Removed
 
-- **The `@rodacato/drawhaus-mcp` package.** It made agents compute raw Excalidraw coordinates and needed a GitHub token to install. Releases no longer publish it; versions already on GitHub Packages keep working against `/v1/`, without support. An MCP endpoint served by the backend will replace it ([ADR-033](docs/adr/033-mcp-over-http-in-the-backend.md)). Until then, agents use the REST API.
+- **The `@rodacato/drawhaus-mcp` package.** It made agents compute raw Excalidraw coordinates and needed a GitHub token to install. Releases no longer publish it; versions already on GitHub Packages keep working against `/v1/`, without support. The MCP endpoint in the backend replaces it ([ADR-033](docs/adr/033-mcp-over-http-in-the-backend.md)).
 - **The Billing tab in Settings.** It only said that a self-hosted instance has nothing to bill. An old link to it opens Profile.
 
 ---

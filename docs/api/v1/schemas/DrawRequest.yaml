@@ -31,9 +31,11 @@ properties:
       properties:
         id:
           type: string
-          maxLength: 64
-          pattern: '^[\w./-]+$'
-          description: Keep it the same in every redraw, so comments stay on the node
+          minLength: 1
+          maxLength: 200
+          description: >-
+            One line of text. Keep it the same in every redraw, so comments stay on the node. Ids
+            with `->`, or that start with `group:` or end with `:label`, are reserved
         label:
           type: string
           minLength: 1

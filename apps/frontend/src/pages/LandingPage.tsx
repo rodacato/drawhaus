@@ -195,7 +195,7 @@ const FAQ_ITEMS = [
   {
     question: "Can AI tools create diagrams?",
     answer:
-      "Yes, through the REST API. An agent with an API key can create, read, update, and delete diagrams, and what it draws is fully editable in the editor.",
+      "Yes, over MCP or the REST API. An agent with an API key draws from a description, reads what you changed by hand, and redraws while you watch. What it draws is fully editable in the editor.",
   },
   {
     question: "Is my data secure?",

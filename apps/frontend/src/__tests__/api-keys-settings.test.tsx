@@ -313,6 +313,24 @@ describe("ApiKeysSettings", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  test("a new key comes with the command that connects Claude Code, ready to copy", async () => {
+    vi.mocked(apiKeysApi.list).mockResolvedValue({ keys: [] });
+    vi.mocked(apiKeysApi.create).mockResolvedValue({ key: makeKey(), plainKey: "dhk_new" });
+    mockWorkspaces();
+    const user = userEvent.setup();
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    renderKeys();
+    await user.click(await screen.findByRole("button", { name: "Create key" }));
+    await user.type(screen.getByLabelText("Name"), "Claude Code");
+    await user.click(getCreateSubmit());
+
+    await user.click(await screen.findByRole("button", { name: "Copy command" }));
+
+    expect(copy).toHaveBeenCalledWith(
+      `claude mcp add --transport http drawhaus ${window.location.origin}/mcp --header "Authorization: Bearer dhk_new"`,
+    );
+  });
+
   test("list failure sets the error banner", async () => {
     vi.mocked(apiKeysApi.list).mockRejectedValue(new Error("oh no"));
     mockWorkspaces();

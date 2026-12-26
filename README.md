@@ -39,12 +39,13 @@
 
 Drawhaus is an open-source whiteboard built on Excalidraw's editor, for people who work with coding agents. You sketch an idea or an agent draws one, you discuss it on the same board, and it ends up as code. It runs on your server, with accounts, sharing, history and comments included, and no paid plan.
 
-Agents connect through the [REST API](#public-api-v1) today. A better way in, over MCP, is [the current work](docs/VISION.md#what-comes-next).
+Agents connect over [MCP](#connect-an-agent-mcp), with nothing to install, or through the [REST API](#public-api-v1).
 
 ### Features
 
 - **Full Excalidraw editor** — all the drawing tools you know
 - **Diagram as code** — paste Mermaid or PlantUML and get editable shapes
+- **MCP endpoint** — an agent draws, reads what you changed by hand, and redraws while you watch
 - **REST API** — create and update diagrams from a script or an agent
 - **Real-time collaboration** — live cursors, presence, viewport follow
 - **Version history** — snapshots you can preview and restore
@@ -465,6 +466,32 @@ All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and
 | `GET`    | `/v1/diagrams/:id` | API Key | Get diagram with scene data                |
 | `PATCH`  | `/v1/diagrams/:id` | API Key | Update diagram                             |
 | `DELETE` | `/v1/diagrams/:id` | API Key | Delete diagram                             |
+
+### Connect an agent (MCP)
+
+The backend serves MCP over HTTP at `/mcp`, with the same API keys as `/v1/`. Create a key in **Settings → API Keys**, then:
+
+```bash
+# Claude Code
+claude mcp add --transport http drawhaus https://api.example.com/mcp \
+  --header "Authorization: Bearer $DRAWHAUS_API_KEY"
+
+# Codex reads the key from the variable each time it runs
+codex mcp add drawhaus --url https://api.example.com/mcp \
+  --bearer-token-env-var DRAWHAUS_API_KEY
+```
+
+| Method | Endpoint | Auth    | Description                                  |
+| ------ | -------- | ------- | -------------------------------------------- |
+| `POST` | `/mcp`   | API Key | MCP (streamable HTTP, stateless, JSON reply) |
+
+| Tool   | What it does                                                                                                                                                |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `draw` | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history |
+| `view` | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess          |
+| `find` | Finds diagrams of the workspace by title                                                                                                                    |
+
+There is no tool to delete, on purpose.
 
 ---
 

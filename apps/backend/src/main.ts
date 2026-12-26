@@ -79,6 +79,7 @@ import {
 } from "./infrastructure/http/public-api/middleware/api-rate-limit";
 import { createV1DiagramRoutes } from "./infrastructure/http/public-api/v1-diagram.routes";
 import { createV1DrawRoutes } from "./infrastructure/http/public-api/v1-draw.routes";
+import { createMcpRoutes } from "./infrastructure/http/mcp/mcp.routes";
 import { createV1HealthRoutes } from "./infrastructure/http/public-api/v1-health.routes";
 
 // --- Socket ---
@@ -378,6 +379,17 @@ app.use(
 );
 
 app.use("/v1/draw", createV1DrawRoutes({ draw: useCases.drawDiagram }, config.frontendUrl));
+
+// --- MCP ---
+// Outside /v1, because MCP clients do not send X-Drawhaus-Client.
+app.use(
+  "/mcp",
+  createMcpRoutes(
+    { draw: useCases.drawDiagram, get: useCases.getDiagram, list: useCases.listDiagrams },
+    { frontendUrl: config.frontendUrl, version: config.appVersion },
+    [apiIpRateLimiter, requireApiKey, apiKeyRateLimiter, logApiRequest],
+  ),
+);
 
 // --- Sentry error handler (must be after all routes) ---
 if (config.sentryDsn) {

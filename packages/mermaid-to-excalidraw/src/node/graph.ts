@@ -33,7 +33,12 @@ export async function graphToElements(graph: Graph): Promise<unknown[]> {
   checkNames(graph);
   const { code, ids } = flowchartOf(graph);
   // The client did not write this code, so the limit on its length does not apply.
-  return rename(await mermaidToElements(code, { maxTextSize: Infinity }), ids);
+  const elements = rename(await mermaidToElements(code, { maxTextSize: Infinity }), ids);
+  const kinds = new Map(graph.nodes.map(({ id, kind }) => [id, kind]));
+  return elements.map((el) => {
+    const kind = kinds.get(el.id as string);
+    return kind ? { ...el, customData: { kind } } : el;
+  });
 }
 
 function checkNames({ nodes, edges }: Graph): void {
@@ -102,7 +107,7 @@ function clean(el: Record<string, unknown>, key: "text" | "originalText") {
   return typeof el[key] === "string" ? { [key]: el[key].replaceAll(NOT_AN_ICON, "") } : {};
 }
 
-function rename(elements: unknown[], ids: Map<string, string>): unknown[] {
+function rename(elements: unknown[], ids: Map<string, string>): Record<string, unknown>[] {
   // An id may carry a suffix: the text of a shape, the title of a group or a repeated arrow.
   const renamed = (id: unknown) =>
     String(id).replace(
