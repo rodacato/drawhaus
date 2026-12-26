@@ -23,7 +23,7 @@ import { findOrCreateShareUrl } from "@/lib/share-links";
 import { useBoardShortcuts } from "@/lib/hooks/useBoardShortcuts";
 import { diagramsApi } from "@/api/diagrams";
 import type { AppState } from "@excalidraw/excalidraw/types";
-import { applyLocalScene } from "@/lib/excalidraw";
+import { applyLocalScene, savedAppState } from "@/lib/excalidraw";
 
 type BoardEditorProps = {
   readonly diagramId: string;
@@ -362,7 +362,10 @@ export default function BoardEditor({
           snapshot={offlineSnapshot}
           onKeepMine={(elements, appState) => {
             if (collab.excalidrawApiRef.current) {
-              applyLocalScene(collab.excalidrawApiRef.current, { elements, appState });
+              applyLocalScene(collab.excalidrawApiRef.current, {
+                elements,
+                appState: savedAppState(appState),
+              });
             }
             clearOfflineSnapshot();
             setOfflineSnapshot(null);

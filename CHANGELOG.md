@@ -17,6 +17,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Fixed
 
+- **Boards saved with the previous editor open again.** They failed with "Something went wrong loading the board", because the new Excalidraw could not read the search state that the old one saved. A board now loads only its elements, view, grid, drawing styles and export options, and drops what belonged to the session that saved it.
 - **A `label` sent to `/v1` now shows on the board.** The API accepted it on shapes and arrows, but the board drew them empty. It is now saved as a text element bound to its shape, so it can be edited. A `label` without a `text` is rejected with a 400. Diagrams saved before this version keep their empty shapes until they are written again.
 - **The `/v1` rate limit can no longer be avoided.** It counted by the `Authorization` header as sent, so a client that changed it on every request had no limit. It now counts per validated API key, still 60 requests per minute, and every request also counts toward a limit of 300 per minute per IP.
 - **`/v1` accepts frames and embeds.** Reading a diagram with a frame and writing it back returned a 400.

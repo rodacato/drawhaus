@@ -3,7 +3,13 @@ import { render, screen } from "@testing-library/react";
 
 vi.mock("@excalidraw/excalidraw/index.css", () => ({}));
 vi.mock("@excalidraw/excalidraw", () => ({
-  Excalidraw: (props: { theme?: string }) => <div data-testid="canvas" data-theme={props.theme} />,
+  Excalidraw: (props: { theme?: string; initialData?: { appState: object } }) => (
+    <div
+      data-testid="canvas"
+      data-theme={props.theme}
+      data-state={JSON.stringify(props.initialData?.appState)}
+    />
+  ),
 }));
 
 const themeState = vi.hoisted(() => ({ theme: "light" as "light" | "dark" }));
@@ -19,5 +25,21 @@ describe("ExcalidrawCanvas", () => {
     render(<ExcalidrawCanvas initialData={{ elements: [], appState: {} }} />);
     const canvas = await screen.findByTestId("canvas");
     expect(canvas.getAttribute("data-theme")).toBe(theme);
+  });
+
+  test("keeps the view and the styles of a saved board, and not the state of its session", async () => {
+    const kept = {
+      scrollX: 5,
+      zoom: { value: 2 },
+      currentItemRoughness: 0,
+      gridSize: 10,
+      exportBackground: false,
+      colorTopPicks: { elementStroke: ["#1e1e1e"] },
+    };
+    const session = { searchMatches: [], selectedLinearElement: {}, openMenu: "shape", width: 9 };
+    const appState = { ...kept, ...session };
+    render(<ExcalidrawCanvas initialData={{ elements: [], appState }} />);
+    const canvas = await screen.findByTestId("canvas");
+    expect(JSON.parse(canvas.getAttribute("data-state")!)).toEqual(kept);
   });
 });

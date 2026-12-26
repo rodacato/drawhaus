@@ -31,6 +31,41 @@ export function applyRemoteScene(api: ExcalidrawApi, scene: UntypedScene): void 
   update(api, scene, NEVER);
 }
 
+const KEPT_APP_STATE = new Set([
+  "scrollX",
+  "scrollY",
+  "zoom",
+  "name",
+  "gridSize",
+  "gridStep",
+  "gridModeEnabled",
+  "viewBackgroundColor",
+  "objectsSnapModeEnabled",
+  "zenModeEnabled",
+  "stats",
+  "frameRendering",
+  "exportBackground",
+  "exportEmbedScene",
+  "exportFileType",
+  "exportScale",
+  "exportWithDarkMode",
+  "colorTopPicks",
+  "fontTopPicks",
+]);
+
+/**
+ * What a saved app state gives back to the editor. The rest belongs to the session that saved it
+ * (search, selection, open menus), and its shape changes with the version of Excalidraw: the
+ * search of 0.18.0 stops the current one.
+ */
+export function savedAppState(appState: Record<string, unknown> = {}): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(appState).filter(
+      ([key]) => KEPT_APP_STATE.has(key) || key.startsWith("currentItem"),
+    ),
+  );
+}
+
 /** Apply a scene the user chose, as one undoable step. */
 export function applyLocalScene(api: ExcalidrawApi, scene: UntypedScene): void {
   update(api, scene, IMMEDIATELY);
