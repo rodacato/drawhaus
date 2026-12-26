@@ -46,7 +46,8 @@ Each step has to work for a person with a mouse and for an agent with an API key
 second-class user.
 
 **Where it stands today:** people have the whole editor, sharing, comments and history. Agents
-have only a REST API that takes raw elements. Closing that gap is the current work.
+draw, read, change and discuss a diagram over MCP since 0.15.0, and can take it to a repository as a
+picture. Turning the diagram into code is still up to the agent.
 
 ## Principles
 

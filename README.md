@@ -5,8 +5,8 @@
 <h3 align="center">Your whiteboard, on your server.</h3>
 
 <p align="center">
-  Self-hosted collaborative diagramming tool built on Excalidraw.<br/>
-  Real-time collaboration. No subscription. Your data, your rules.
+  An open-source whiteboard for you and your coding agents, built on Excalidraw.<br/>
+  Self-hosted. No subscription. Your data, your rules.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white" alt="TypeScript" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React" /></a>
   <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" alt="Vite" /></a>
-  <a href="https://expressjs.com/"><img src="https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white" alt="Express" /></a>
+  <a href="https://expressjs.com/"><img src="https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white" alt="Express" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A524-5FA04E?logo=nodedotjs&logoColor=white" alt="Node.js" /></a>
   <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" /></a>
   <a href="https://github.com/excalidraw/excalidraw"><img src="https://img.shields.io/badge/Excalidraw-0.18-6965DB" alt="Excalidraw" /></a>
@@ -41,18 +41,22 @@ Drawhaus is an open-source whiteboard built on Excalidraw's editor, for people w
 
 Agents connect over [MCP](#connect-an-agent-mcp), with nothing to install, or through the [REST API](#public-api-v1).
 
+![A board that an agent drew over MCP, with a comment and the answer of the agent](apps/frontend/public/screenshots/screenshot-agent.png)
+
 ### Features
 
-- **Full Excalidraw editor** — all the drawing tools you know
+- **Full Excalidraw editor** — all the drawing tools you know, with a shape library that stays with your account
 - **Diagram as code** — paste Mermaid or PlantUML and get editable shapes
 - **MCP endpoint** — an agent draws, reads what you changed by hand, answers your comments and changes the diagram while you watch
-- **REST API** — create and update diagrams from a script or an agent
-- **Real-time collaboration** — live cursors, presence, viewport follow
+- **REST API** — create and update diagrams from a script or an agent, and get any of them as a PNG for your README
+- **Real-time collaboration** — live cursors and selections, presence, viewport follow
 - **Version history** — snapshots you can preview and restore
 - **Share links** — invite collaborators with editor/viewer roles and expiration
 - **Guest access** — join via share token, no account required
 - **Comments** — threaded discussions with resolve/unresolve workflow
-- **Folders & search** — organize and find diagrams quickly
+- **Folders & search** — find a diagram by its title or by the text on it
+- **Trash** — deleted diagrams can be restored for 30 days
+- **Command palette** — find any action of a board by its name
 - **Admin panel** — user management, metrics, invite flow, registration toggle
 - **Dark/light theme** — system-aware with manual toggle
 - **Auto-save & thumbnails** — never lose work, see previews on dashboard
@@ -491,7 +495,7 @@ All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and
 | `GET`    | `/v1/diagrams/:id`       | API Key | Get diagram with scene data                |
 | `GET`    | `/v1/diagrams/:id/image` | API Key | The board as a PNG                         |
 | `PATCH`  | `/v1/diagrams/:id`       | API Key | Update diagram                             |
-| `DELETE` | `/v1/diagrams/:id`       | API Key | Delete diagram                             |
+| `DELETE` | `/v1/diagrams/:id`       | API Key | Move diagram to the trash                  |
 
 ### Connect an agent (MCP)
 
