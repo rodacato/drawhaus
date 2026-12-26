@@ -33,6 +33,8 @@ export interface DiagramRepository {
   moveTo(id: string, folderId: string | null): Promise<void>;
   moveToWorkspace(id: string, workspaceId: string | null): Promise<void>;
   updateThumbnail(id: string, thumbnail: string): Promise<void>;
+  /** Does nothing when the thumbnail is no longer `previous`: somebody saved a newer one. */
+  replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void>;
   search(userId: string, query: string): Promise<Diagram[]>;
   delete(id: string): Promise<void>;
   toggleStar(id: string, starred: boolean): Promise<void>;

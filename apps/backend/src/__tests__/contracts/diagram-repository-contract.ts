@@ -42,6 +42,20 @@ async function seedVisibility(f: DiagramRepositoryFixture) {
 /** The same cases run against InMemoryDiagramRepository (npm test) and PgDiagramRepository (test:pg). */
 export const diagramRepositoryContract: ContractCase[] = [
   {
+    name: "replaceThumbnail: leaves a thumbnail that somebody else saved first",
+    run: async (f) => {
+      const { id } = await f.repo.create({ title: "D", ownerId: await f.createUser() });
+      const thumbnail = async () => (await f.repo.findById(id))!.thumbnail;
+
+      await f.repo.replaceThumbnail(id, null, "first");
+      assert.equal(await thumbnail(), "first");
+      await f.repo.replaceThumbnail(id, null, "late");
+      assert.equal(await thumbnail(), "first");
+      await f.repo.replaceThumbnail(id, "first", null);
+      assert.equal(await thumbnail(), null);
+    },
+  },
+  {
     name: "findAccessRole: the owner gets the owner role",
     run: async (f) => {
       const owner = await f.createUser();

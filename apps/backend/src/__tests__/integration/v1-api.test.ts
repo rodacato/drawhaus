@@ -5,6 +5,7 @@ import express from "express";
 import request from "supertest";
 import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/create-diagram";
 import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diagram";
+import { GetDiagramImageUseCase } from "../../application/use-cases/diagrams/get-diagram-image";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
 import { DeleteDiagramUseCase } from "../../application/use-cases/diagrams/delete-diagram";
@@ -12,6 +13,7 @@ import { ValidateApiKeyUseCase } from "../../application/use-cases/api-keys/vali
 import { requireSdkHeader } from "../../infrastructure/http/public-api/middleware/require-sdk-header";
 import { createRequireApiKey } from "../../infrastructure/http/public-api/middleware/require-api-key";
 import { createLogApiRequest } from "../../infrastructure/http/public-api/middleware/log-api-request";
+import { ExcalidrawBoardPainter } from "../../infrastructure/services/excalidraw-board-painter";
 import { createV1DiagramRoutes } from "../../infrastructure/http/public-api/v1-diagram.routes";
 import { createV1HealthRoutes } from "../../infrastructure/http/public-api/v1-health.routes";
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
@@ -95,12 +97,14 @@ function createApp() {
   app.use("/v1", requireSdkHeader, requireApiKey, logApiRequest);
 
   // Diagram routes
+  const get = new GetDiagramUseCase(diagrams, scenes);
   app.use(
     "/v1/diagrams",
     createV1DiagramRoutes(
       {
         create: new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository()),
-        get: new GetDiagramUseCase(diagrams, scenes),
+        get,
+        image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
         update: new UpdateDiagramUseCase(diagrams, scenes),
         delete: new DeleteDiagramUseCase(diagrams, new InMemoryWorkspaceRepository()),
@@ -154,6 +158,24 @@ describe("/v1/health", () => {
     assert.equal(res.body.status, "ok");
     assert.ok(res.body.version);
     assert.equal(res.body.database, "ok");
+  });
+});
+
+describe("GET /v1/diagrams/:id/image", () => {
+  test("returns the board as a PNG, and a 400 when it is empty", async () => {
+    const app = createApp();
+    const elements = [{ id: "a", type: "rectangle", x: 0, y: 0, width: 200, height: 100 }];
+    const drawn = await api(app).post("/v1/diagrams").send({ title: "Box", elements });
+    const empty = await api(app).post("/v1/diagrams").send({ title: "Empty" });
+
+    const image = await api(app).get(`/v1/diagrams/${drawn.body.data.id}/image`);
+    const none = await api(app).get(`/v1/diagrams/${empty.body.data.id}/image`);
+
+    assert.equal(image.status, 200);
+    assert.equal(image.type, "image/png");
+    assert.equal(image.body.toString("latin1", 1, 4), "PNG");
+    assert.equal(none.status, 400);
+    assert.match(none.body.error, /empty/);
   });
 });
 

@@ -11,6 +11,7 @@
 drawhaus.dev              # this repo — monorepo with frontend, backend, and shared packages
   ├── apps/backend        # Express API + Socket.IO server
   ├── apps/frontend       # React SPA (Excalidraw editor)
+  ├── packages/board-image  # Boards as PNG on the server
   ├── packages/helpers    # Element builders, layout engine, merge utilities
   ├── packages/plantuml-to-excalidraw  # PlantUML → Excalidraw converter
   └── packages/mermaid-to-excalidraw   # Mermaid → Excalidraw converter
@@ -143,6 +144,7 @@ The project intentionally avoids bounded contexts, domain events, and event sour
 │           ├── router.tsx           # Route definitions
 │           └── main.tsx             # React root
 ├── packages/
+│   ├── board-image/                 # Boards as PNG on the server
 │   ├── helpers/                     # Element builders, layout, merge, validator
 │   ├── plantuml-to-excalidraw/      # PlantUML → Excalidraw elements
 │   └── mermaid-to-excalidraw/       # Mermaid → Excalidraw elements
@@ -431,6 +433,10 @@ Shared by the backend, the frontend and the converters. Core exports:
 Both are used by the frontend's Live Import feature.
 
 The backend uses the Mermaid one through `@drawhaus/mermaid-to-excalidraw/node` for `POST /v1/draw`. The upstream converter needs a DOM, so it runs in a worker thread: the DOM stays out of the server's globals, and a diagram that takes too long is stopped without blocking requests. A list of nodes and edges becomes a flowchart first, so both inputs share one layout. `editElements`, in the same package, changes a saved board for the MCP tool `edit`. It needs no DOM and no layout, so it runs in the main thread.
+
+### Board Images
+
+`@drawhaus/board-image` draws a board as a PNG with the exporter of Excalidraw, jsdom and a native canvas, without a browser ([ADR-034](adr/034-board-images-in-a-child-process.md)). It runs in a child process with a memory limit, a time limit and no environment variables, because whoever edits a board decides what is drawn. It serves the MCP tool `image`, `GET /v1/diagrams/:id/image`, and the thumbnails of diagrams written through the API. When a person saves a board, their browser still makes the thumbnail.
 
 ---
 

@@ -8,6 +8,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Added
 
+- **Diagrams drawn by agents have an image.** They show a thumbnail on the dashboard without being opened first. The new MCP tool `image` lets an agent see the board, and `GET /v1/diagrams/:id/image` returns it as a PNG, for example for a README. The server draws it without a browser, in a process of its own that uses about 170 MB while it works and ends after a minute without work. Images pasted on a board appear as empty boxes, and text in some scripts, such as Thai or Hindi, does not appear.
 - **A skill that teaches agents when to draw.** `skills/drawhaus` tells an agent to explain how parts work together, or what a fix changes, with one simple diagram, and not to draw what two sentences explain. The README says how to install it. The MCP server now gives a short version of the same advice to every agent.
 - **Agents can change a part of a diagram.** The new MCP tool `edit` adds, changes or removes shapes and connections, and leaves everything else where it is, also what a person drew or moved. `draw` still replaces the whole board. What was there goes to the version history first.
 - **Agents answer the comments on a board.** Over MCP, `view` lists the open comments with the shape or the connection that each one is about, and `reply` answers them. The answer appears on the open board, signed with the name of the API key: check the names of your keys before you connect an agent, because everyone on the board sees them. Only a person resolves a comment.

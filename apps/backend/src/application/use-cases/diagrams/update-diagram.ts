@@ -1,6 +1,7 @@
 import type { ContentUpdate, DiagramRepository } from "../../../domain/ports/diagram-repository";
 import type { SceneRepository } from "../../../domain/ports/scene-repository";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
+import type { ThumbnailQueue } from "../../../domain/ports/thumbnail-queue";
 import type { WebhookDispatcher } from "../../../domain/ports/webhook-dispatcher";
 import { NotFoundError } from "../../../domain/errors";
 import type { RecentEdits } from "../../helpers/recent-edits";
@@ -13,6 +14,12 @@ function replacesContent(data: ContentUpdate): boolean {
   return data.elements !== undefined || data.appState !== undefined;
 }
 
+type UpdateOptions = {
+  keepPrevious?: boolean;
+  /** For a write that does not come from a browser, which sends a thumbnail of its own. */
+  drawThumbnail?: boolean;
+};
+
 export class UpdateDiagramUseCase {
   constructor(
     private readonly diagrams: DiagramRepository,
@@ -20,13 +27,14 @@ export class UpdateDiagramUseCase {
     private readonly notifier?: RealtimeNotifier,
     private readonly webhooks?: WebhookDispatcher,
     private readonly recentEdits?: RecentEdits,
+    private readonly thumbnails?: ThumbnailQueue,
   ) {}
 
   async execute(
     diagramId: string,
     userId: string,
     data: ContentUpdate,
-    { keepPrevious = false }: { keepPrevious?: boolean } = {},
+    { keepPrevious = false, drawThumbnail = false }: UpdateOptions = {},
   ) {
     const role = await this.diagrams.findAccessRole(diagramId, userId);
     requireEditAccess(role);
@@ -54,6 +62,8 @@ export class UpdateDiagramUseCase {
       actorId: userId,
       data: diagramEventData(updated),
     });
+
+    if (drawThumbnail && replacesContent(data)) this.thumbnails?.refresh(diagramId, userId);
 
     return applySceneContent(updated, scene);
   }

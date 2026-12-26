@@ -134,6 +134,7 @@ jobs:
           npm run build --workspace=@drawhaus/helpers
           npm run build --workspace=@drawhaus/plantuml-to-excalidraw
           npm run build --workspace=@drawhaus/mermaid-to-excalidraw
+          npm run build --workspace=@drawhaus/board-image
 
       - name: Backend tests with coverage
         run: |

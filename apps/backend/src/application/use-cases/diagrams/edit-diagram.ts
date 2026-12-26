@@ -48,7 +48,7 @@ export class EditDiagramUseCase {
       diagramId,
       userId,
       { elements: edit },
-      { keepPrevious: true },
+      { keepPrevious: true, drawThumbnail: true },
     );
     const diagram = await written.catch((error: unknown) => {
       if (baseRevision !== null) this.recentEdits.forget(diagramId, baseRevision);

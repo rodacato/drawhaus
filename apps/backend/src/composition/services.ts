@@ -11,6 +11,8 @@ import { SocketIoRealtimeNotifier } from "../infrastructure/socket/realtime-noti
 import { OutboxWebhookDispatcher } from "../infrastructure/services/webhook-dispatcher";
 import { FetchWebhookSender } from "../infrastructure/services/webhook-sender";
 import { WebhookDeliveryService } from "../infrastructure/services/webhook-delivery-service";
+import { BackgroundThumbnails } from "../infrastructure/services/background-thumbnails";
+import { ExcalidrawBoardPainter } from "../infrastructure/services/excalidraw-board-painter";
 import { MermaidDiagramDrawer } from "../infrastructure/services/mermaid-diagram-drawer";
 import type { Repositories } from "./repositories";
 
@@ -35,10 +37,14 @@ export function createServices(repos: Repositories) {
 
   const diagramDrawer = new MermaidDiagramDrawer();
   const recentEdits = new RecentEdits();
+  const boardPainter = new ExcalidrawBoardPainter();
+  const thumbnails = new BackgroundThumbnails(boardPainter, repos.diagramRepo, repos.sceneRepo);
 
   return {
     diagramDrawer,
     recentEdits,
+    boardPainter,
+    thumbnails,
     hasher,
     configProvider,
     emailService,

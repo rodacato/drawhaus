@@ -164,6 +164,11 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     if (diagram) diagram.thumbnail = thumbnail;
   }
 
+  async replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void> {
+    const diagram = this.store.find((d) => d.id === id);
+    if (diagram?.thumbnail === previous) diagram.thumbnail = next;
+  }
+
   async delete(id: string): Promise<void> {
     this.store = this.store.filter((d) => d.id !== id);
   }

@@ -1,0 +1,33 @@
+parameters:
+  - $ref: "../parameters/DiagramId.yaml"
+
+get:
+  operationId: getDiagramImage
+  summary: Get a diagram as an image
+  description: |
+    Returns the board as a PNG on a white background, at most 1568 pixels on its longest side.
+    Images that were pasted on the board appear as empty boxes.
+
+    An empty board gets a 400, and so does one that is too large to draw. A 429 can also mean that
+    too many images are being drawn: try again soon.
+  tags: [Diagrams]
+  parameters:
+    - $ref: "../parameters/XDrawhausClient.yaml"
+  responses:
+    "200":
+      description: The image
+      content:
+        image/png:
+          schema:
+            type: string
+            contentMediaType: image/png
+    "400":
+      $ref: "../responses/BadRequest.yaml"
+    "401":
+      $ref: "../responses/Unauthorized.yaml"
+    "403":
+      $ref: "../responses/Forbidden.yaml"
+    "404":
+      $ref: "../responses/NotFound.yaml"
+    "429":
+      $ref: "../responses/TooManyRequests.yaml"

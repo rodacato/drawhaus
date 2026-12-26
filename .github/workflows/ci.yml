@@ -54,6 +54,7 @@ jobs:
           npm run build --workspace=@drawhaus/helpers
           npm run build --workspace=@drawhaus/plantuml-to-excalidraw
           npm run build --workspace=@drawhaus/mermaid-to-excalidraw
+          npm run build --workspace=@drawhaus/board-image
 
       - name: Lint
         run: npm run lint
@@ -136,6 +137,7 @@ jobs:
           npm run build --workspace=@drawhaus/helpers
           npm run build --workspace=@drawhaus/plantuml-to-excalidraw
           npm run build --workspace=@drawhaus/mermaid-to-excalidraw
+          npm run build --workspace=@drawhaus/board-image
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium

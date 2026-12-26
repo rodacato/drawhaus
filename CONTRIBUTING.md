@@ -25,6 +25,7 @@ drawhaus/
 │   ├── frontend/                # React + Vite + Excalidraw
 │   └── backend/                 # Express + TypeScript (Clean Architecture)
 ├── packages/
+│   ├── board-image/             # Boards as PNG on the server, without a browser
 │   ├── helpers/                 # @drawhaus/helpers — element builders, layout, validator
 │   ├── mermaid-to-excalidraw/   # Mermaid parser and converter
 │   └── plantuml-to-excalidraw/  # PlantUML parser and converter

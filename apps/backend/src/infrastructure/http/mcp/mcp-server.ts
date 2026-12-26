@@ -9,6 +9,7 @@ import type { ReplyCommentUseCase } from "../../../application/use-cases/comment
 import type { DrawDiagramUseCase } from "../../../application/use-cases/diagrams/draw-diagram";
 import type { EditDiagramUseCase } from "../../../application/use-cases/diagrams/edit-diagram";
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
+import type { GetDiagramImageUseCase } from "../../../application/use-cases/diagrams/get-diagram-image";
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
 import type { Diagram } from "../../../domain/entities/diagram";
 import { DomainError, NotFoundError } from "../../../domain/errors";
@@ -22,6 +23,7 @@ export type McpUseCases = {
   draw: DrawDiagramUseCase;
   edit: EditDiagramUseCase;
   get: GetDiagramUseCase;
+  image: GetDiagramImageUseCase;
   list: ListDiagramsUseCase;
   openComments: ListOpenCommentsUseCase;
   reply: ReplyCommentUseCase;
@@ -146,6 +148,27 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
   );
 
   server.registerTool(
+    "image",
+    {
+      title: "See a diagram",
+      description:
+        "Returns a picture of the board as the person sees it, to check that nothing overlaps or " +
+        "to understand a drawing made by hand. It has no ids and no comments: for those, and to " +
+        "read the texts, use view. Images that a person pasted on the board appear as empty boxes.",
+      inputSchema: { diagramId: z.uuid().describe("The last part of the URL of the board.") },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ diagramId }) =>
+      answer(async () => {
+        const { diagram, png } = await useCases.image.execute(diagramId, userId, workspaceId);
+        return [
+          { type: "text", text: `Title: ${quoteText(diagram.title)}\nurl: ${urlOf(diagramId)}` },
+          { type: "image", data: png.toString("base64"), mimeType: "image/png" },
+        ];
+      }),
+  );
+
+  server.registerTool(
     "reply",
     {
       title: "Answer a comment",
@@ -199,9 +222,12 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
 }
 
 /** A tool answers a problem as a result, so the agent can read it and correct itself. */
-async function answer(run: () => Promise<string>): Promise<CallToolResult> {
+async function answer(
+  run: () => Promise<string | CallToolResult["content"]>,
+): Promise<CallToolResult> {
   try {
-    return { content: [{ type: "text", text: await run() }] };
+    const result = await run();
+    return { content: typeof result === "string" ? [{ type: "text", text: result }] : result };
   } catch (error) {
     if (!(error instanceof DomainError)) {
       logger.error({ err: error }, "MCP tool failed");

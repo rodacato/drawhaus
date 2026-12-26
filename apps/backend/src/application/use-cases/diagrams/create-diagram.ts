@@ -1,6 +1,7 @@
 import type { DiagramRepository } from "../../../domain/ports/diagram-repository";
 import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
 import type { FolderRepository } from "../../../domain/ports/folder-repository";
+import type { ThumbnailQueue } from "../../../domain/ports/thumbnail-queue";
 import type { WebhookDispatcher } from "../../../domain/ports/webhook-dispatcher";
 import { requirePlacement } from "../../helpers/require-placement";
 import { diagramEventData } from "../../helpers/webhook-payloads";
@@ -11,6 +12,7 @@ export class CreateDiagramUseCase {
     private readonly workspaces: WorkspaceRepository,
     private readonly folders: FolderRepository,
     private readonly webhooks?: WebhookDispatcher,
+    private readonly thumbnails?: ThumbnailQueue,
   ) {}
 
   async execute(input: {
@@ -42,6 +44,8 @@ export class CreateDiagramUseCase {
       actorId: input.ownerId,
       data: diagramEventData(diagram),
     });
+
+    if (diagram.elements.length > 0) this.thumbnails?.refresh(diagram.id, input.ownerId);
 
     return diagram;
   }

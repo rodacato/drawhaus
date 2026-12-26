@@ -53,7 +53,7 @@ export class DrawDiagramUseCase {
       diagramId,
       input.userId,
       { title: input.title, elements },
-      { keepPrevious: true },
+      { keepPrevious: true, drawThumbnail: true },
     );
     purgeOldSnapshots(this.snapshots, diagramId);
     return updated;

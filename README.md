@@ -183,6 +183,7 @@ drawhaus/
 │               ├── services/   # External services (email, backup, encryption)
 │               └── socket/     # Socket.IO event handlers
 ├── packages/
+│   ├── board-image/             # Boards as PNG on the server, without a browser
 │   ├── helpers/                 # @drawhaus/helpers — element builders, layout, validator
 │   ├── plantuml-to-excalidraw/  # PlantUML parser and converter
 │   └── mermaid-to-excalidraw/   # Mermaid parser and converter
@@ -457,15 +458,16 @@ server-side and returned only by the create and regenerate endpoints — it is n
 
 All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and `X-Drawhaus-Client` headers. Operations are scoped to the API key's workspace.
 
-| Method   | Endpoint           | Auth    | Description                                |
-| -------- | ------------------ | ------- | ------------------------------------------ |
-| `GET`    | `/v1/health`       | None    | Health check (DB connectivity)             |
-| `POST`   | `/v1/draw`         | API Key | Draw from Mermaid, or from nodes and edges |
-| `POST`   | `/v1/diagrams`     | API Key | Create a diagram                           |
-| `GET`    | `/v1/diagrams`     | API Key | List diagrams (paginated)                  |
-| `GET`    | `/v1/diagrams/:id` | API Key | Get diagram with scene data                |
-| `PATCH`  | `/v1/diagrams/:id` | API Key | Update diagram                             |
-| `DELETE` | `/v1/diagrams/:id` | API Key | Delete diagram                             |
+| Method   | Endpoint                 | Auth    | Description                                |
+| -------- | ------------------------ | ------- | ------------------------------------------ |
+| `GET`    | `/v1/health`             | None    | Health check (DB connectivity)             |
+| `POST`   | `/v1/draw`               | API Key | Draw from Mermaid, or from nodes and edges |
+| `POST`   | `/v1/diagrams`           | API Key | Create a diagram                           |
+| `GET`    | `/v1/diagrams`           | API Key | List diagrams (paginated)                  |
+| `GET`    | `/v1/diagrams/:id`       | API Key | Get diagram with scene data                |
+| `GET`    | `/v1/diagrams/:id/image` | API Key | The board as a PNG                         |
+| `PATCH`  | `/v1/diagrams/:id`       | API Key | Update diagram                             |
+| `DELETE` | `/v1/diagrams/:id`       | API Key | Delete diagram                             |
 
 ### Connect an agent (MCP)
 
@@ -490,10 +492,18 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 | `draw`  | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history                                                           |
 | `edit`  | Adds, changes or removes shapes and connections by id. Everything else stays where it is, also what a person drew or moved                                                                                            |
 | `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about |
+| `image` | Returns a picture of the board, so the agent can check how it looks                                                                                                                                                   |
 | `reply` | Answers a comment on the board, signed with the name of the API key. Only a person resolves a comment                                                                                                                 |
 | `find`  | Finds diagrams of the workspace by title                                                                                                                                                                              |
 
 There is no tool to delete, on purpose.
+
+To keep a picture in a repository, download it from the API:
+
+```bash
+curl https://api.example.com/v1/diagrams/$DIAGRAM_ID/image -o docs/login.png \
+  -H "Authorization: Bearer $DRAWHAUS_API_KEY" -H "X-Drawhaus-Client: curl"
+```
 
 **Teach the agent when to draw.** [`skills/drawhaus`](skills/drawhaus/SKILL.md) is an optional skill: it tells the agent to draw when you ask how something works across several parts or what a fix changes, to keep it to one simple idea, and to answer in words for the rest. From a clone of this repo:
 
