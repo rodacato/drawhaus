@@ -4,7 +4,6 @@ import { shareApi } from "@/api/share";
 import { CanvasTopBar } from "@/components/CanvasTopBar";
 import { ExcalidrawCanvas } from "@/components/ExcalidrawCanvas";
 import { useDiagramTitle } from "@/lib/hooks/useDiagramTitle";
-import { CursorOverlay } from "@/components/CursorOverlay";
 import { ConnectionBadge } from "@/components/ConnectionBadge";
 import { BoardToolbarTrigger, BoardToolbarPanel, FollowingBanner } from "@/components/BoardToolbar";
 import { CollaborationBadge } from "@/components/CollaborationBadge";
@@ -357,13 +356,9 @@ function ShareCanvas({
         />
       )}
 
-      <CursorOverlay cursors={collab.cursors} />
-      <div
-        className="relative h-full w-full"
-        onPointerDown={handleCanvasPointerDown}
-        onPointerMove={collab.onPointerMove}
-      >
+      <div className="relative h-full w-full" onPointerDown={handleCanvasPointerDown}>
         <ExcalidrawCanvas
+          {...collab.editorPresence}
           files={collab.boardFiles}
           onExcalidrawAPI={collab.onExcalidrawApi}
           initialData={collab.initialData}

@@ -8,7 +8,7 @@ export function jsonSafe<T>(value: T): T {
 export const THROTTLE_MS = 50;
 export const THROTTLE_MS_HEAVY = 100;
 export const HEAVY_ELEMENT_THRESHOLD = 200;
-export const CURSOR_THROTTLE_MS = 30;
+export const SELECTION_THROTTLE_MS = 100;
 export const VIEWPORT_THROTTLE_MS = 100;
 export const SAVE_DEBOUNCE_MS = 1200;
 /** Long enough for a slow save round trip, short enough to bound the wait when leaving a board. */

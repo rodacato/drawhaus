@@ -31,6 +31,19 @@ export function applyRemoteScene(api: ExcalidrawApi, scene: UntypedScene): void 
   update(api, scene, NEVER);
 }
 
+/** The same, for a live change of a person in the room: what they move glides with their cursor. */
+export function applyLiveChange(
+  api: ExcalidrawApi,
+  elements: readonly unknown[],
+  userId: string,
+): void {
+  api.updateScene({
+    elements,
+    captureUpdate: NEVER,
+    animateTransforms: { collaboratorId: userId },
+  } as unknown as SceneUpdate);
+}
+
 const KEPT_APP_STATE = new Set([
   "scrollX",
   "scrollY",

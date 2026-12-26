@@ -25,7 +25,17 @@ const renderEmbeddable: ExcalidrawProps["renderEmbeddable"] = ({ link }) =>
   );
 
 type ExcalidrawCanvasProps = Readonly<
-  Pick<ExcalidrawProps, "onExcalidrawAPI" | "viewModeEnabled" | "objectsSnapModeEnabled">
+  Pick<
+    ExcalidrawProps,
+    | "onExcalidrawAPI"
+    | "onInitialize"
+    | "viewModeEnabled"
+    | "objectsSnapModeEnabled"
+    | "isCollaborating"
+    | "onPointerUpdate"
+    | "onUserFollow"
+    | "userToFollow"
+  >
 > & {
   // Scenes are untyped JSON in the rest of the app, so these two are cast below.
   readonly initialData: {

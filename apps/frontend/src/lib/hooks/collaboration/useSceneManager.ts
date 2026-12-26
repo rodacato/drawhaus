@@ -2,7 +2,12 @@ import { useEffect, useEffectEvent, useState } from "react";
 import type { Socket } from "socket.io-client";
 import type { SceneEdit } from "@drawhaus/helpers";
 import { mergeElements, mergeDelta, mergeSceneEdits } from "@/lib/collaboration";
-import { applyRemoteScene, restoreElements, type ExcalidrawApi } from "@/lib/excalidraw";
+import {
+  applyLiveChange,
+  applyRemoteScene,
+  restoreElements,
+  type ExcalidrawApi,
+} from "@/lib/excalidraw";
 import type { SceneSync } from "@/lib/scene-sync";
 
 type Revision = number | null | undefined;
@@ -152,7 +157,7 @@ export function useSceneManager({
       const local = api.getSceneElementsIncludingDeleted();
       const edited = sync.editedIds(local);
       const { elements, conflictIds, deletedIds } = mergeDelta(local, changed, removedIds, edited);
-      applyRemoteScene(api, { elements });
+      applyLiveChange(api, elements, fromUserId);
       sync.markShared(takenFrom(elements, changed));
       sync.forget(deletedIds);
       if (conflictIds.length > 0) conflict(conflictIds, fromUserId);

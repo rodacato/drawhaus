@@ -23,6 +23,8 @@ export class FakeSocket {
   broadcasts: Broadcast[] = [];
   private readonly listeners = new Map<string, Listener>();
 
+  volatileUses = 0;
+
   constructor(id = "socket-1") {
     this.id = id;
     this.rooms = new Set([id]);
@@ -47,6 +49,7 @@ export class FakeSocket {
   }
 
   get volatile() {
+    this.volatileUses += 1;
     return this;
   }
 
