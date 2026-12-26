@@ -25,12 +25,13 @@ In the devcontainer, `post-create.sh` does steps 1 and 2 on every rebuild.
    npx playwright show-report --host 0.0.0.0 # HTML report (port 9323 from a devcontainer)
    ```
 
-| Variable             | Default                                             | Purpose                                                         |
-| -------------------- | --------------------------------------------------- | --------------------------------------------------------------- |
-| `DATABASE_URL`       | `postgres://drawhaus:drawhaus@db:5432/drawhaus_e2e` | Must end in `_e2e` or `_test`; wiped on every server start      |
-| `REDIS_URL`          | unset                                               | Only passed through when set; unset uses in-memory fallbacks    |
-| `E2E_REUSE_SERVER=1` | off                                                 | Attach to servers already on 4000/5173 (no database reset)      |
-| `E2E_MARKETING=1`    | off                                                 | Adds the marketing screenshot generator (`npm run screenshots`) |
+| Variable                       | Default                                             | Purpose                                                         |
+| ------------------------------ | --------------------------------------------------- | --------------------------------------------------------------- |
+| `DATABASE_URL`                 | `postgres://drawhaus:drawhaus@db:5432/drawhaus_e2e` | Must end in `_e2e` or `_test`; wiped on every server start      |
+| `REDIS_URL`                    | unset                                               | Only passed through when set; unset uses in-memory fallbacks    |
+| `E2E_REUSE_SERVER=1`           | off                                                 | Attach to servers already on 4000/5173 (no database reset)      |
+| `E2E_API_PORT`, `E2E_WEB_PORT` | `4000`, `5173`                                      | Other ports, to run the suite from two worktrees at once        |
+| `E2E_MARKETING=1`              | off                                                 | Adds the marketing screenshot generator (`npm run screenshots`) |
 
 `--ui`, `--headed` and `--debug` need a display, so they only work outside a devcontainer.
 
