@@ -3,12 +3,26 @@ import type { ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/ex
 import "@excalidraw/excalidraw/index.css";
 import type { BoardFiles } from "@/lib/board-files";
 import { useTheme } from "@/contexts/ThemeContext";
-import { loadExcalidraw, savedAppState, type ExcalidrawApi } from "@/lib/excalidraw";
+import {
+  applyRemoteScene,
+  loadExcalidraw,
+  savedAppState,
+  type ExcalidrawApi,
+} from "@/lib/excalidraw";
+import { canEmbed, guarded, hasForeignHtml, withoutForeignHtml } from "@/lib/foreign-content";
 
 const ExcalidrawLazy = lazy(async () => {
   const { Excalidraw } = await loadExcalidraw();
   return { default: Excalidraw };
 });
+
+/** Excalidraw checks a link only the first time that it sees the element, and a link can change. */
+const renderEmbeddable: ExcalidrawProps["renderEmbeddable"] = ({ link }) =>
+  canEmbed(link) ? null : (
+    <div className="flex h-full w-full items-center justify-center bg-surface p-4 text-center text-sm text-text-muted">
+      This site cannot be shown on a board.
+    </div>
+  );
 
 type ExcalidrawCanvasProps = Readonly<
   Pick<ExcalidrawProps, "onExcalidrawAPI" | "viewModeEnabled" | "objectsSnapModeEnabled">
@@ -32,7 +46,10 @@ export function ExcalidrawCanvas({
 }: ExcalidrawCanvasProps) {
   const { theme } = useTheme();
   const loaded = useMemo(
-    () => ({ ...initialData, appState: savedAppState(initialData.appState) }),
+    () => ({
+      elements: withoutForeignHtml(initialData.elements),
+      appState: savedAppState(initialData.appState),
+    }),
     [initialData],
   );
 
@@ -45,6 +62,11 @@ export function ExcalidrawCanvas({
 
   const handleChange = useCallback(
     (elements: readonly unknown[], appState: Record<string, unknown>) => {
+      // Pasted, dropped and library elements enter inside the editor. The clean scene calls back here.
+      if (apiRef.current && hasForeignHtml(elements)) {
+        applyRemoteScene(apiRef.current, { elements });
+        return;
+      }
       if (apiRef.current) files.load(apiRef.current, elements);
       onChange?.(elements, appState);
     },
@@ -52,7 +74,8 @@ export function ExcalidrawCanvas({
   );
 
   const handleApi = useCallback(
-    (api: ExcalidrawApi | null) => {
+    (editor: ExcalidrawApi | null) => {
+      const api = editor && guarded(editor);
       // The e2e tests read the scene from here; a production build drops this line.
       if (import.meta.env.DEV) Object.assign(window, { drawhausCanvas: api });
       apiRef.current = api;
@@ -73,6 +96,8 @@ export function ExcalidrawCanvas({
         {...props}
         onExcalidrawAPI={handleApi}
         initialData={loaded as ExcalidrawInitialDataState}
+        validateEmbeddable={canEmbed}
+        renderEmbeddable={renderEmbeddable}
         onChange={handleChange as unknown as ExcalidrawProps["onChange"]}
         theme={theme}
         UIOptions={{
