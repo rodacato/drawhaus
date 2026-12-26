@@ -370,6 +370,7 @@ app.use(
     {
       create: useCases.createDiagram,
       get: useCases.getDiagram,
+      image: useCases.getDiagramImage,
       list: useCases.listDiagrams,
       update: useCases.updateDiagram,
       delete: useCases.deleteDiagram,
@@ -389,6 +390,7 @@ app.use(
       draw: useCases.drawDiagram,
       edit: useCases.editDiagram,
       get: useCases.getDiagram,
+      image: useCases.getDiagramImage,
       list: useCases.listDiagrams,
       openComments: useCases.listOpenComments,
       reply: useCases.replyComment,

@@ -92,6 +92,8 @@ paths:
     $ref: "./paths/diagrams.yaml"
   /diagrams/{id}:
     $ref: "./paths/diagrams_{id}.yaml"
+  /diagrams/{id}/image:
+    $ref: "./paths/diagrams_{id}_image.yaml"
 
 components:
   securitySchemes:

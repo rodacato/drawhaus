@@ -25,6 +25,7 @@
     "db:migrate:down": "node-pg-migrate -m src/migrations down"
   },
   "dependencies": {
+    "@drawhaus/board-image": "*",
     "@drawhaus/helpers": "*",
     "@drawhaus/mermaid-to-excalidraw": "*",
     "@modelcontextprotocol/sdk": "^1.32.3",

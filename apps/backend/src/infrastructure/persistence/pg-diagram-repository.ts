@@ -309,6 +309,13 @@ export class PgDiagramRepository implements DiagramRepository {
     await pool.query("UPDATE diagrams SET thumbnail = $1 WHERE id = $2", [thumbnail, id]);
   }
 
+  async replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void> {
+    await pool.query(
+      "UPDATE diagrams SET thumbnail = $1 WHERE id = $2 AND thumbnail IS NOT DISTINCT FROM $3",
+      [next, id, previous],
+    );
+  }
+
   async delete(id: string): Promise<void> {
     await pool.query("DELETE FROM diagrams WHERE id = $1", [id]);
   }

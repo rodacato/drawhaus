@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { CreateDiagramUseCase } from "../../../application/use-cases/diagrams/create-diagram";
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
+import type { GetDiagramImageUseCase } from "../../../application/use-cases/diagrams/get-diagram-image";
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
 import type { UpdateDiagramUseCase } from "../../../application/use-cases/diagrams/update-diagram";
 import type { DeleteDiagramUseCase } from "../../../application/use-cases/diagrams/delete-diagram";
@@ -64,6 +65,7 @@ export function createV1DiagramRoutes(
   useCases: {
     create: CreateDiagramUseCase;
     get: GetDiagramUseCase;
+    image: GetDiagramImageUseCase;
     list: ListDiagramsUseCase;
     update: UpdateDiagramUseCase;
     delete: DeleteDiagramUseCase;
@@ -136,6 +138,21 @@ export function createV1DiagramRoutes(
     }),
   );
 
+  // GET /v1/diagrams/:id/image — The board as a PNG
+  router.get(
+    "/:id/image",
+    validateParams(uuidParams),
+    asyncRoute(async (req, res) => {
+      const { authUser, apiKeyWorkspaceId } = req as ApiKeyAuthedRequest;
+      const { png } = await useCases.image.execute(
+        String(req.params.id),
+        authUser.id,
+        apiKeyWorkspaceId,
+      );
+      return res.type("png").set("Cache-Control", "private, no-store").send(png);
+    }),
+  );
+
   // PATCH /v1/diagrams/:id — Update diagram
   router.patch(
     "/:id",
@@ -165,7 +182,12 @@ export function createV1DiagramRoutes(
         updateData.elements = expandLabels(updateData.elements);
       }
 
-      const diagram = await useCases.update.execute(String(req.params.id), authUser.id, updateData);
+      const diagram = await useCases.update.execute(
+        String(req.params.id),
+        authUser.id,
+        updateData,
+        { drawThumbnail: true },
+      );
       return res.json({ data: formatDiagram(diagram, frontendUrl, true) });
     }),
   );

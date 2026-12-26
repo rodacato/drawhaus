@@ -1,0 +1,42 @@
+{
+  "name": "@drawhaus/board-image",
+  "version": "0.1.0",
+  "description": "Draws a board as a PNG on the server, with the exporter of Excalidraw and no browser",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "pretest": "npm run build",
+    "test": "tsx --test 'src/__tests__/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo 'no lint configured'"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "jsdom": "^31.3.0"
+  },
+  "devDependencies": {
+    "@excalidraw/excalidraw": "0.18.0-6917251",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.4",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16"
+  },
+  "engines": {
+    "node": ">=24.22.1"
+  }
+}

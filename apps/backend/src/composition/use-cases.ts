@@ -22,6 +22,7 @@ import { DrawDiagramUseCase } from "../application/use-cases/diagrams/draw-diagr
 import { EditDiagramUseCase } from "../application/use-cases/diagrams/edit-diagram";
 import { UpdateDiagramUseCase } from "../application/use-cases/diagrams/update-diagram";
 import { DeleteDiagramUseCase } from "../application/use-cases/diagrams/delete-diagram";
+import { GetDiagramImageUseCase } from "../application/use-cases/diagrams/get-diagram-image";
 import { UpdateThumbnailUseCase } from "../application/use-cases/diagrams/update-thumbnail";
 import { ToggleStarUseCase } from "../application/use-cases/diagrams/toggle-star";
 import { DuplicateDiagramUseCase } from "../application/use-cases/diagrams/duplicate-diagram";
@@ -213,8 +214,10 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.workspaceRepo,
     repos.folderRepo,
     services.webhookDispatcher,
+    services.thumbnails,
   );
   const getDiagram = new GetDiagramUseCase(repos.diagramRepo, repos.sceneRepo);
+  const getDiagramImage = new GetDiagramImageUseCase(getDiagram, services.boardPainter);
   const listDiagrams = new ListDiagramsUseCase(repos.diagramRepo);
   const searchDiagrams = new SearchDiagramsUseCase(repos.diagramRepo);
   const updateDiagram = new UpdateDiagramUseCase(
@@ -223,6 +226,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     services.realtimeNotifier,
     services.webhookDispatcher,
     services.recentEdits,
+    services.thumbnails,
   );
   const deleteDiagram = new DeleteDiagramUseCase(
     repos.diagramRepo,
@@ -494,6 +498,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     // diagrams
     createDiagram,
     getDiagram,
+    getDiagramImage,
     listDiagrams,
     searchDiagrams,
     updateDiagram,

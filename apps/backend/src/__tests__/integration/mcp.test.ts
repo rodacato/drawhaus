@@ -15,11 +15,13 @@ import { DrawDiagramUseCase } from "../../application/use-cases/diagrams/draw-di
 import { RecentEdits } from "../../application/helpers/recent-edits";
 import { EditDiagramUseCase } from "../../application/use-cases/diagrams/edit-diagram";
 import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diagram";
+import { GetDiagramImageUseCase } from "../../application/use-cases/diagrams/get-diagram-image";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
 import { createMcpRoutes } from "../../infrastructure/http/mcp/mcp.routes";
 import { createLogApiRequest } from "../../infrastructure/http/public-api/middleware/log-api-request";
 import { createRequireApiKey } from "../../infrastructure/http/public-api/middleware/require-api-key";
+import { ExcalidrawBoardPainter } from "../../infrastructure/services/excalidraw-board-painter";
 import { MermaidDiagramDrawer } from "../../infrastructure/services/mermaid-diagram-drawer";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 import { InMemoryApiKeyRepository } from "../fakes/in-memory-api-key-repository";
@@ -78,6 +80,7 @@ beforeEach(async () => {
   const create = new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository());
   const recentEdits = new RecentEdits();
   const update = new UpdateDiagramUseCase(diagrams, scenes, notifier, undefined, recentEdits);
+  const get = new GetDiagramUseCase(diagrams, scenes);
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json());
@@ -100,7 +103,8 @@ beforeEach(async () => {
           snapshots,
           recentEdits,
         ),
-        get: new GetDiagramUseCase(diagrams, scenes),
+        get,
+        image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
         openComments: new ListOpenCommentsUseCase(comments, diagrams),
         reply: new ReplyCommentUseCase(comments, diagrams),
@@ -155,7 +159,7 @@ describe("MCP", () => {
 
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      ["draw", "edit", "view", "reply", "find"],
+      ["draw", "edit", "view", "image", "reply", "find"],
     );
     const { properties } = tools[0].inputSchema;
     assert.deepEqual(Object.keys(properties ?? {}), [
@@ -166,6 +170,22 @@ describe("MCP", () => {
       "nodes",
       "edges",
     ]);
+  });
+
+  test("an agent sees a picture of the board, but not of another workspace", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n web --> api" });
+
+    const { content } = await client.callTool({ name: "image", arguments: { diagramId: id } });
+    const [title, image] = content as { text: string; data: string; mimeType: string }[];
+    assert.match(title.text, /Login/);
+    assert.equal(image.mimeType, "image/png");
+    assert.equal(Buffer.from(image.data, "base64").toString("latin1", 1, 4), "PNG");
+
+    diagrams.store[0].workspaceId = crypto.randomUUID();
+    assert.deepEqual(await call("image", { diagramId: id }), {
+      text: "Diagram not found",
+      failed: true,
+    });
   });
 
   test("an agent draws, reads and redraws a diagram", async () => {
