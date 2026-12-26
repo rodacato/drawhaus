@@ -8,6 +8,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Added
 
+- **A skill that teaches agents when to draw.** `skills/drawhaus` tells an agent to explain how parts work together, or what a fix changes, with one simple diagram, and not to draw what two sentences explain. The README says how to install it. The MCP server now gives a short version of the same advice to every agent.
 - **Agents can change a part of a diagram.** The new MCP tool `edit` adds, changes or removes shapes and connections, and leaves everything else where it is, also what a person drew or moved. `draw` still replaces the whole board. What was there goes to the version history first.
 - **Agents answer the comments on a board.** Over MCP, `view` lists the open comments with the shape or the connection that each one is about, and `reply` answers them. The answer appears on the open board, signed with the name of the API key: check the names of your keys before you connect an agent, because everyone on the board sees them. Only a person resolves a comment.
 - **Agents connect over MCP, with nothing to install.** The backend serves it at `/mcp` with the same API keys as `/v1`. The tools are `draw`, `view` and `find`. `view` also describes what a person drew by hand, and says when a connection is only a guess. Settings shows the command for Claude Code when you create a key.
