@@ -7,6 +7,7 @@ import path from "node:path";
 import { createServer } from "node:http";
 import {
   authLimiter,
+  filesLimiter,
   generalLimiter,
   healthLimiter,
 } from "./infrastructure/http/middleware/rate-limit";
@@ -54,6 +55,7 @@ if (config.sentryDsn) {
 
 // --- HTTP Routes ---
 import { createAuthRoutes } from "./infrastructure/http/routes/auth.routes";
+import { createBoardFileRoutes } from "./infrastructure/http/routes/board-file.routes";
 import { createDiagramRoutes } from "./infrastructure/http/routes/diagram.routes";
 import { createFolderRoutes } from "./infrastructure/http/routes/folder.routes";
 import { createShareRoutes } from "./infrastructure/http/routes/share.routes";
@@ -156,6 +158,12 @@ app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/register", authLimiter);
 app.use("/api/auth/forgot-password", authLimiter);
 app.use("/api/auth/reset-password", authLimiter);
+// Before the general limit, which one board with many images would use up.
+app.use(
+  "/api/board-files",
+  filesLimiter,
+  createBoardFileRoutes({ get: useCases.getBoardFile, save: useCases.saveBoardFile }, requireAuth),
+);
 app.use("/api", generalLimiter);
 
 app.use(

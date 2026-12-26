@@ -374,6 +374,15 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `GET`    | `/api/share/link/:token`      | Resolve share link                           |
 | `DELETE` | `/api/share/link/:token`      | Revoke share link (creator or diagram owner) |
 
+### Board images
+
+| Method | Endpoint                                      | Description                                     |
+| ------ | --------------------------------------------- | ----------------------------------------------- |
+| `GET`  | `/api/board-files/diagram/:diagramId/:fileId` | An image of a board, for its members            |
+| `PUT`  | `/api/board-files/diagram/:diagramId/:fileId` | Save an image of a board; the body is the image |
+| `GET`  | `/api/board-files/shared/:token/:fileId`      | The same, for whoever has a share link          |
+| `PUT`  | `/api/board-files/shared/:token/:fileId`      | The same, with a link that can edit             |
+
 ### Templates
 
 | Method   | Endpoint                            | Description                                                                    |

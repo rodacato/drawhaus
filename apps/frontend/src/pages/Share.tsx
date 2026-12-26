@@ -149,9 +149,7 @@ function ShareViewInner({
               <p className="text-xs font-semibold uppercase tracking-widest text-primary">
                 Drawhaus Workspace
               </p>
-              <h1 className={ui.h1}>
-                {data.title || "Shared Diagram"}
-              </h1>
+              <h1 className={ui.h1}>{data.title || "Shared Diagram"}</h1>
               <p className="text-sm text-text-muted">
                 {canEdit
                   ? "You've been invited to collaborate."
@@ -363,6 +361,7 @@ function ShareCanvas({
         onPointerMove={collab.onPointerMove}
       >
         <ExcalidrawCanvas
+          files={collab.boardFiles}
           onExcalidrawAPI={collab.onExcalidrawApi}
           initialData={collab.initialData}
           onChange={collab.onChange}

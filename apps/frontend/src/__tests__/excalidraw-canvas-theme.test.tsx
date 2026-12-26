@@ -17,12 +17,15 @@ vi.mock("@/contexts/ThemeContext", () => ({
   useTheme: () => ({ theme: themeState.theme, toggleTheme: vi.fn(), setTheme: vi.fn() }),
 }));
 
+import { BoardFiles } from "../lib/board-files";
 import { ExcalidrawCanvas } from "../components/ExcalidrawCanvas";
+
+const files = new BoardFiles({ diagramId: "d1" });
 
 describe("ExcalidrawCanvas", () => {
   test.each(["light", "dark"] as const)("hands the %s app theme to the canvas", async (theme) => {
     themeState.theme = theme;
-    render(<ExcalidrawCanvas initialData={{ elements: [], appState: {} }} />);
+    render(<ExcalidrawCanvas files={files} initialData={{ elements: [], appState: {} }} />);
     const canvas = await screen.findByTestId("canvas");
     expect(canvas.getAttribute("data-theme")).toBe(theme);
   });
@@ -38,7 +41,7 @@ describe("ExcalidrawCanvas", () => {
     };
     const session = { searchMatches: [], selectedLinearElement: {}, openMenu: "shape", width: 9 };
     const appState = { ...kept, ...session };
-    render(<ExcalidrawCanvas initialData={{ elements: [], appState }} />);
+    render(<ExcalidrawCanvas files={files} initialData={{ elements: [], appState }} />);
     const canvas = await screen.findByTestId("canvas");
     expect(JSON.parse(canvas.getAttribute("data-state")!)).toEqual(kept);
   });

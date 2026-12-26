@@ -15,6 +15,7 @@ export type CollaborationFeedback = {
   readonly onConflict: ConflictCallback;
   readonly onRemoteDelete: RemoteDeleteCallback;
   readonly onEditsReplaced: EditsReplacedCallback;
+  readonly onImageRefused: () => void;
 };
 
 function describeTarget(ids: readonly string[]): string {
@@ -55,6 +56,11 @@ export function useCollaborationFeedback(): {
         "error",
       );
     },
+    onImageRefused: () =>
+      toast(
+        "An image could not be saved: it is too large, or the board has no room for it",
+        "error",
+      ),
   };
 
   return { callbacks, collabRef };

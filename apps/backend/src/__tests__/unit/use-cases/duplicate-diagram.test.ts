@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DuplicateDiagramUseCase } from "../../../application/use-cases/diagrams/duplicate-diagram";
 import { InMemoryDiagramRepository } from "../../fakes/in-memory-diagram-repository";
+import { InMemoryBoardFileRepository } from "../../fakes/in-memory-board-file-repository";
 import { InMemoryWorkspaceRepository } from "../../fakes/in-memory-workspace-repository";
 import { InMemoryFolderRepository } from "../../fakes/in-memory-folder-repository";
 import { NotFoundError } from "../../../domain/errors";
@@ -10,12 +11,14 @@ import { NotFoundError } from "../../../domain/errors";
 function setup() {
   const workspaces = new InMemoryWorkspaceRepository();
   const folders = new InMemoryFolderRepository();
+  const files = new InMemoryBoardFileRepository();
   const diagrams = new InMemoryDiagramRepository(undefined, workspaces);
   return {
     workspaces,
     folders,
     diagrams,
-    useCase: new DuplicateDiagramUseCase(diagrams, diagrams.scenes, workspaces, folders),
+    files,
+    useCase: new DuplicateDiagramUseCase(diagrams, diagrams.scenes, workspaces, folders, files),
   };
 }
 
@@ -23,6 +26,33 @@ describe("DuplicateDiagramUseCase", () => {
   it("reports a missing diagram as not found", async () => {
     const { useCase } = setup();
     await assert.rejects(() => useCase.execute(randomUUID(), randomUUID()), NotFoundError);
+  });
+
+  it("copies the images too", async () => {
+    const { useCase, diagrams, files } = setup();
+    const ownerId = randomUUID();
+    const { id } = await diagrams.create({ ownerId, title: "D" });
+    const image = { id: "f1", mimeType: "image/png", data: Buffer.from("png") };
+    const old = { ...image, id: "old" };
+    await files.add(id, image);
+    await files.add(id, old);
+    files.unused.add("old");
+
+    const copy = await useCase.execute(id, ownerId);
+
+    assert.deepEqual(await files.find(copy.id, "f1"), image);
+    assert.equal(await files.find(copy.id, "old"), null);
+  });
+
+  it("leaves no copy behind when its images do not fit", async () => {
+    const { useCase, diagrams, files } = setup();
+    const ownerId = randomUUID();
+    const { id } = await diagrams.create({ ownerId, title: "D" });
+    files.ownerIsFull = true;
+
+    await assert.rejects(() => useCase.execute(id, ownerId), /no room/);
+
+    assert.equal(diagrams.store.length, 1);
   });
 
   it("keeps the workspace and folder for a member of that workspace", async () => {

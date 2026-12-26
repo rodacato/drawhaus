@@ -28,6 +28,7 @@ import { createRequireAuth } from "../../infrastructure/http/middleware/require-
 import { InMemoryUserRepository } from "../fakes/in-memory-user-repository";
 import { InMemorySessionRepository } from "../fakes/in-memory-session-repository";
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
+import { InMemoryBoardFileRepository } from "../fakes/in-memory-board-file-repository";
 import { InMemoryFolderRepository } from "../fakes/in-memory-folder-repository";
 import { FakeHasher } from "../fakes/fake-hasher";
 import { InMemoryInvitationRepository } from "../fakes/in-memory-invitation-repository";
@@ -138,6 +139,7 @@ function createApp() {
           diagrams.scenes,
           new InMemoryWorkspaceRepository(),
           folders,
+          new InMemoryBoardFileRepository(),
         ),
         move: new MoveDiagramUseCase(diagrams, folders, new InMemoryWorkspaceRepository()),
         transferOwnership: new TransferDiagramOwnershipUseCase(

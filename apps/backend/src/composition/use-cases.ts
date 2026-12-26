@@ -22,6 +22,8 @@ import { DrawDiagramUseCase } from "../application/use-cases/diagrams/draw-diagr
 import { EditDiagramUseCase } from "../application/use-cases/diagrams/edit-diagram";
 import { UpdateDiagramUseCase } from "../application/use-cases/diagrams/update-diagram";
 import { DeleteDiagramUseCase } from "../application/use-cases/diagrams/delete-diagram";
+import { GetBoardFileUseCase } from "../application/use-cases/board-files/get-board-file";
+import { SaveBoardFileUseCase } from "../application/use-cases/board-files/save-board-file";
 import { GetDiagramImageUseCase } from "../application/use-cases/diagrams/get-diagram-image";
 import { UpdateThumbnailUseCase } from "../application/use-cases/diagrams/update-thumbnail";
 import { ToggleStarUseCase } from "../application/use-cases/diagrams/toggle-star";
@@ -235,11 +237,15 @@ export function createUseCases(repos: Repositories, services: Services) {
   );
   const updateThumbnail = new UpdateThumbnailUseCase(repos.diagramRepo);
   const toggleStar = new ToggleStarUseCase(repos.diagramRepo);
+  const boardFileRepos = [repos.boardFileRepo, repos.diagramRepo, repos.shareRepo] as const;
+  const getBoardFile = new GetBoardFileUseCase(...boardFileRepos);
+  const saveBoardFile = new SaveBoardFileUseCase(...boardFileRepos);
   const duplicateDiagram = new DuplicateDiagramUseCase(
     repos.diagramRepo,
     repos.sceneRepo,
     repos.workspaceRepo,
     repos.folderRepo,
+    repos.boardFileRepo,
   );
 
   // Workspaces
@@ -499,6 +505,8 @@ export function createUseCases(repos: Repositories, services: Services) {
     createDiagram,
     getDiagram,
     getDiagramImage,
+    getBoardFile,
+    saveBoardFile,
     listDiagrams,
     searchDiagrams,
     updateDiagram,

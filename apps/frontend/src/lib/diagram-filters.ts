@@ -1,3 +1,4 @@
+import type { Files } from "@/lib/board-files";
 type WithTimestamp = { updatedAt?: string; updated_at?: string };
 type WithStarred = { starred?: boolean };
 
@@ -15,7 +16,7 @@ export function filterStarred<T extends WithStarred>(items: readonly T[]): T[] {
 
 export function isValidExcalidrawFile(
   data: unknown,
-): data is { type: "excalidraw"; elements: unknown[] } {
+): data is { type: "excalidraw"; elements: unknown[]; files?: Files } {
   return (
     typeof data === "object" &&
     data !== null &&

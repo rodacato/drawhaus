@@ -80,7 +80,7 @@ export class BackgroundThumbnails implements ThumbnailQueue {
     if (!diagram) return;
     const { elements } = await withSceneContent(diagram, this.scenes);
     const visible = (elements as StoredElement[]).filter((el) => !el.isDeleted);
-    // The server has no files, so the thumbnail of a browser shows a pasted image better.
+    // The painter gets no files, so the thumbnail of a browser shows a pasted image better.
     if (diagram.thumbnail && visible.some((el) => el.type === "image")) return;
 
     let thumbnail: string | null = null;

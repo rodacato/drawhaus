@@ -4,6 +4,7 @@ import { PgDiagramRepository } from "../infrastructure/persistence/pg-diagram-re
 import { PgShareRepository } from "../infrastructure/persistence/pg-share-repository";
 import { PgSiteSettingsRepository } from "../infrastructure/persistence/pg-site-settings-repository";
 import { PgFolderRepository } from "../infrastructure/persistence/pg-folder-repository";
+import { PgBoardFileRepository } from "../infrastructure/persistence/pg-board-file-repository";
 import { PgSceneRepository } from "../infrastructure/persistence/pg-scene-repository";
 import { PgCommentRepository } from "../infrastructure/persistence/pg-comment-repository";
 import { PgTagRepository } from "../infrastructure/persistence/pg-tag-repository";
@@ -29,6 +30,7 @@ export function createRepositories() {
   const siteSettingsRepo = new PgSiteSettingsRepository();
   const folderRepo = new PgFolderRepository();
   const sceneRepo = new PgSceneRepository();
+  const boardFileRepo = new PgBoardFileRepository();
   const commentRepo = new PgCommentRepository();
   const tagRepo = new PgTagRepository();
   const invitationRepo = new PgInvitationRepository();
@@ -54,6 +56,7 @@ export function createRepositories() {
     siteSettingsRepo,
     folderRepo,
     sceneRepo,
+    boardFileRepo,
     commentRepo,
     tagRepo,
     invitationRepo,

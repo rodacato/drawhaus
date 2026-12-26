@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useMemo } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import type { ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
+import type { BoardFiles } from "@/lib/board-files";
 import { useTheme } from "@/contexts/ThemeContext";
 import { loadExcalidraw, savedAppState, type ExcalidrawApi } from "@/lib/excalidraw";
 
@@ -17,11 +18,14 @@ type ExcalidrawCanvasProps = Readonly<
     elements: unknown[];
     appState: Record<string, unknown>;
   };
+  /** Where the images of the board come from. */
+  readonly files: BoardFiles;
   readonly onChange?: (elements: readonly unknown[], appState: Record<string, unknown>) => void;
 };
 
 export function ExcalidrawCanvas({
   initialData,
+  files,
   onChange,
   onExcalidrawAPI,
   ...props
@@ -32,10 +36,26 @@ export function ExcalidrawCanvas({
     [initialData],
   );
 
+  const apiRef = useRef<ExcalidrawApi | null>(null);
+
+  useEffect(() => {
+    files.open();
+    return () => files.close();
+  }, [files]);
+
+  const handleChange = useCallback(
+    (elements: readonly unknown[], appState: Record<string, unknown>) => {
+      if (apiRef.current) files.load(apiRef.current, elements);
+      onChange?.(elements, appState);
+    },
+    [files, onChange],
+  );
+
   const handleApi = useCallback(
     (api: ExcalidrawApi | null) => {
       // The e2e tests read the scene from here; a production build drops this line.
       if (import.meta.env.DEV) Object.assign(window, { drawhausCanvas: api });
+      apiRef.current = api;
       onExcalidrawAPI?.(api);
     },
     [onExcalidrawAPI],
@@ -53,7 +73,7 @@ export function ExcalidrawCanvas({
         {...props}
         onExcalidrawAPI={handleApi}
         initialData={loaded as ExcalidrawInitialDataState}
-        onChange={onChange as ExcalidrawProps["onChange"]}
+        onChange={handleChange as unknown as ExcalidrawProps["onChange"]}
         theme={theme}
         UIOptions={{
           canvasActions: {

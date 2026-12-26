@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Dialog } from "@/components/Dialog";
+import { useToast } from "@/components/Toast";
 import { exportCanvas } from "@/lib/excalidraw";
+import { saveFilesOf, type Files } from "@/lib/board-files";
 import { ui } from "@/lib/ui";
 import { diagramsApi } from "@/api/diagrams";
 import type { SnapshotFull } from "@/api/snapshots";
@@ -8,22 +10,27 @@ import { TRIGGER_LABELS, timeAgo, SessionBadge } from "./snapshot-helpers";
 
 export function SnapshotPreview({
   snapshot,
+  filesOf,
   canEdit,
   onClose,
   onRestore,
   onRename,
 }: {
   snapshot: SnapshotFull;
+  filesOf: (elements: readonly unknown[]) => Promise<Files>;
   canEdit: boolean;
   onClose: () => void;
   onRestore: () => void;
   onRename: (name: string) => void;
 }) {
+  const toast = useToast();
   const canvasRef = useRef<HTMLDivElement>(null);
   const [naming, setNaming] = useState(false);
   const [nameValue, setNameValue] = useState(snapshot.name ?? "");
   const [restoring, setRestoring] = useState(false);
   const [creatingDiagram, setCreatingDiagram] = useState(false);
+
+  const filesOfRef = useRef(filesOf);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,8 +38,9 @@ export function SnapshotPreview({
       const container = canvasRef.current;
       if (!container || !snapshot.elements.length) return;
       try {
+        const files = await filesOfRef.current(snapshot.elements);
         const canvas = await exportCanvas(
-          { elements: snapshot.elements, appState: snapshot.appState, files: null },
+          { elements: snapshot.elements, appState: snapshot.appState, files },
           600,
         );
         if (cancelled) return;
@@ -170,16 +178,24 @@ export function SnapshotPreview({
         disabled={creatingDiagram}
         onClick={async () => {
           setCreatingDiagram(true);
+          // Opened now, because browsers block a tab that opens long after the click.
+          const tab = window.open("", "_blank");
           try {
             const title = snapshot.name
               ? `${snapshot.name} (copy)`
               : `Snapshot ${new Date(snapshot.createdAt).toLocaleDateString()} (copy)`;
-            const res = (await diagramsApi.create({ title, elements: snapshot.elements })) as {
-              id: string;
-            };
-            window.open(`/board/${res.id}`, "_blank");
+            const { diagram } = (await diagramsApi.create({
+              title,
+              elements: snapshot.elements,
+            })) as unknown as { diagram: { id: string } };
+            const files = await filesOf(snapshot.elements);
+            if (!(await saveFilesOf(diagram.id, snapshot.elements, files))) {
+              toast("Some images could not be copied to the new diagram.", "error");
+            }
+            (tab ?? window).location.href = `/board/${diagram.id}`;
           } catch {
-            /* ignore */
+            tab?.close();
+            toast("Could not create the diagram.", "error");
           }
           setCreatingDiagram(false);
         }}

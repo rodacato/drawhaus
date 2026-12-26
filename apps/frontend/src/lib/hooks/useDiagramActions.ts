@@ -1,3 +1,4 @@
+import { saveFilesOf } from "@/lib/board-files";
 import { useState } from "react";
 import { diagramsApi } from "@/api/diagrams";
 import { shareApi } from "@/api/share";
@@ -139,6 +140,9 @@ export function useDiagramActions({
         elements: data.elements,
       });
       const id = payload.diagram?.id;
+      if (id && !(await saveFilesOf(id, data.elements, data.files ?? {}))) {
+        toast("Imported, but some images could not be saved.", "error");
+      }
       if (id) navigate(`/board/${id}`);
       else {
         toast("Imported, but missing id.", "info");
@@ -189,8 +193,9 @@ export function useDiagramActions({
       const id = payload.diagram?.id;
       if (id) navigate(`/board/${id}`);
       else loadData();
-    } catch {
-      /* silent */
+    } catch (err: unknown) {
+      const reason = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast(reason ?? "Could not duplicate the diagram.", "error");
     }
   }
 
