@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { LibraryPersistenceAdapter } from "@excalidraw/excalidraw/data/library";
 import type { ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import type { BoardFiles } from "@/lib/board-files";
@@ -11,9 +12,27 @@ import {
 } from "@/lib/excalidraw";
 import { canEmbed, guarded, hasForeignHtml, withoutForeignHtml } from "@/lib/foreign-content";
 
+type EditorProps = ExcalidrawProps & {
+  /** Where the library of the person is kept. Without it, the library ends with the page. */
+  readonly library?: LibraryPersistenceAdapter;
+};
+
 const ExcalidrawLazy = lazy(async () => {
-  const { Excalidraw } = await loadExcalidraw();
-  return { default: Excalidraw };
+  const { Excalidraw, useHandleLibrary } = await loadExcalidraw();
+
+  function Editor({ library, onInitialize, ...props }: EditorProps) {
+    const [api, setApi] = useState<ExcalidrawApi | null>(null);
+    const handleInitialize = useCallback(
+      (editor: ExcalidrawApi) => {
+        setApi(editor);
+        onInitialize?.(editor);
+      },
+      [onInitialize],
+    );
+    useHandleLibrary(library ? { excalidrawAPI: api, adapter: library } : { excalidrawAPI: null });
+    return <Excalidraw {...props} onInitialize={handleInitialize} />;
+  }
+  return { default: Editor };
 });
 
 /** Excalidraw checks a link only the first time that it sees the element, and a link can change. */
@@ -26,7 +45,8 @@ const renderEmbeddable: ExcalidrawProps["renderEmbeddable"] = ({ link }) =>
 
 type ExcalidrawCanvasProps = Readonly<
   Pick<
-    ExcalidrawProps,
+    EditorProps,
+    | "library"
     | "onExcalidrawAPI"
     | "onInitialize"
     | "viewModeEnabled"

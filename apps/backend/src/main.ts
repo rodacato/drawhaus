@@ -63,6 +63,7 @@ import { createAdminRoutes } from "./infrastructure/http/routes/admin.routes";
 
 import { createSnapshotRoutes } from "./infrastructure/http/routes/snapshot.routes";
 import { createCommentRoutes } from "./infrastructure/http/routes/comment.routes";
+import { createLibraryRoutes } from "./infrastructure/http/routes/library.routes";
 import { createTagRoutes } from "./infrastructure/http/routes/tag.routes";
 import { createDriveRoutes } from "./infrastructure/http/routes/drive.routes";
 import { createWorkspaceRoutes } from "./infrastructure/http/routes/workspace.routes";
@@ -247,6 +248,10 @@ app.use(
     requireAuth,
     services.realtimeNotifier,
   ),
+);
+app.use(
+  "/api/library",
+  createLibraryRoutes({ get: useCases.getLibrary, save: useCases.saveLibrary }, requireAuth),
 );
 app.use(
   "/api/tags",

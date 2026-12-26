@@ -339,6 +339,13 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `PATCH`  | `/api/folders/:id` | Rename folder |
 | `DELETE` | `/api/folders/:id` | Delete folder |
 
+### Library
+
+| Method | Endpoint       | Description                                               |
+| ------ | -------------- | --------------------------------------------------------- |
+| `GET`  | `/api/library` | Get the shapes that you keep in the library of the editor |
+| `PUT`  | `/api/library` | Replace them                                              |
+
 ### Tags
 
 | Method   | Endpoint                 | Description             |
