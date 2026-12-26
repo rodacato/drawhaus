@@ -81,6 +81,10 @@ import { ListScenesUseCase } from "../application/use-cases/scenes/list-scenes";
 import { GetSceneUseCase } from "../application/use-cases/scenes/get-scene";
 
 // --- Tags ---
+import { DeleteForeverUseCase } from "../application/use-cases/trash/delete-forever";
+import { ListTrashUseCase } from "../application/use-cases/trash/list-trash";
+import { PurgeTrashUseCase } from "../application/use-cases/trash/purge-trash";
+import { RestoreDiagramUseCase } from "../application/use-cases/trash/restore-diagram";
 import { GetLibraryUseCase } from "../application/use-cases/library/get-library";
 import { SaveLibraryUseCase } from "../application/use-cases/library/save-library";
 import { CreateTagUseCase } from "../application/use-cases/tags/create-tag";
@@ -235,8 +239,17 @@ export function createUseCases(repos: Repositories, services: Services) {
   const deleteDiagram = new DeleteDiagramUseCase(
     repos.diagramRepo,
     repos.workspaceRepo,
+    services.realtimeNotifier,
     services.webhookDispatcher,
   );
+  const listTrash = new ListTrashUseCase(repos.diagramRepo);
+  const restoreDiagram = new RestoreDiagramUseCase(
+    repos.diagramRepo,
+    repos.workspaceRepo,
+    services.webhookDispatcher,
+  );
+  const deleteForever = new DeleteForeverUseCase(repos.diagramRepo, repos.workspaceRepo);
+  const purgeTrash = new PurgeTrashUseCase(repos.diagramRepo);
   const updateThumbnail = new UpdateThumbnailUseCase(repos.diagramRepo);
   const toggleStar = new ToggleStarUseCase(repos.diagramRepo);
   const boardFileRepos = [repos.boardFileRepo, repos.diagramRepo, repos.shareRepo] as const;
@@ -559,6 +572,11 @@ export function createUseCases(repos: Repositories, services: Services) {
     // scenes
     listScenes,
     getScene,
+    // trash
+    listTrash,
+    restoreDiagram,
+    deleteForever,
+    purgeTrash,
     // library
     getLibrary,
     saveLibrary,

@@ -16,6 +16,7 @@ import { createLogApiRequest } from "../../infrastructure/http/public-api/middle
 import { ExcalidrawBoardPainter } from "../../infrastructure/services/excalidraw-board-painter";
 import { createV1DiagramRoutes } from "../../infrastructure/http/public-api/v1-diagram.routes";
 import { createV1HealthRoutes } from "../../infrastructure/http/public-api/v1-health.routes";
+import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
 import { InMemoryApiKeyRepository } from "../fakes/in-memory-api-key-repository";
 import { InMemoryUserRepository } from "../fakes/in-memory-user-repository";
@@ -107,7 +108,11 @@ function createApp() {
         image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
         update: new UpdateDiagramUseCase(diagrams, scenes),
-        delete: new DeleteDiagramUseCase(diagrams, new InMemoryWorkspaceRepository()),
+        delete: new DeleteDiagramUseCase(
+          diagrams,
+          new InMemoryWorkspaceRepository(),
+          new FakeRealtimeNotifier(),
+        ),
       },
       FRONTEND_URL,
     ),

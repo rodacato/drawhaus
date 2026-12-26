@@ -78,7 +78,8 @@ delete:
   operationId: deleteDiagram
   summary: Delete a diagram
   description: |
-    Permanently deletes a diagram. This action cannot be undone.
+    Moves a diagram to the trash. Afterwards it answers 404. For 30 days, its owner or an admin
+    of the workspace can restore it from the dashboard, and then it is deleted for good.
     The diagram must belong to the workspace associated with the API key.
   tags: [Diagrams]
   parameters:

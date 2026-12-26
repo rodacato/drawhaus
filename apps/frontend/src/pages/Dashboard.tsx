@@ -16,9 +16,10 @@ import {
   WorkspaceView,
   GeneralView,
   TemplatesView,
+  TrashView,
 } from "@/components/dashboard";
 import { workspacesApi } from "@/api/workspaces";
-import { useDashboardData, type SidebarView } from "@/lib/hooks/useDashboardData";
+import { GLOBAL_VIEWS, useDashboardData, type SidebarView } from "@/lib/hooks/useDashboardData";
 import { useDiagramActions } from "@/lib/hooks/useDiagramActions";
 import { useTagActions } from "@/lib/hooks/useTagActions";
 
@@ -70,7 +71,7 @@ export function Dashboard() {
   useEffect(() => {
     if (searchQuery) return;
     if (folderIdParam === null) {
-      setSidebarView((view) => (view === "recent" || view === "starred" ? view : "all"));
+      setSidebarView((view) => (GLOBAL_VIEWS.has(view) ? view : "all"));
     } else if (folderIdParam === "null") setSidebarView("unfiled");
     else setSidebarView("folder");
   }, [folderIdParam, searchQuery]);
@@ -131,6 +132,7 @@ export function Dashboard() {
         isRecent={data.isRecent}
         isStarred={data.isStarred}
         isTemplates={data.isTemplates}
+        isTrash={data.isTrash}
         onNavRecent={() => {
           setSearchParams({});
           setSidebarView("recent");
@@ -142,6 +144,10 @@ export function Dashboard() {
         onNavTemplates={() => {
           setSearchParams({});
           setSidebarView("templates");
+        }}
+        onNavTrash={() => {
+          setSearchParams({});
+          setSidebarView("trash");
         }}
         onSelectWorkspace={(id) => {
           data.setActiveWorkspaceId(id);
@@ -205,9 +211,9 @@ export function Dashboard() {
             <p className="mt-1 text-text-secondary">{data.subtitle}</p>
           </div>
 
-          {data.isTemplates ? (
-            <TemplatesView onStatusMessage={(msg) => toast(msg)} />
-          ) : (
+          {data.isTrash && <TrashView onRestored={data.loadData} />}
+          {data.isTemplates && <TemplatesView onStatusMessage={(msg) => toast(msg)} />}
+          {!data.isTrash && !data.isTemplates && (
             <>
               {data.isWorkspaceView && (
                 <WorkspaceToolbar

@@ -53,7 +53,8 @@ export type AccessRevoked =
   | { kind: "session"; sessionToken: string }
   | { kind: "user-sessions"; userId: string }
   | { kind: "user-access"; userId: string }
-  | { kind: "share-link"; shareToken: string };
+  | { kind: "share-link"; shareToken: string }
+  | { kind: "diagram"; diagramId: string };
 
 /**
  * Tells the boards that have a diagram open about a write that did not come from their room,

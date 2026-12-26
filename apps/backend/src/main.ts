@@ -63,6 +63,7 @@ import { createAdminRoutes } from "./infrastructure/http/routes/admin.routes";
 
 import { createSnapshotRoutes } from "./infrastructure/http/routes/snapshot.routes";
 import { createCommentRoutes } from "./infrastructure/http/routes/comment.routes";
+import { createTrashRoutes } from "./infrastructure/http/routes/trash.routes";
 import { createLibraryRoutes } from "./infrastructure/http/routes/library.routes";
 import { createTagRoutes } from "./infrastructure/http/routes/tag.routes";
 import { createDriveRoutes } from "./infrastructure/http/routes/drive.routes";
@@ -247,6 +248,17 @@ app.use(
     },
     requireAuth,
     services.realtimeNotifier,
+  ),
+);
+app.use(
+  "/api/trash",
+  createTrashRoutes(
+    {
+      list: useCases.listTrash,
+      restore: useCases.restoreDiagram,
+      deleteForever: useCases.deleteForever,
+    },
+    requireAuth,
   ),
 );
 app.use(
@@ -468,6 +480,10 @@ async function startServer(): Promise<void> {
     await import("./infrastructure/services/webhook-scheduler");
   if (services.webhookDelivery) startWebhookScheduler(services.webhookDelivery);
 
+  const { startTrashScheduler, stopTrashScheduler } =
+    await import("./infrastructure/services/trash-scheduler");
+  startTrashScheduler(useCases.purgeTrash);
+
   httpServer.listen(config.port, () => {
     logger.info({ port: config.port }, `Backend running on http://localhost:${config.port}`);
   });
@@ -486,6 +502,7 @@ async function startServer(): Promise<void> {
         { name: "socket.io + http", run: () => io.close() },
         { name: "backup scheduler", run: stopBackupScheduler },
         { name: "webhook scheduler", run: stopWebhookScheduler },
+        { name: "trash scheduler", run: stopTrashScheduler },
         { name: "postgres", run: () => pool.end() },
         { name: "redis", run: () => Promise.all([disconnectRedis(), disconnectRedisAdapter()]) },
       ],

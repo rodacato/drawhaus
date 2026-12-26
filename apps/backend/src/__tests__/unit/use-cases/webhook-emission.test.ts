@@ -10,6 +10,7 @@ import { InMemoryFolderRepository } from "../../fakes/in-memory-folder-repositor
 import { InMemoryWorkspaceRepository } from "../../fakes/in-memory-workspace-repository";
 import { InMemoryShareRepository } from "../../fakes/in-memory-share-repository";
 import { InMemoryTemplateRepository } from "../../fakes/in-memory-template-repository";
+import { FakeRealtimeNotifier } from "../../fakes/fake-realtime-notifier";
 import { FakeWebhookDispatcher } from "../../fakes/fake-webhook-dispatcher";
 
 function setup() {
@@ -28,7 +29,7 @@ function setup() {
     webhooks,
     create: new CreateDiagramUseCase(diagrams, workspaces, folders, webhooks),
     update: new UpdateDiagramUseCase(diagrams, diagrams.scenes, undefined, webhooks),
-    remove: new DeleteDiagramUseCase(diagrams, workspaces, webhooks),
+    remove: new DeleteDiagramUseCase(diagrams, workspaces, new FakeRealtimeNotifier(), webhooks),
     share: new CreateShareLinkUseCase(shares, diagrams, webhooks),
     createTemplate: new CreateTemplateUseCase(templates, workspaces, webhooks),
   };

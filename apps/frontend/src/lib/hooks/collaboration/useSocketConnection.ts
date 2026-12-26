@@ -22,6 +22,7 @@ type ConnectError = Error & { data?: { reason?: string } };
 
 const SESSION_ENDED = "Your session ended. Reload the page to sign in again.";
 const ACCESS_CHANGED = "Your access to this board changed. Reload the page.";
+const BOARD_DELETED = "This board was deleted. Its owner can restore it from the trash.";
 const LINK_INVALID = "This link is no longer valid. Ask for a new one.";
 
 function refusalMessage(isGuest: boolean, reason: string | undefined): string {
@@ -33,6 +34,7 @@ function refusalMessage(isGuest: boolean, reason: string | undefined): string {
 
 function revokedMessage(isGuest: boolean, reason: string | undefined): string {
   if (reason === "access-changed") return ACCESS_CHANGED;
+  if (reason === "diagram-deleted") return BOARD_DELETED;
   return reason === "session-ended" ? SESSION_ENDED : refusalMessage(isGuest, "unauthenticated");
 }
 

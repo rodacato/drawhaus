@@ -172,15 +172,15 @@ export function useDiagramActions({
 
   async function deleteDiagram(diagramId: string, title: string) {
     const ok = await confirm({
-      title: "Delete Diagram",
-      message: `"${title || "Untitled"}" will be permanently deleted. This cannot be undone.`,
-      confirmLabel: "Delete",
+      title: "Move to trash",
+      message: `"${title || "Untitled"}" closes for everyone, and its links stop working. You can restore it from the trash for 30 days.`,
+      confirmLabel: "Move to trash",
       variant: "danger",
     });
     if (!ok) return;
     try {
       await diagramsApi.delete(diagramId);
-      toast("Diagram deleted");
+      toast("Diagram moved to the trash");
       loadData();
     } catch {
       toast("Failed to delete diagram.", "error");

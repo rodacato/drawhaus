@@ -8,7 +8,16 @@ import type { Diagram } from "@/components/shared/DiagramTypes";
 
 export type { Diagram };
 export type Folder = { id: string; name: string };
-export type SidebarView = "all" | "recent" | "starred" | "unfiled" | "folder" | "templates";
+export type SidebarView =
+  "all" | "recent" | "starred" | "unfiled" | "folder" | "templates" | "trash";
+
+/** The ones that show every workspace. */
+export const GLOBAL_VIEWS: ReadonlySet<SidebarView> = new Set([
+  "recent",
+  "starred",
+  "templates",
+  "trash",
+]);
 
 type ToastFn = (msg: string, type?: "success" | "error" | "info") => void;
 
@@ -62,8 +71,7 @@ export function useDashboardData({
   }, [activeWorkspaceId]);
 
   // Load data
-  const isGlobalView =
-    sidebarView === "recent" || sidebarView === "starred" || sidebarView === "templates";
+  const isGlobalView = GLOBAL_VIEWS.has(sidebarView);
 
   const loadData = useCallback(async () => {
     if (!activeWorkspaceId && !isGlobalView) return;
@@ -96,6 +104,7 @@ export function useDashboardData({
   const isRecent = sidebarView === "recent";
   const isStarred = sidebarView === "starred";
   const isTemplates = sidebarView === "templates";
+  const isTrash = sidebarView === "trash" && !searchQuery;
   const isWorkspaceView = sidebarView === "all";
 
   const displayDiagrams = (() => {
@@ -111,6 +120,7 @@ export function useDashboardData({
     isRecent,
     isStarred,
     isTemplates,
+    isTrash,
     activeWorkspace,
   });
   const subtitle = computeSubtitle({
@@ -118,6 +128,7 @@ export function useDashboardData({
     isRecent,
     isStarred,
     isTemplates,
+    isTrash,
     isWorkspaceView,
     activeWorkspace,
     resultCount: displayDiagrams.length,
@@ -142,6 +153,7 @@ export function useDashboardData({
     isRecent,
     isStarred,
     isTemplates,
+    isTrash,
     isWorkspaceView,
   };
 }
@@ -151,6 +163,7 @@ interface HeadingParams {
   isRecent: boolean;
   isStarred: boolean;
   isTemplates: boolean;
+  isTrash: boolean;
   activeWorkspace: Workspace | undefined;
 }
 
@@ -159,12 +172,14 @@ function computeHeading({
   isRecent,
   isStarred,
   isTemplates,
+  isTrash,
   activeWorkspace,
 }: HeadingParams): string {
   if (searchQuery) return `Search: "${searchQuery}"`;
   if (isRecent) return "Recent";
   if (isStarred) return "Starred";
   if (isTemplates) return "My Templates";
+  if (isTrash) return "Trash";
   if (activeWorkspace) return activeWorkspace.isPersonal ? "Personal" : activeWorkspace.name;
   return "Diagrams";
 }
@@ -179,6 +194,7 @@ function computeSubtitle({
   isRecent,
   isStarred,
   isTemplates,
+  isTrash,
   isWorkspaceView,
   activeWorkspace,
   resultCount,
@@ -189,6 +205,7 @@ function computeSubtitle({
   }
   if (isRecent) return "Recently edited diagrams";
   if (isStarred) return "Your starred diagrams";
+  if (isTrash) return "Deleted diagrams stay here for 30 days";
   if (isTemplates) return "Your saved templates — double-click to rename";
   if (isWorkspaceView && activeWorkspace) {
     return activeWorkspace.isPersonal ? "Personal workspace" : `${activeWorkspace.name} workspace`;

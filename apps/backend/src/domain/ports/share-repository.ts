@@ -1,6 +1,7 @@
 import type { ShareLink } from "../entities/share-link";
 
 export interface ShareRepository {
+  /** Nothing while its diagram is in the trash. */
   findByToken(token: string): Promise<ShareLink | null>;
   findByDiagram(diagramId: string): Promise<ShareLink[]>;
   create(data: {

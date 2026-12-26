@@ -177,7 +177,7 @@ describe("useDiagramActions", () => {
         await result.current.diagramActions.onDelete("d1", "Title");
       });
 
-      expect(toast).toHaveBeenCalledWith("Diagram deleted");
+      expect(toast).toHaveBeenCalledWith("Diagram moved to the trash");
       expect(loadData).toHaveBeenCalled();
     });
 
