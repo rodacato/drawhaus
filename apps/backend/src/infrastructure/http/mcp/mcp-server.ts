@@ -10,6 +10,7 @@ import type { DrawDiagramUseCase } from "../../../application/use-cases/diagrams
 import type { EditDiagramUseCase } from "../../../application/use-cases/diagrams/edit-diagram";
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
 import type { GetDiagramImageUseCase } from "../../../application/use-cases/diagrams/get-diagram-image";
+import type { SearchDiagramsUseCase } from "../../../application/use-cases/diagrams/search-diagrams";
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
 import type { Diagram } from "../../../domain/entities/diagram";
 import { DomainError, NotFoundError } from "../../../domain/errors";
@@ -25,6 +26,7 @@ export type McpUseCases = {
   get: GetDiagramUseCase;
   image: GetDiagramImageUseCase;
   list: ListDiagramsUseCase;
+  search: SearchDiagramsUseCase;
   openComments: ListOpenCommentsUseCase;
   reply: ReplyCommentUseCase;
 };
@@ -210,16 +212,19 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
     {
       title: "Find diagrams",
       description:
-        `Finds diagrams of the workspace by their title, the last changed first, ${MAX_FOUND} at ` +
-        "most. Without a title it lists the latest ones.",
-      inputSchema: { title: z.string().trim().max(200).optional().describe("Part of the title.") },
+        `Finds diagrams of the workspace by their title or by the text on them, titles first, ` +
+        `${MAX_FOUND} at most. Without a text it lists the latest ones.`,
+      inputSchema: {
+        text: z.string().trim().max(200).optional().describe("Part of the title or of a label."),
+      },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ title = "" }) =>
+    ({ text = "" }) =>
       answer(async () => {
-        const all = await useCases.list.execute(userId, undefined, workspaceId);
-        const found = all.filter((diagram) => plain(diagram.title).includes(plain(title)));
-        if (found.length === 0) return "No diagram has that title.";
+        const found = text
+          ? await useCases.search.execute(userId, text, workspaceId)
+          : await useCases.list.execute(userId, undefined, workspaceId);
+        if (found.length === 0) return "No diagram has that text.";
 
         const lines = found
           .slice(0, MAX_FOUND)
@@ -227,7 +232,7 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
             [`- ${quoteText(name)}`, id, urlOf(id), updatedAt.toISOString()].join(" · "),
           );
         const more = found.length - lines.length;
-        return lines.join("\n") + (more > 0 ? `\n${more} more. Use a longer title.` : "");
+        return lines.join("\n") + (more > 0 ? `\n${more} more. Use a longer text.` : "");
       }),
   );
 
@@ -271,8 +276,4 @@ function cut(text: string, limit: number): string {
   if (text.length <= limit) return text;
   const end = text.lastIndexOf("\n", limit);
   return `${text.slice(0, end > 0 ? end : limit)}\n(This part is too long: the rest is not shown.)`;
-}
-
-function plain(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }

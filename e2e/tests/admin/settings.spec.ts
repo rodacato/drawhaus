@@ -68,7 +68,7 @@ test.describe("Maintenance Mode", () => {
       const adminPage = await openAs(await adminApi.storageState());
       await adminPage.goto("/dashboard");
       await expect(
-        adminPage.getByPlaceholder("Search diagrams, folders, or contributors..."),
+        adminPage.getByPlaceholder("Search titles and the text on your boards..."),
       ).toBeVisible();
       await expect(adminPage.getByRole("heading", { name: "Under Maintenance" })).toHaveCount(0);
     } finally {

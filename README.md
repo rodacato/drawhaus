@@ -309,7 +309,7 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | Method   | Endpoint                      | Description                                |
 | -------- | ----------------------------- | ------------------------------------------ |
 | `GET`    | `/api/diagrams`               | List diagrams (filter by folder/workspace) |
-| `GET`    | `/api/diagrams/search`        | Search diagrams by query                   |
+| `GET`    | `/api/diagrams/search`        | Search by title and by the text on a board |
 | `POST`   | `/api/diagrams`               | Create diagram                             |
 | `GET`    | `/api/diagrams/:id`           | Get diagram                                |
 | `PATCH`  | `/api/diagrams/:id`           | Update diagram                             |
@@ -518,7 +518,7 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 | `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about                                                            |
 | `image` | Returns a picture of the board, so the agent can check how it looks                                                                                                                                                                                                              |
 | `reply` | Answers a comment on the board, signed with the name of the API key. Only a person resolves a comment                                                                                                                                                                            |
-| `find`  | Finds diagrams of the workspace by title                                                                                                                                                                                                                                         |
+| `find`  | Finds diagrams of the workspace by title or by the text on them                                                                                                                                                                                                                  |
 
 There is no tool to delete, on purpose.
 

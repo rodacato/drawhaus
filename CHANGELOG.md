@@ -8,6 +8,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Added
 
+- **Search finds what is written on a board**, not only its title, without caring about case or accents. Titles come first. The MCP tool `find` does the same, and its parameter `title` is now `text`.
 - **A command palette on the boards.** `Ctrl+/` or `Ctrl+Shift+P` (`Cmd` on a Mac) finds any action of the editor by its name, and also comments, sharing, version history, import from code and templates. `Ctrl+/` used to open the comments, which are now in the palette. "Export image" and `Ctrl+Shift+E`, which did nothing, open the export panel.
 - **A trash for deleted diagrams.** A deleted diagram can be restored for 30 days, with its content, history, comments, images and share links. Meanwhile nobody can open it, not even through a link, an embed, the API or MCP, and it still counts toward the storage of its owner. Its open boards close with a message. `DELETE /v1/diagrams/:id` moves it to the trash too. **If you go back to the previous version, the diagrams in the trash show up again**, because it does not know about it.
 - **An agent hears when its diagram is hard to read.** The answers of the MCP tools `draw` and `edit` name the shapes that overlap, the text that does not fit and the arrows that go through a shape, so the agent can fix it without looking at a picture first.

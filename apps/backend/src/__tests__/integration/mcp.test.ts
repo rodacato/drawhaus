@@ -16,6 +16,7 @@ import { RecentEdits } from "../../application/helpers/recent-edits";
 import { EditDiagramUseCase } from "../../application/use-cases/diagrams/edit-diagram";
 import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diagram";
 import { GetDiagramImageUseCase } from "../../application/use-cases/diagrams/get-diagram-image";
+import { SearchDiagramsUseCase } from "../../application/use-cases/diagrams/search-diagrams";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
 import { createMcpRoutes } from "../../infrastructure/http/mcp/mcp.routes";
@@ -106,6 +107,7 @@ beforeEach(async () => {
         get,
         image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
+        search: new SearchDiagramsUseCase(diagrams),
         openComments: new ListOpenCommentsUseCase(comments, diagrams),
         reply: new ReplyCommentUseCase(comments, diagrams),
       },
@@ -404,15 +406,16 @@ describe("MCP", () => {
     assert.match(broken.text, /line 2/i);
   });
 
-  test("find looks in the titles, without caring about case or accents", async () => {
+  test("find looks in the titles and on the boards, without caring about case or accents", async () => {
     await draw({ title: "Migración de pagos", mermaid: "flowchart LR\n a --> b" });
-    await draw({ title: "Login", mermaid: "flowchart LR\n a --> b" });
+    await draw({ title: "Login", mermaid: "flowchart LR\n a[Sesión única] --> b" });
 
-    const { text } = await call("find", { title: "migracion" });
+    const { text } = await call("find", { text: "migracion" });
 
     assert.match(text, /^- "Migración de pagos" · \S+ · http\S+ · \S+$/);
+    assert.match((await call("find", { text: "sesion unica" })).text, /^- "Login" · [^\n]+$/);
     assert.equal((await call("find", {})).text.split("\n").length, 2);
-    assert.match((await call("find", { title: "nothing" })).text, /No diagram/);
+    assert.match((await call("find", { text: "nothing" })).text, /No diagram/);
   });
 
   test("a key reaches only its own workspace, even for diagrams of the same user", async () => {
@@ -441,7 +444,7 @@ describe("MCP", () => {
     assert.ok((await Promise.all(replies)).every(({ failed }) => failed));
     assert.deepEqual(comments.replies, []);
     assert.equal(view.text, "Diagram not found");
-    assert.match((await call("find", { title: "secret" })).text, /No diagram/);
+    assert.match((await call("find", { text: "secret" })).text, /No diagram/);
     assert.deepEqual(other.elements, []);
   });
 

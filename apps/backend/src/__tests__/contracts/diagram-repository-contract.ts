@@ -262,6 +262,45 @@ export const diagramRepositoryContract: ContractCase[] = [
     },
   },
   {
+    name: "search: finds the text on a board, after the titles, without case, accents or lines",
+    run: async (f) => {
+      const ownerId = await f.createUser();
+      const workspaceId = await f.createWorkspace(ownerId);
+      const text = (originalText: string, extra = {}) => [
+        { id: "t", type: "text", text: originalText.replace(" ", "\n"), originalText, ...extra },
+      ];
+      const inTitle = await f.repo.create({ title: "Conciliacion bancaria", ownerId });
+      const onBoard = await f.repo.create({
+        title: "Pagos",
+        ownerId,
+        workspaceId,
+        elements: text("Conciliación Bancaria"),
+      });
+      await f.repo.create({
+        title: "Deleted text",
+        ownerId,
+        elements: text("Conciliación bancaria", { isDeleted: true }),
+      });
+      await f.repo.create({
+        title: "In a frame",
+        ownerId,
+        elements: [{ id: "f", type: "frame", name: "Nómina" }],
+      });
+      const ids = async (query: string, workspace?: string) =>
+        (await f.repo.search(ownerId, query, workspace)).map(({ id }) => id);
+
+      assert.deepEqual(await ids("CONCILIACIÓN bancaria"), [inTitle.id, onBoard.id]);
+      assert.deepEqual(await ids("conciliacion", workspaceId), [onBoard.id]);
+      assert.deepEqual(titles(await f.repo.search(ownerId, "nomina")), ["In a frame"]);
+      assert.deepEqual(await ids("originalText"), []);
+
+      await f.repo.update(onBoard.id, { elements: text("Otra cosa") });
+      assert.deepEqual(await ids("conciliacion", workspaceId), []);
+      assert.deepEqual(await ids("otra cosa"), [onBoard.id]);
+      assert.deepEqual(await f.repo.search(await f.createUser(), "otra cosa"), []);
+    },
+  },
+  {
     name: "search: finds nothing for a user with no access to the matches",
     run: async (f) => {
       await seedVisibility(f);

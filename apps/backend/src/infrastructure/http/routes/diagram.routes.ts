@@ -12,8 +12,10 @@ import type { DuplicateDiagramUseCase } from "../../../application/use-cases/dia
 import type { TransferDiagramOwnershipUseCase } from "../../../application/use-cases/diagrams/transfer-ownership";
 import type { MoveDiagramUseCase } from "../../../application/use-cases/folders/move-diagram";
 import { asyncRoute } from "../middleware/async-handler";
-import { validate, validateParams } from "../middleware/validate";
+import { validate, validateParams, validateQuery } from "../middleware/validate";
 
+// The cost of a search grows with the length of both the query and the text on the boards.
+const searchQuery = z.object({ q: z.string().trim().min(1).max(200) });
 const uuidParams = z.object({ id: z.uuid() });
 import type { Diagram } from "../../../domain/entities/diagram";
 import type { Tag } from "../../../domain/entities/tag";
@@ -85,9 +87,9 @@ export function createDiagramRoutes(
   // Search must be registered before /:id to avoid "search" being parsed as UUID
   router.get(
     "/search",
+    validateQuery(searchQuery),
     asyncRoute(async (req, res) => {
-      const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-      if (!q) return res.status(400).json({ error: "Query parameter 'q' is required" });
+      const { q } = req.query as z.infer<typeof searchQuery>;
       const diagrams = await useCases.search.execute(req.authUser.id, q);
       if (tagRepo && diagrams.length > 0) {
         const tagsMap = await tagRepo.listForDiagrams(diagrams.map((d) => d.id));
