@@ -495,6 +495,15 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 
 There is no tool to delete, on purpose.
 
+**Teach the agent when to draw.** [`skills/drawhaus`](skills/drawhaus/SKILL.md) is an optional skill: it tells the agent to draw when you ask how something works across several parts or what a fix changes, to keep it to one simple idea, and to answer in words for the rest. From a clone of this repo:
+
+```bash
+# Claude Code, for all your projects
+mkdir -p ~/.claude/skills && cp -R skills/drawhaus ~/.claude/skills/
+```
+
+For another agent that reads `SKILL.md` files, copy the folder to where it keeps its skills. Agents without the skill still get a short version from the MCP server.
+
 ---
 
 ## Routes
