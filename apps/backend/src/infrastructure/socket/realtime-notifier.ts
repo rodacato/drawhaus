@@ -25,6 +25,7 @@ const REVOKED_REASONS = {
   "user-sessions": "session-ended",
   "user-access": "access-changed",
   "share-link": "share-link-revoked",
+  diagram: "diagram-deleted",
 } as const;
 
 function commentPayload(event: CommentChanged): Record<string, unknown> {

@@ -5,4 +5,5 @@ export { GeneralView } from "./GeneralView";
 export { NewDiagramCard } from "./NewDiagramCard";
 export { WorkspaceToolbar } from "./WorkspaceToolbar";
 export { WorkspaceView } from "./WorkspaceView";
+export { TrashView } from "./TrashView";
 export { TemplatesView } from "./TemplatesView";

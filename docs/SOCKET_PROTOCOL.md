@@ -29,14 +29,15 @@ the room and role. See [ADR-031](adr/031-socket-handshake-auth.md).
 ### Revoked Access
 
 Logout, a password reset, an admin disabling or deleting the user, account deletion and share-link
-revoke close the sockets that credential admitted, after the credential is deleted. Each closed
-socket first receives `access-revoked`, then a server disconnect (`reason` on the client:
-`io server disconnect`), which Socket.IO does not retry:
+revoke close the sockets that credential admitted, after the credential is deleted. Moving a diagram
+to the trash closes the sockets in its room. Each closed socket first receives `access-revoked`, then
+a server disconnect (`reason` on the client: `io server disconnect`), which Socket.IO does not retry:
 
 | `reason`             | When                                                                     |
 | -------------------- | ------------------------------------------------------------------------ |
 | `session-ended`      | The socket's session was logged out, or all of its user's sessions ended |
 | `share-link-revoked` | The socket was admitted with, or joined a board through, a deleted link  |
+| `diagram-deleted`    | The board went to the trash; everybody who had it open is closed         |
 
 Logout closes only that session's sockets. A share-link revoke does not close sockets that were
 admitted and joined with a session cookie. An expired session or link is not closed while

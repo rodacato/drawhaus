@@ -14,8 +14,9 @@ Enables CI/CD pipelines (auto-rebuild docs on diagram change), Slack notificatio
 `diagram.created`, `diagram.updated`, `diagram.deleted`, `diagram.shared`, `template.created`
 
 `diagram.updated` fires on API and MCP writes only (`PATCH /api/diagrams/:id`,
-`PATCH /v1/diagrams/:id`). Realtime canvas saves take the socket `save-scene` path and emit
-nothing, deliberately — see ADR-029.
+`PATCH /v1/diagrams/:id`), and when a diagram comes back from the trash. `diagram.deleted` fires
+when it goes there, and not again when it is deleted for good. Realtime canvas saves take
+the socket `save-scene` path and emit nothing, deliberately — see ADR-029.
 
 ## Architecture
 

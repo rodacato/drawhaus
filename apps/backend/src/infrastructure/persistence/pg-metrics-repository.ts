@@ -8,7 +8,9 @@ export class PgMetricsRepository implements MetricsRepository {
   }
 
   async countDiagrams(): Promise<number> {
-    const { rows } = await pool.query<{ count: string }>("SELECT count(*) FROM diagrams");
+    const { rows } = await pool.query<{ count: string }>(
+      "SELECT count(*) FROM diagrams WHERE deleted_at IS NULL",
+    );
     return Number.parseInt(rows[0].count, 10);
   }
 
@@ -21,7 +23,7 @@ export class PgMetricsRepository implements MetricsRepository {
 
   async countDiagramsByOrigin(): Promise<Record<string, number>> {
     const { rows } = await pool.query<{ created_via: string; count: string }>(
-      "SELECT COALESCE(created_via, 'ui') AS created_via, count(*) FROM diagrams GROUP BY COALESCE(created_via, 'ui')",
+      "SELECT COALESCE(created_via, 'ui') AS created_via, count(*) FROM diagrams WHERE deleted_at IS NULL GROUP BY COALESCE(created_via, 'ui')",
     );
     const byOrigin: Record<string, number> = {};
     for (const row of rows) {

@@ -132,7 +132,11 @@ function createApp() {
         search: new SearchDiagramsUseCase(diagrams),
         update: new UpdateDiagramUseCase(diagrams, diagrams.scenes),
         updateThumbnail: new UpdateThumbnailUseCase(diagrams),
-        delete: new DeleteDiagramUseCase(diagrams, new InMemoryWorkspaceRepository()),
+        delete: new DeleteDiagramUseCase(
+          diagrams,
+          new InMemoryWorkspaceRepository(),
+          new FakeRealtimeNotifier(),
+        ),
         toggleStar: new ToggleStarUseCase(diagrams),
         duplicate: new DuplicateDiagramUseCase(
           diagrams,

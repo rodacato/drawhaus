@@ -1,5 +1,5 @@
 import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
-import type { Diagram, DiagramRole } from "../../domain/entities/diagram";
+import type { Diagram, DiagramRole, TrashedDiagram } from "../../domain/entities/diagram";
 import type { PoolClient } from "pg";
 import { pool, withTransaction } from "../db";
 
@@ -42,6 +42,12 @@ function toDomain(row: DiagramRow): Diagram {
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };
+}
+
+type TrashedRow = DiagramRow & { deleted_at: string };
+
+function trashedToDomain(row: TrashedRow): TrashedDiagram {
+  return { ...toDomain(row), deletedAt: new Date(row.deleted_at) };
 }
 
 function escapeLike(str: string): string {
@@ -115,7 +121,7 @@ async function snapshotContent(client: PoolClient, diagramId: string, userId: st
 export class PgDiagramRepository implements DiagramRepository {
   async findById(id: string): Promise<Diagram | null> {
     const { rows } = await pool.query<DiagramRow>(
-      `SELECT ${COLS} FROM diagrams WHERE id = $1 LIMIT 1`,
+      `SELECT ${COLS} FROM diagrams WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
       [id],
     );
     return rows[0] ? toDomain(rows[0]) : null;
@@ -129,6 +135,7 @@ export class PgDiagramRepository implements DiagramRepository {
     // Workspace-scoped query
     if (workspaceId) {
       const conditions = [
+        `d.deleted_at IS NULL`,
         `d.workspace_id = $1`,
         `(d.owner_id = $2 OR dm.user_id = $2 OR wm.user_id IS NOT NULL)`,
       ];
@@ -165,6 +172,7 @@ export class PgDiagramRepository implements DiagramRepository {
          LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
          LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
          WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL) AND ${folderCondition}
+           AND d.deleted_at IS NULL
          ORDER BY d.updated_at DESC`,
         params,
       );
@@ -176,7 +184,8 @@ export class PgDiagramRepository implements DiagramRepository {
        FROM diagrams d
        LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
-       WHERE d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL
+       WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
+         AND d.deleted_at IS NULL
        ORDER BY d.updated_at DESC`,
       [userId],
     );
@@ -189,7 +198,7 @@ export class PgDiagramRepository implements DiagramRepository {
        FROM diagrams d
        LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $2
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $2
-       WHERE d.id = $1 AND (d.owner_id = $2 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
+       WHERE d.id = $1 AND d.deleted_at IS NULL AND (d.owner_id = $2 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
        LIMIT 1`,
       [diagramId, userId],
     );
@@ -247,7 +256,7 @@ export class PgDiagramRepository implements DiagramRepository {
     if (data.elements === undefined && data.appState === undefined) {
       const { rows } = await pool.query<DiagramRow>(
         `UPDATE diagrams SET title = COALESCE($1, title), updated_at = now()
-         WHERE id = $2 RETURNING ${COLS}`,
+         WHERE id = $2 AND deleted_at IS NULL RETURNING ${COLS}`,
         [data.title ?? null, id],
       );
       return rows[0] ? toDomain(rows[0]) : null;
@@ -256,9 +265,10 @@ export class PgDiagramRepository implements DiagramRepository {
     const appState = data.appState === undefined ? null : JSON.stringify(data.appState);
 
     return withTransaction(async (client) => {
-      const locked = await client.query("SELECT 1 FROM diagrams WHERE id = $1 FOR NO KEY UPDATE", [
-        id,
-      ]);
+      const locked = await client.query(
+        "SELECT 1 FROM diagrams WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
+        [id],
+      );
       if (locked.rowCount === 0) return null;
 
       const next =
@@ -299,6 +309,7 @@ export class PgDiagramRepository implements DiagramRepository {
        LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
        WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL) AND d.title ILIKE $2
+         AND d.deleted_at IS NULL
        ORDER BY d.updated_at DESC LIMIT 50`,
       [userId, `%${escapeLike(query)}%`],
     );
@@ -318,6 +329,39 @@ export class PgDiagramRepository implements DiagramRepository {
 
   async delete(id: string): Promise<void> {
     await pool.query("DELETE FROM diagrams WHERE id = $1", [id]);
+  }
+
+  async trash(id: string): Promise<void> {
+    await pool.query("UPDATE diagrams SET deleted_at = now() WHERE id = $1", [id]);
+  }
+
+  async restore(id: string): Promise<void> {
+    await pool.query("UPDATE diagrams SET deleted_at = NULL WHERE id = $1", [id]);
+  }
+
+  async findTrashed(id: string): Promise<TrashedDiagram | null> {
+    const { rows } = await pool.query<TrashedRow>(
+      `SELECT ${COLS}, deleted_at FROM diagrams WHERE id = $1 AND deleted_at IS NOT NULL`,
+      [id],
+    );
+    return rows[0] ? trashedToDomain(rows[0]) : null;
+  }
+
+  async listTrashed(userId: string): Promise<TrashedDiagram[]> {
+    const { rows } = await pool.query<TrashedRow>(
+      `SELECT ${D_COLS}, d.deleted_at
+       FROM diagrams d
+       LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
+       WHERE d.deleted_at IS NOT NULL AND (d.owner_id = $1 OR wm.role = 'admin')
+       ORDER BY d.deleted_at DESC`,
+      [userId],
+    );
+    return rows.map(trashedToDomain);
+  }
+
+  async deleteTrashedBefore(date: Date): Promise<number> {
+    const { rowCount } = await pool.query("DELETE FROM diagrams WHERE deleted_at < $1", [date]);
+    return rowCount ?? 0;
   }
 
   async toggleStar(id: string, starred: boolean): Promise<void> {

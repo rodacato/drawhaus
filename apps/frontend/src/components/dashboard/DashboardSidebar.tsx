@@ -13,9 +13,11 @@ type DashboardSidebarProps = {
   readonly isRecent: boolean;
   readonly isStarred: boolean;
   readonly isTemplates: boolean;
+  readonly isTrash: boolean;
   readonly onNavRecent: () => void;
   readonly onNavStarred: () => void;
   readonly onNavTemplates: () => void;
+  readonly onNavTrash: () => void;
   readonly onSelectWorkspace: (id: string) => void;
   readonly onWorkspaceCreated: (ws: Workspace) => void;
   readonly onStatusMessage: (msg: string) => void;
@@ -33,9 +35,11 @@ export function DashboardSidebar({
   isRecent,
   isStarred,
   isTemplates,
+  isTrash,
   onNavRecent,
   onNavStarred,
   onNavTemplates,
+  onNavTrash,
   onSelectWorkspace,
   onWorkspaceCreated,
   onStatusMessage,
@@ -108,6 +112,23 @@ export function DashboardSidebar({
             </svg>
             <span className="text-sm">My Templates</span>
           </button>
+          <button onClick={onNavTrash} className={navBtnClass(isTrash)} type="button">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6" />
+              <path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2" />
+            </svg>
+            <span className="text-sm">Trash</span>
+          </button>
 
           {/* Workspaces section */}
           <div className="pb-2 pt-4 px-3 text-xs font-bold uppercase tracking-wider text-text-muted">
@@ -118,7 +139,11 @@ export function DashboardSidebar({
               <button
                 onClick={() => onSelectWorkspace(ws.id)}
                 className={navBtnClass(
-                  activeWorkspaceId === ws.id && !isRecent && !isStarred && !isTemplates,
+                  activeWorkspaceId === ws.id &&
+                    !isRecent &&
+                    !isStarred &&
+                    !isTemplates &&
+                    !isTrash,
                 )}
                 type="button"
               >

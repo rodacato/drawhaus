@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
-import type { Diagram, DiagramRole } from "../../domain/entities/diagram";
+import type { Diagram, DiagramRole, TrashedDiagram } from "../../domain/entities/diagram";
 import type { WorkspaceRole } from "../../domain/entities/workspace";
 import { InMemorySceneRepository } from "./in-memory-scene-repository";
 import { InMemorySnapshotRepository } from "./in-memory-snapshot-repository";
@@ -8,6 +8,7 @@ import { InMemoryWorkspaceRepository } from "./in-memory-workspace-repository";
 
 export class InMemoryDiagramRepository implements DiagramRepository {
   store: Diagram[] = [];
+  trashed: TrashedDiagram[] = [];
   members: { diagramId: string; userId: string; role: "editor" | "viewer" }[] = [];
 
   // Content writes land in the scene store, as in Postgres; share it with readers under test.
@@ -171,6 +172,39 @@ export class InMemoryDiagramRepository implements DiagramRepository {
 
   async delete(id: string): Promise<void> {
     this.store = this.store.filter((d) => d.id !== id);
+    this.trashed = this.trashed.filter((d) => d.id !== id);
+  }
+
+  async trash(id: string): Promise<void> {
+    const diagram = this.store.find((d) => d.id === id);
+    if (!diagram) return;
+    this.store = this.store.filter((d) => d !== diagram);
+    this.trashed.unshift({ ...diagram, deletedAt: new Date() });
+  }
+
+  async restore(id: string): Promise<void> {
+    const trashed = this.trashed.find((d) => d.id === id);
+    if (!trashed) return;
+    const { deletedAt: _, ...diagram } = trashed;
+    this.trashed = this.trashed.filter((d) => d !== trashed);
+    this.store.push(diagram);
+  }
+
+  async findTrashed(id: string): Promise<TrashedDiagram | null> {
+    return this.trashed.find((d) => d.id === id) ?? null;
+  }
+
+  async listTrashed(userId: string): Promise<TrashedDiagram[]> {
+    return this.trashed.filter(
+      (d) => d.ownerId === userId || this.workspaceRole(d, userId) === "admin",
+    );
+  }
+
+  async deleteTrashedBefore(date: Date): Promise<number> {
+    const kept = this.trashed.filter((d) => d.deletedAt >= date);
+    const count = this.trashed.length - kept.length;
+    this.trashed = kept;
+    return count;
   }
 
   async toggleStar(id: string, starred: boolean): Promise<void> {
@@ -179,12 +213,14 @@ export class InMemoryDiagramRepository implements DiagramRepository {
   }
 
   async transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void> {
-    for (const d of this.store) {
+    for (const d of [...this.store, ...this.trashed]) {
       if (diagramIds.includes(d.id)) d.ownerId = newOwnerId;
     }
   }
 
   async findByOwnerInWorkspace(ownerId: string, workspaceId: string): Promise<Diagram[]> {
-    return this.store.filter((d) => d.ownerId === ownerId && d.workspaceId === workspaceId);
+    return [...this.store, ...this.trashed].filter(
+      (d) => d.ownerId === ownerId && d.workspaceId === workspaceId,
+    );
   }
 }

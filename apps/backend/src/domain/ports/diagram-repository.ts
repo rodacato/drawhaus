@@ -1,4 +1,4 @@
-import type { Diagram, DiagramRole } from "../entities/diagram";
+import type { Diagram, DiagramRole, TrashedDiagram } from "../entities/diagram";
 
 export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
   /**
@@ -8,6 +8,7 @@ export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
   elements?: unknown[] | ((current: unknown[], revision: number | null) => unknown[]);
 };
 
+/** A diagram in the trash does not exist for any method that does not name the trash. */
 export interface DiagramRepository {
   findById(id: string): Promise<Diagram | null>;
   findByUser(userId: string, folderId?: string | null, workspaceId?: string): Promise<Diagram[]>;
@@ -36,10 +37,20 @@ export interface DiagramRepository {
   /** Does nothing when the thumbnail is no longer `previous`: somebody saved a newer one. */
   replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void>;
   search(userId: string, query: string): Promise<Diagram[]>;
+  /** For good, with all that hangs from it. */
   delete(id: string): Promise<void>;
+
+  trash(id: string): Promise<void>;
+  restore(id: string): Promise<void>;
+  findTrashed(id: string): Promise<TrashedDiagram | null>;
+  /** Those that the user can restore, the last deleted first. */
+  listTrashed(userId: string): Promise<TrashedDiagram[]>;
+  deleteTrashedBefore(date: Date): Promise<number>;
+
   toggleStar(id: string, starred: boolean): Promise<void>;
 
   // Ownership transfer
   transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void>;
+  /** Also those in the trash, so a new owner gets them too. */
   findByOwnerInWorkspace(ownerId: string, workspaceId: string): Promise<Diagram[]>;
 }

@@ -26,7 +26,9 @@ function toDomain(row: ShareRow): ShareLink {
 export class PgShareRepository implements ShareRepository {
   async findByToken(token: string): Promise<ShareLink | null> {
     const { rows } = await pool.query<ShareRow>(
-      "SELECT id, diagram_id, created_by, role, expires_at, created_at FROM share_links WHERE id = $1 LIMIT 1",
+      `SELECT s.id, s.diagram_id, s.created_by, s.role, s.expires_at, s.created_at
+       FROM share_links s JOIN diagrams d ON d.id = s.diagram_id
+       WHERE s.id = $1 AND d.deleted_at IS NULL`,
       [token],
     );
     return rows[0] ? toDomain(rows[0]) : null;

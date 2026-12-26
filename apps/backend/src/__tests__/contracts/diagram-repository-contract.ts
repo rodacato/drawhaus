@@ -42,6 +42,72 @@ async function seedVisibility(f: DiagramRepositoryFixture) {
 /** The same cases run against InMemoryDiagramRepository (npm test) and PgDiagramRepository (test:pg). */
 export const diagramRepositoryContract: ContractCase[] = [
   {
+    name: "trash: a diagram in it does not exist for anybody, and comes back whole",
+    run: async (f) => {
+      const { user, other, workspaceId } = await seedVisibility(f);
+      const all = await f.repo.findByUser(user);
+      const { elements } = (await f.repo.update(all[0].id, { elements: [{ id: "a" }] }))!;
+
+      for (const { id } of all) await f.repo.trash(id);
+
+      for (const { id } of all) {
+        assert.equal(await f.repo.findById(id), null);
+        assert.equal(await f.repo.findAccessRole(id, user), null);
+        assert.equal(await f.repo.findAccessRole(id, other), null);
+      }
+      assert.equal(await f.repo.update(all[0].id, { title: "x" }), null);
+      assert.equal(await f.repo.update(all[0].id, { elements: [] }), null);
+      assert.deepEqual(await f.repo.findByUser(user), []);
+      assert.deepEqual(await f.repo.findByUser(user, null), []);
+      assert.deepEqual(await f.repo.findByUser(user, undefined, workspaceId), []);
+      assert.deepEqual(await f.repo.search(user, "roadmap"), []);
+
+      for (const { id } of all) await f.repo.restore(id);
+      assert.deepEqual(titles(await f.repo.findByUser(user)), titles(all));
+      assert.deepEqual((await f.repo.findById(all[0].id))!.elements, elements);
+    },
+  },
+  {
+    name: "listTrashed: only for the owner and the admins of the workspace",
+    run: async (f) => {
+      const [owner, admin, editor] = [
+        await f.createUser(),
+        await f.createUser(),
+        await f.createUser(),
+      ];
+      const workspaceId = await f.createWorkspace(owner);
+      await f.addWorkspaceMember(workspaceId, admin, "admin");
+      await f.addWorkspaceMember(workspaceId, editor, "editor");
+      const { id } = await f.repo.create({ title: "Team", ownerId: owner, workspaceId });
+      const own = await f.repo.create({ title: "Own", ownerId: owner });
+      assert.equal(await f.repo.findTrashed(id), null);
+
+      await f.repo.trash(id);
+      await f.repo.trash(own.id);
+
+      assert.deepEqual(titles(await f.repo.listTrashed(owner)), ["Own", "Team"]);
+      assert.deepEqual(titles(await f.repo.listTrashed(admin)), ["Team"]);
+      assert.deepEqual(await f.repo.listTrashed(editor), []);
+      assert.ok((await f.repo.findTrashed(id))!.deletedAt instanceof Date);
+    },
+  },
+  {
+    name: "deleteTrashedBefore: only what was deleted before, and never what is not in the trash",
+    run: async (f) => {
+      const ownerId = await f.createUser();
+      const kept = await f.repo.create({ title: "Kept", ownerId });
+      const { id } = await f.repo.create({ title: "Old", ownerId });
+      await f.repo.trash(id);
+      const hour = 3_600_000;
+
+      await f.repo.deleteTrashedBefore(new Date(Date.now() - hour));
+      assert.ok(await f.repo.findTrashed(id));
+      assert.ok((await f.repo.deleteTrashedBefore(new Date(Date.now() + hour))) >= 1);
+      assert.equal(await f.repo.findTrashed(id), null);
+      assert.ok(await f.repo.findById(kept.id));
+    },
+  },
+  {
     name: "replaceThumbnail: leaves a thumbnail that somebody else saved first",
     run: async (f) => {
       const { id } = await f.repo.create({ title: "D", ownerId: await f.createUser() });

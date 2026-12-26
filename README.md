@@ -313,7 +313,7 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `POST`   | `/api/diagrams`               | Create diagram                             |
 | `GET`    | `/api/diagrams/:id`           | Get diagram                                |
 | `PATCH`  | `/api/diagrams/:id`           | Update diagram                             |
-| `DELETE` | `/api/diagrams/:id`           | Delete diagram                             |
+| `DELETE` | `/api/diagrams/:id`           | Move diagram to the trash                  |
 | `PUT`    | `/api/diagrams/:id/thumbnail` | Update thumbnail                           |
 | `POST`   | `/api/diagrams/:id/move`      | Move to folder                             |
 | `PATCH`  | `/api/diagrams/:id/star`      | Toggle starred                             |
@@ -338,6 +338,14 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `POST`   | `/api/folders`     | Create folder |
 | `PATCH`  | `/api/folders/:id` | Rename folder |
 | `DELETE` | `/api/folders/:id` | Delete folder |
+
+### Trash
+
+| Method   | Endpoint                 | Description                                    |
+| -------- | ------------------------ | ---------------------------------------------- |
+| `GET`    | `/api/trash`             | List the deleted diagrams that you can restore |
+| `POST`   | `/api/trash/:id/restore` | Restore a diagram                              |
+| `DELETE` | `/api/trash/:id`         | Delete it for good                             |
 
 ### Library
 
