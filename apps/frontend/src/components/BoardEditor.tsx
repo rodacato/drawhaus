@@ -5,7 +5,7 @@ import { useDiagramTitle } from "@/lib/hooks/useDiagramTitle";
 import { ConnectionBadge } from "@/components/ConnectionBadge";
 import { DriveSyncBadge } from "@/components/DriveSyncBadge";
 import { FollowingBanner } from "@/components/BoardToolbar";
-import { BoardSidebar } from "@/components/BoardSidebar";
+import { BoardSidebar, type ActivePanel } from "@/components/BoardSidebar";
 import { useToast } from "@/components/Toast";
 import { CollaborationBadge } from "@/components/CollaborationBadge";
 import { OfflineRecoveryDialog } from "@/components/OfflineRecoveryDialog";
@@ -21,6 +21,7 @@ import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import { useComments } from "@/lib/hooks/useComments";
 import { useDriveSyncStatus } from "@/lib/hooks/useDriveSyncStatus";
 import { findOrCreateShareUrl } from "@/lib/share-links";
+import { useBoardCommands } from "@/lib/hooks/useBoardCommands";
 import { useBoardShortcuts } from "@/lib/hooks/useBoardShortcuts";
 import { diagramsApi } from "@/api/diagrams";
 import type { AppState } from "@excalidraw/excalidraw/types";
@@ -47,6 +48,7 @@ export default function BoardEditor({
   createdVia,
 }: BoardEditorProps) {
   const [commentsPanelOpen, setCommentsPanelOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [showCommentIndicators, setShowCommentIndicators] = useState(true);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
@@ -123,6 +125,11 @@ export default function BoardEditor({
   const handleChange = useCallback(
     (elements: readonly unknown[], appState: Record<string, unknown>) => {
       onChangeRef.current(elements, appState);
+      // "Export image" of the editor, from its palette or its shortcut, leads to our own panel.
+      if ((appState as Partial<AppState>).openDialog?.name === "imageExport") {
+        collab.excalidrawApiRef.current?.updateScene({ appState: { openDialog: null } });
+        setActivePanel("export");
+      }
       // Update selected element — only setState if it actually changed
       const selected = appState.selectedElementIds as Record<string, boolean> | undefined;
       let newId: string | null = null;
@@ -140,7 +147,7 @@ export default function BoardEditor({
         setCurrentElementsVersion((v) => v + 1);
       }
     },
-    [],
+    [collab.excalidrawApiRef],
   );
 
   // Notify when another user restores a snapshot
@@ -166,8 +173,16 @@ export default function BoardEditor({
   // Keyboard shortcuts
   useBoardShortcuts({
     flushSave: collab.flushSave,
-    onToggleComments: () => setCommentsPanelOpen((prev) => !prev),
     toast,
+  });
+
+  const toggleComments = useCallback(() => {
+    setActivePanel(null);
+    setCommentsPanelOpen((prev) => !prev);
+  }, []);
+  const commands = useBoardCommands({
+    onOpenPanel: setActivePanel,
+    onToggleComments: toggleComments,
   });
 
   const handleCreateShareLink = useCallback(
@@ -230,9 +245,11 @@ export default function BoardEditor({
         diagramId={diagramId}
         userEmail={userEmail}
         excalidrawApiRef={collab.excalidrawApiRef}
+        activePanel={activePanel}
+        onActivePanelChange={setActivePanel}
         commentCount={unresolvedCount}
         commentsPanelOpen={commentsPanelOpen}
-        onToggleComments={() => setCommentsPanelOpen((prev) => !prev)}
+        onToggleComments={toggleComments}
         presenceUsers={collab.presenceUsers}
         followingUserId={collab.followingUserId}
         onFollow={collab.setFollowingUserId}
@@ -331,6 +348,7 @@ export default function BoardEditor({
             {...collab.editorPresence}
             files={collab.boardFiles}
             library={personalLibrary}
+            commands={commands}
             onExcalidrawAPI={collab.onExcalidrawApi}
             initialData={collab.initialData}
             hasTopBar

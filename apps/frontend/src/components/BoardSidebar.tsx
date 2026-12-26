@@ -12,6 +12,7 @@ import {
   TemplateIcon,
   CodeIcon,
   HistoryIcon,
+  SearchIcon,
 } from "./board-sidebar/icons";
 import { SidebarDrawer } from "./board-sidebar/SidebarDrawer";
 import { ExportPanel } from "./board-sidebar/ExportPanel";
@@ -26,7 +27,8 @@ import { BrandLogo } from "@/components/BrandLogo";
 
 /* ───────────────────────── types ───────────────────────── */
 
-type ActivePanel = "export" | "share" | "settings" | "template" | "code" | "snapshots" | null;
+export type ActivePanel =
+  "export" | "share" | "settings" | "template" | "code" | "snapshots" | null;
 
 /** Panel width overrides — default is 300 */
 const PANEL_LABELS: Record<NonNullable<ActivePanel>, string> = {
@@ -46,6 +48,8 @@ type BoardSidebarProps = {
   readonly diagramId: string;
   readonly userEmail: string;
   readonly excalidrawApiRef: React.RefObject<ExcalidrawApi | null>;
+  readonly activePanel: ActivePanel;
+  readonly onActivePanelChange: (panel: ActivePanel) => void;
   readonly commentCount: number;
   readonly commentsPanelOpen: boolean;
   readonly onToggleComments: () => void;
@@ -70,6 +74,8 @@ export function BoardSidebar({
   diagramId,
   userEmail,
   excalidrawApiRef,
+  activePanel,
+  onActivePanelChange,
   commentCount,
   commentsPanelOpen,
   onToggleComments,
@@ -88,7 +94,6 @@ export function BoardSidebar({
   raisedHands,
 }: BoardSidebarProps) {
   const navigate = useNavigate();
-  const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
@@ -103,10 +108,10 @@ export function BoardSidebar({
   }
 
   function togglePanel(panel: ActivePanel) {
-    setActivePanel((prev) => (prev === panel ? null : panel));
+    onActivePanelChange(activePanel === panel ? null : panel);
   }
 
-  const closePanel = useCallback(() => setActivePanel(null), []);
+  const closePanel = useCallback(() => onActivePanelChange(null), [onActivePanelChange]);
 
   const drawerWidth = activePanel ? (PANEL_WIDTH[activePanel] ?? 300) : 300;
 
@@ -133,6 +138,19 @@ export function BoardSidebar({
         </button>
 
         <div className="mx-3 mb-3 h-px w-6 bg-border" />
+
+        <SidebarButton
+          icon={<SearchIcon />}
+          label="Search actions (Ctrl+/)"
+          active={false}
+          onClick={() =>
+            excalidrawApiRef.current?.updateScene({
+              appState: { openDialog: { name: "commandPalette" } },
+            })
+          }
+        />
+
+        <div className="mx-3 my-3 h-px w-6 bg-border" />
 
         {/* Create & Import */}
         {canEdit && (
@@ -161,10 +179,7 @@ export function BoardSidebar({
             label="Comments"
             active={commentsPanelOpen}
             badge={commentCount}
-            onClick={() => {
-              setActivePanel(null);
-              onToggleComments();
-            }}
+            onClick={onToggleComments}
           />
           <SidebarButton
             icon={<ShareIcon />}
