@@ -159,6 +159,7 @@ export function createExcalidrawApiStub(
       },
     ),
     updateCollaboratorPointer: vi.fn(),
+    onScrollChange: vi.fn((_: (x: number, y: number, zoom: { value: number }) => void) => vi.fn()),
     getSceneElements: vi.fn(() =>
       (state.elements as { isDeleted?: boolean }[]).filter((e) => !e.isDeleted),
     ),

@@ -149,6 +149,38 @@ describe("usePresence", () => {
     expect(others(api).get("u2")).toMatchObject({ userState: "active" });
   });
 
+  test("sends the pointer again when the view moves under the mouse, but not under a finger", async () => {
+    const api = createExcalidrawApiStub({ appState: { offsetLeft: 50, offsetTop: 10 } });
+    const { result } = renderPresence({ socket, api });
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    const scrollTo = api.onScrollChange.mock.calls[0][0];
+    const canvas = document.body.appendChild(document.createElement("div"));
+    canvas.className = "excalidraw";
+    const moveTo = (clientX: number, clientY: number, pointerType: string) => {
+      const event = new MouseEvent("pointermove", { bubbles: true, clientX, clientY });
+      canvas.dispatchEvent(Object.assign(event, { pointerType }));
+    };
+    const pointer = { x: 100, y: 200, tool: "pointer" as const };
+
+    scrollTo(0, -30, { value: 1 });
+    expect(socket.volatile.emit).not.toHaveBeenCalled();
+
+    moveTo(150, 210, "mouse");
+    result.current.onPointerUpdate({ pointer, button: "up", pointersMap: new Map() });
+    scrollTo(0, -300, { value: 2 });
+    expect(socket.volatile.emit).toHaveBeenLastCalledWith(
+      "pointer-move",
+      expect.objectContaining({ pointer: { x: 50, y: 400, tool: "pointer" }, button: "up" }),
+    );
+
+    moveTo(160, 220, "touch");
+    scrollTo(0, -600, { value: 2 });
+    expect(socket.volatile.emit).toHaveBeenCalledTimes(2);
+    canvas.remove();
+  });
+
   test("sends the pointer in the coordinates of the drawing, and only movement may be lost", async () => {
     const { result } = renderPresence({ socket });
     await act(async () => {

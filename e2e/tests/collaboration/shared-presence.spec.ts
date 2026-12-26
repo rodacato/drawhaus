@@ -56,6 +56,59 @@ test("a cursor points at the same place of the drawing with another zoom and scr
   await expect.poll(untouched).toBe(true);
 });
 
+test("a cursor follows the view of its person when only the wheel moves", async ({
+  createUser,
+  openAs,
+}) => {
+  const { diagram, ownerBoard, teammateBoard } = await sharedBoard(
+    { createUser, openAs },
+    { title: "Scrolling", elements: [rectangle("box", BOX.x, BOX.y, BOX.width, BOX.height)] },
+  );
+  await ownerBoard.open(diagram.id);
+  await teammateBoard.open(diagram.id);
+  await ownerBoard.waitForEditorRole();
+  await teammateBoard.waitForEditorRole();
+
+  await teammateBoard.page.evaluate(() => {
+    const page = window as unknown as {
+      drawhausCanvas: { updateCollaboratorPointer(id: string, update: unknown): void };
+      seen?: unknown;
+    };
+    const show = page.drawhausCanvas.updateCollaboratorPointer;
+    const updateCollaboratorPointer = (id: string, update: { pointer: unknown }) => {
+      page.seen = update.pointer;
+      show(id, update);
+    };
+    Object.defineProperty(page.drawhausCanvas, "updateCollaboratorPointer", {
+      value: updateCollaboratorPointer,
+    });
+  });
+  const seenByTeammate = () =>
+    teammateBoard.page.evaluate(() => {
+      const { seen } = window as unknown as { seen?: { x: number; y: number } };
+      return seen && { x: Math.round(seen.x), y: Math.round(seen.y) };
+    });
+
+  /** Where the mouse of the owner is on the drawing, as the owner sees it. */
+  const mouse = await ownerBoard.canvasPoint(600, 400);
+  const pointsAt = async () => {
+    const { scrollX, scrollY, zoom } = await viewport(ownerBoard.page);
+    return { x: Math.round(600 / zoom - scrollX), y: Math.round(400 / zoom - scrollY) };
+  };
+  const before = await pointsAt();
+  await expect(async () => {
+    await ownerBoard.page.mouse.move(mouse.x - 20, mouse.y);
+    await ownerBoard.page.mouse.move(mouse.x, mouse.y, { steps: 3 });
+    await expect.poll(seenByTeammate, { timeout: 1_000 }).toEqual(before);
+  }).toPass({ timeout: 15_000 });
+
+  await ownerBoard.page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await pointsAt()).y).toBeGreaterThan(before.y + 100);
+  await expect(async () => expect(await seenByTeammate()).toEqual(await pointsAt())).toPass({
+    timeout: 5_000,
+  });
+});
+
 test("a teammate sees what is selected, and can follow from the list of people", async ({
   createUser,
   openAs,
