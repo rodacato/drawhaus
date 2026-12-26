@@ -45,10 +45,11 @@ The selected kit replaces the former modular identity on the marketing site and 
 
 ## Voice and messaging
 
-Drawhaus is a self-hosted collaborative diagramming tool built on Excalidraw, for developers and small teams. Speak plainly about the outcome, the setup and the responsibility of running it. The full section is "06 / Voice & sharing" in the [guide](../../site/brand/index.html#voice).
+Drawhaus is an open-source, self-hosted whiteboard built on Excalidraw, for developers who work with coding agents and for small teams. Speak plainly about the outcome, the setup and the responsibility of running it. The full section is "06 / Voice & sharing" in the [guide](../../site/brand/index.html#voice).
 
+- **Headline of the site:** "Your coding agent draws it. You answer on the board." It leads with what no other whiteboard does.
 - **Primary message:** "Your whiteboard, on your server." Supporting line: draw together, keep diagrams organized, and share them with clear permissions; you run the instance and own its database.
-- **Short description:** "Drawhaus is a self-hosted collaborative diagramming tool built on Excalidraw. Draw together, organize your diagrams, and share them with clear permissions."
+- **Short description:** "Drawhaus is an open-source, self-hosted whiteboard for you and your coding agents, built on Excalidraw. Draw together, comment on the board, and share it with clear permissions."
 - **Proof before promises:** credit Excalidraw, cite repository-backed capabilities and current screenshots; no invented customers, unmeasured setup times or blanket security/privacy claims.
 - **Calls to action say what happens:** "Read the setup guide", "View source", "Copy link".
 

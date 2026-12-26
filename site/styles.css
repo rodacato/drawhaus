@@ -302,7 +302,28 @@ h2 {
 }
 
 .hero-copy {
+  text-align: center;
+  text-wrap: balance;
+}
+
+.hero-copy > :not(h1) {
   max-width: 680px;
+  margin-inline: auto;
+}
+
+.hero-copy .badges,
+.hero-copy .cta-row {
+  justify-content: center;
+}
+
+.hero-copy .button {
+  min-height: 56px;
+  padding: 14px 32px;
+  font-size: 18px;
+}
+
+.hero-copy .text-link {
+  font-size: 16px;
 }
 
 .badges {
@@ -381,6 +402,11 @@ h2 {
   white-space: nowrap;
 }
 
+.command .long {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .command code::before {
   content: "$ ";
   color: var(--coral);
@@ -452,6 +478,11 @@ figure {
   gap: 32px;
   grid-template-columns: 1fr;
   align-items: center;
+}
+
+.lede + .row,
+.row + pre {
+  margin-top: 40px;
 }
 
 .row + .row {

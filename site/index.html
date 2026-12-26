@@ -6,7 +6,7 @@
     <title>Drawhaus — Your whiteboard, on your server.</title>
     <meta
       name="description"
-      content="Self-hosted collaborative diagramming built on Excalidraw. Accounts, workspaces, real-time collaboration and a REST API — on your own box. MIT."
+      content="An open-source whiteboard for you and your coding agents, built on Excalidraw. Accounts, sharing, comments, history and an MCP server, on your own box. MIT."
     />
     <link rel="icon" href="brand/assets/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="brand/assets/favicon.png" sizes="32x32" />
@@ -18,7 +18,7 @@
     <meta property="og:title" content="Drawhaus — Your whiteboard, on your server." />
     <meta
       property="og:description"
-      content="Draw together, organize diagrams, and share them with clear permissions. Self-hosted and built on Excalidraw."
+      content="An open-source whiteboard for you and your coding agents. Self-hosted and built on Excalidraw."
     />
     <meta property="og:url" content="https://rodacato.github.io/drawhaus/" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -48,6 +48,7 @@
           Drawhaus
         </a>
         <nav class="header-links" aria-label="Main navigation">
+          <a href="#agents">With agents</a>
           <a href="#what">What it does</a>
           <a href="#run">Run it</a>
           <a class="ghost" href="https://github.com/rodacato/drawhaus">
@@ -71,52 +72,91 @@
               <span class="badge">MIT</span>
               <span class="badge">built on Excalidraw</span>
             </div>
-            <h1>Your whiteboard,<br /><span>on your server.</span></h1>
+            <h1>Your coding agent draws it.<br /><span>You answer on the board.</span></h1>
             <p class="lede">
-              Sketch systems, draw together, and keep your diagrams organized. Drawhaus adds
-              workspaces, collaboration and sharing around Excalidraw's editor. You run the instance
-              and own its database. Excalidraw+ offers workspaces and sharing as a hosted service;
-              this is that, on your own server.
+              Your whiteboard, on your server, for you, your team and your agents. Move things,
+              comment and sketch back on the diagram that your agent drew. Drawhaus adds accounts,
+              sharing and history around Excalidraw's editor, with no paid plan.
             </p>
             <div class="cta-row">
               <a class="button" href="#run">Run Drawhaus <span aria-hidden="true">→</span></a
               ><a class="text-link" href="https://github.com/rodacato/drawhaus">View source →</a>
             </div>
             <p class="also note">
-              For developers and small teams. Start locally with Docker Compose.
+              For developers who self-host and work with coding agents, and for small teams. Start
+              locally with Docker Compose.
             </p>
           </div>
 
           <figure class="shot">
-            <figcaption>Actual product capture · PlantUML import → editable shapes</figcaption>
+            <figcaption>
+              Real capture, demo board: Maya asks what happens if the card is declined. The agent
+              answers and adds the email.
+            </figcaption>
             <img
-              src="img/code-import.png"
-              alt="Drawhaus importing a PlantUML class diagram into editable Excalidraw shapes"
-              width="1917"
-              height="962"
+              src="img/agent.png"
+              alt="A Drawhaus board with a payment flow that an agent drew, a comment from a person about one of its shapes, and the answer of the agent"
+              width="1440"
+              height="900"
             />
           </figure>
         </div>
       </section>
 
-      <section class="honest">
+      <section id="agents">
         <div class="wrap">
-          <p class="eyebrow"><span class="mark" aria-hidden="true"></span> The honest version</p>
-          <h2>One person built this. One person maintains it.</h2>
+          <p class="eyebrow"><span class="mark coral" aria-hidden="true"></span> With agents</p>
+          <h2>People and agents draw the same diagram</h2>
           <p class="lede">
-            I made Drawhaus to own my diagrams and to learn full-stack by shipping something I
-            actually use. I run one instance, for me and a handful of friends. It is an MIT-licensed
-            personal open-source project, with no company behind it.
+            Ten boxes are easier to judge than forty lines of terminal output. An agent draws how
+            something works, and you answer on the board. Then ask it to read your comments and
+            build what you agreed on.
           </p>
-          <p class="lede">
-            <strong>Excalidraw is the editor, and it stays theirs.</strong> It's the best drawing
-            tool I've used and there is nothing about it worth rebuilding. Drawhaus is the part
-            around it: persistence, accounts, sharing, an API, and a way for agents to draw into the
-            same canvas you do.
-          </p>
-          <p class="lede">
-            Start with the local setup below. For a production instance, you are responsible for
-            hosting, updates and backups. This project does not come with an SLA or enterprise SSO.
+
+          <div class="row">
+            <figure class="shot">
+              <figcaption>Mermaid on the left, editable shapes on the right</figcaption>
+              <img
+                src="img/code-import.png"
+                alt="The import panel of Drawhaus with Mermaid code, and the flowchart that came out of it as editable shapes"
+                width="1440"
+                height="900"
+              />
+            </figure>
+            <div>
+              <h3>The agent describes, the server draws</h3>
+              <p>
+                An agent sends boxes and arrows, or Mermaid, and never a coordinate. What comes out
+                is ordinary Excalidraw shapes that you can move and edit, not a flat image.
+              </p>
+              <ul>
+                <li>It changes one part and leaves alone what you moved or added</li>
+                <li>
+                  It reads what you drew by hand, and marks an arrow that is not attached as a guess
+                </li>
+                <li>It answers your comments on the board; only a person resolves them</li>
+                <li>It gets a warning when shapes overlap or text does not fit</li>
+                <li>Over MCP it has no way to delete a diagram, on purpose</li>
+              </ul>
+            </div>
+          </div>
+
+          <pre><code><span class="c"># MCP: your server has it built in. Create an API key in Settings, then:</span>
+claude mcp add --transport http drawhaus https://api.example.com/mcp \
+  --header "Authorization: Bearer $DRAWHAUS_API_KEY"
+
+<span class="c"># REST: keep a diagram as a picture in the repository that it explains</span>
+curl https://api.example.com/v1/diagrams/$DIAGRAM_ID/image -o docs/login.png \
+  -H "Authorization: Bearer $DRAWHAUS_API_KEY" -H "X-Drawhaus-Client: curl"</code></pre>
+          <p class="also note">
+            Each key works in one workspace, with the permissions of the person who made it. The
+            <a href="https://github.com/rodacato/drawhaus#connect-an-agent-mcp">README</a> has the
+            command for Codex, the list of tools, and a
+            <a href="https://github.com/rodacato/drawhaus/blob/master/skills/drawhaus/SKILL.md"
+              >skill</a
+            >
+            with instructions for the agent: when to draw, and when words are enough. Without
+            agents, it is still a full whiteboard.
           </p>
         </div>
       </section>
@@ -149,18 +189,20 @@
                 <li>Docker Compose locally, Kamal for a VPS</li>
                 <li>First-run setup wizard — no <code>.env</code> editing to get started</li>
                 <li>Scheduled database backups with retention</li>
-                <li>Integration secrets encrypted at rest (AES-256-GCM)</li>
-                <li>Audit log, rate limiting, hardened cookies and headers</li>
+                <li>Integration secrets encrypted in the database, once you set a key</li>
+                <li>
+                  Security events in the server log, rate limits, hardened cookies and headers
+                </li>
               </ul>
             </div>
           </div>
 
           <div class="row flip">
             <figure class="shot">
-              <figcaption>live cursors, share link and embed code</figcaption>
+              <figcaption>live cursors, who is online, share link and embed code</figcaption>
               <img
                 src="img/collab.png"
-                alt="A Drawhaus canvas with two collaborators' live cursors, and the share link and embed code panel"
+                alt="A Drawhaus canvas with the live cursor of a teammate, and the panel with who is online, the share link and the embed code"
                 width="1440"
                 height="900"
               />
@@ -184,10 +226,10 @@
 
           <div class="row">
             <figure class="shot">
-              <figcaption>dashboard — folders, search, starred</figcaption>
+              <figcaption>dashboard — thumbnails, search, starred, trash</figcaption>
               <img
                 src="img/dashboard.png"
-                alt="The Drawhaus dashboard listing diagrams as thumbnail cards, with folders and a workspace switcher"
+                alt="The Drawhaus dashboard with diagrams as thumbnail cards, one of them marked as made over MCP, and a list of workspaces"
                 width="1440"
                 height="900"
               />
@@ -195,37 +237,19 @@
             <div>
               <h3>Somewhere for the diagrams to live</h3>
               <p>
-                Folders, search, thumbnails and starred boards, so a diagram you drew four months
-                ago is still findable.
+                Folders, thumbnails and a search that reads the text on your boards, so a diagram
+                you drew four months ago is still findable.
               </p>
               <ul>
+                <li>A trash that keeps deleted diagrams for 30 days</li>
                 <li>Built-in templates, plus your own</li>
                 <li>PNG and SVG export, <code>.excalidraw</code> import</li>
-                <li>Read-only embeds for a wiki or a README</li>
+                <li>Read-only embeds for a wiki, and a PNG for a README</li>
                 <li>Google Drive backup on save, if you want it</li>
-                <li>Signed webhooks on diagram events</li>
+                <li>Signed webhooks on diagram events, once you set an encryption key</li>
               </ul>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <div class="wrap">
-          <p class="eyebrow"><span class="mark coral" aria-hidden="true"></span> Three ways in</p>
-          <h2>Humans, code and agents draw the same diagram</h2>
-          <p class="lede">
-            A diagram an agent created is the same element array as one you drew by hand, in the
-            same table. No format translation, no flat image you can't edit afterwards.
-          </p>
-          <pre><code><span class="c"># REST — OpenAPI 3.1 spec, API-key auth</span>
-curl -H "Authorization: Bearer $DRAWHAUS_API_KEY" \
-     -H "X-Drawhaus-Client: curl" \
-     https://draw.example.com/v1/diagrams</code></pre>
-          <p class="also note">
-            Mermaid and PlantUML paste straight into the canvas as editable shapes. Agents use the
-            same REST API with a key scoped to one workspace.
-          </p>
         </div>
       </section>
 
@@ -260,8 +284,27 @@ curl -H "Authorization: Bearer $DRAWHAUS_API_KEY" \
             <li>
               <h3>Make yourself admin</h3>
               <p>
-                Open <code>http://localhost:5173</code>. On an empty database it sends you to the
-                setup wizard, and the first account registered becomes the admin.
+                Open <code>http://localhost:5173</code> and press Get Started. On an empty database
+                it takes you to the setup, and the first account is the admin.
+              </p>
+            </li>
+            <li>
+              <h3>Connect your agent</h3>
+              <p>
+                Create a key in Settings, under API Keys. It shows this command with the key in it:
+              </p>
+              <div class="command">
+                <code id="cmd-mcp" class="long"
+                  >claude mcp add --transport http drawhaus http://localhost:5173/mcp --header
+                  "Authorization: Bearer YOUR_KEY"</code
+                >
+                <button class="copy" type="button" data-copy="cmd-mcp" aria-live="polite">
+                  Copy
+                </button>
+              </div>
+              <p>
+                Then ask it, inside a project of yours: “Draw how login works in this repo. I'll
+                comment on the board.”
               </p>
             </li>
           </ol>
@@ -274,6 +317,24 @@ curl -H "Authorization: Bearer $DRAWHAUS_API_KEY" \
             >
             covers all three paths — Compose, Dev Container and bare metal — plus what to do when it
             doesn't come up.
+          </p>
+        </div>
+      </section>
+
+      <section class="honest">
+        <div class="wrap">
+          <p class="eyebrow"><span class="mark" aria-hidden="true"></span> The honest version</p>
+          <h2>One person built this. One person maintains it.</h2>
+          <p class="lede">
+            I made Drawhaus to own my diagrams and to learn full-stack by shipping something I
+            actually use. I run one instance, for me and a handful of friends. It is an MIT-licensed
+            personal open-source project, with no company behind it.
+          </p>
+          <p class="lede">
+            <strong>Excalidraw is the editor, and it stays theirs.</strong> It's the best drawing
+            tool I've used and I have no reason to rebuild it. Drawhaus is the part around it:
+            persistence, accounts, sharing, an API, and a way for agents to draw into the same
+            canvas you do. If Excalidraw+ covers your needs, use it.
           </p>
         </div>
       </section>
@@ -296,8 +357,8 @@ curl -H "Authorization: Bearer $DRAWHAUS_API_KEY" \
               wrong shape — it's for diagrams and sketches.
             </li>
             <li>
-              <strong>Not for people who don't want to run Docker.</strong> Self-hosted means you
-              are your own ops team, including the day it breaks.
+              <strong>Not for people who don't want to be their own ops team.</strong> Hosting,
+              updates and backups are yours, including the day it breaks.
             </li>
           </ul>
         </div>
@@ -378,7 +439,7 @@ curl -H "Authorization: Bearer $DRAWHAUS_API_KEY" \
         const status = document.querySelector(".share-status");
         const data = {
           title: "Drawhaus",
-          text: "Self-hosted collaborative diagrams, built on Excalidraw.",
+          text: "A self-hosted whiteboard for you and your coding agents, built on Excalidraw.",
           url: "https://rodacato.github.io/drawhaus/",
         };
         try {
@@ -402,7 +463,7 @@ curl -H "Authorization: Bearer $DRAWHAUS_API_KEY" \
         button.addEventListener("click", async () => {
           const source = document.getElementById(button.dataset.copy);
           try {
-            await navigator.clipboard.writeText(source.textContent);
+            await navigator.clipboard.writeText(source.textContent.trim().replace(/\s+/g, " "));
             say("Copied");
           } catch {
             // Clipboard is unavailable over file:// and when the permission is refused

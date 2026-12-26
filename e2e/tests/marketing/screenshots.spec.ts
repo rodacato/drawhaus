@@ -1,354 +1,293 @@
 /**
- * Marketing Screenshot Generator
+ * Captures for the project site and the landing page of the app, at 1440×900.
  *
- * Generates screenshots for the landing page using Playwright.
- * Seeds demo data via API, navigates key pages, captures at 1440×900.
+ * Everything on them is real: the people are signed in, their cursors come through the socket, and
+ * the board of the agent is drawn and answered over MCP. Only the content is made up.
  *
  * Usage (from e2e/):
  *   npm run screenshots
  */
 
-import { test } from "@playwright/test";
 import path from "path";
+import type { APIRequestContext, Page } from "@playwright/test";
 import heroElements from "../../fixtures/demo-elements.json";
 import demoDiagrams from "../../fixtures/demo-diagrams.json";
-import { ADMIN_USER, PRIMARY_AUTH_FILE, loginApi } from "../../fixtures/test";
-import { createDiagram, createFolder, createWorkspace } from "../../fixtures/api";
+import {
+  ADMIN_USER,
+  expect,
+  loginApi,
+  newApiContext,
+  test,
+  type TestUser,
+} from "../../fixtures/test";
+import {
+  addWorkspaceMember,
+  createDiagram,
+  createFolder,
+  createWorkspace,
+} from "../../fixtures/api";
+import { BoardPage } from "../../pages/board.page";
+import { API_URL } from "../../support/ports";
+import { liveSceneIds } from "../../support/scene";
 
 const VIEWPORT = { width: 1440, height: 900 };
 const OUTPUT_DIR = path.resolve(__dirname, "../../../apps/frontend/public/screenshots");
 
-/** Disable animations, tooltips, blinking cursor */
-async function stabilizePage(page: import("@playwright/test").Page) {
-  await page.addStyleTag({
-    content: `
-      *, *::before, *::after {
-        animation-duration: 0s !important;
-        animation-delay: 0s !important;
-        transition-duration: 0s !important;
-        transition-delay: 0s !important;
-        caret-color: transparent !important;
-      }
-      [class*="blur"] { display: none !important; }
-    `,
-  });
-  await page.evaluate(() => {
-    (document.activeElement as HTMLElement)?.blur();
-  });
-  await page.waitForTimeout(500);
+const MERMAID = `flowchart TD
+  request[User request] --> auth{Signed in?}
+  auth -->|yes| api[API]
+  auth -->|no| login[Login page]
+  api --> service[Order service]
+  service --> db[(Database)]
+  service --> cache[Cache]`;
+
+const PLANTUML = `@startuml
+class Order {
+  -id: string
+  -status: Status
+  +pay(): void
+}
+class Customer {
+  -name: string
+  +orders(): Order[]
+}
+class Payment {
+  -amount: number
+  +refund(): void
+}
+enum Status {
+  PENDING
+  PAID
+}
+Customer --> Order : places
+Order --> Payment : paid by
+Order --> Status
+@enduml`;
+
+async function register(name: string): Promise<TestUser> {
+  const api = await newApiContext();
+  const user = {
+    name,
+    email: `${name.split(" ")[0].toLowerCase()}@drawhaus.test`,
+    password: "Demo1234!pass",
+  };
+  const res = await api.post("/api/auth/register", { data: user });
+  expect(res.status(), await res.text()).toBe(201);
+  const { user: created } = (await res.json()) as { user: { id: string } };
+  return { ...user, id: created.id, api, storageState: await api.storageState() };
 }
 
-/** Hide Excalidraw UI noise for clean board screenshots */
-async function hideExcalidrawNoise(page: import("@playwright/test").Page) {
-  await page.addStyleTag({
-    content: `
-      .HintViewer, .excalidraw-tooltip, [class*="HintViewer"],
-      [class*="welcome-screen"], .Toast { display: none !important; }
-    `,
-  });
-}
-
-/** Wait for board canvas to be ready */
-async function waitForBoard(page: import("@playwright/test").Page) {
-  await page.waitForSelector(".excalidraw canvas", { timeout: 30_000 });
-  await page.waitForTimeout(3000);
-}
-
-/** Inject fake collaboration cursors */
-function addFakeCursors(page: import("@playwright/test").Page) {
-  return page.evaluate(() => {
-    const cursors = [
-      { name: "Maya C.", color: "#e74c3c", x: 520, y: 340 },
-      { name: "Rafa A.", color: "#3498db", x: 820, y: 460 },
-    ];
-    cursors.forEach((c) => {
-      const el = document.createElement("div");
-      el.innerHTML = `
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="${c.color}">
-          <path d="M0 0 L0 16 L4 12 L8 16 L10 14 L6 10 L12 10 Z"/>
-        </svg>
-        <span style="background:${c.color};color:white;font-size:11px;padding:2px 6px;border-radius:4px;margin-left:4px;font-family:system-ui;white-space:nowrap">${c.name}</span>
-      `;
-      el.style.cssText = `position:fixed;left:${c.x}px;top:${c.y}px;z-index:9999;pointer-events:none;display:flex;align-items:center`;
-      document.body.appendChild(el);
-    });
-  });
-}
-
-/** Hide the "Saved/Unsaved" badge */
-async function hideSaveBadge(page: import("@playwright/test").Page) {
-  await page.evaluate(() => {
-    document.querySelectorAll("*").forEach((el) => {
-      const text = el.textContent?.trim() ?? "";
-      if ((text === "Unsaved" || text.startsWith("Saved")) && el.children.length === 0) {
-        const badge = el.closest("div[class*='rounded']") ?? el;
-        (badge as HTMLElement).style.display = "none";
-      }
-    });
-  });
-}
-
-test.describe("Marketing Screenshots", () => {
-  test.setTimeout(180_000);
-  test.describe.configure({ mode: "serial" });
-
-  let mainDiagramId: string;
-  const allDiagramIds: string[] = [];
-
-  test.beforeAll(async ({ request }) => {
-    const workspace = await createWorkspace(request, "Design Team");
-
-    const main = await createDiagram(request, {
-      title: "System Architecture",
-      elements: heroElements.elements,
-      workspaceId: workspace.id,
-    });
-    mainDiagramId = main.id;
-    allDiagramIds.push(main.id);
-
-    for (const diag of demoDiagrams.diagrams) {
-      const created = await createDiagram(request, {
-        title: diag.title,
-        elements: diag.elements,
-        workspaceId: workspace.id,
-      });
-      allDiagramIds.push(created.id);
-    }
-
-    for (const name of ["Backend", "Product"]) {
-      await createFolder(request, workspace.id, name);
-    }
-
-    const comments = [
-      { elementId: "api-box", body: "Should we add a load balancer in front of the API Gateway?" },
-      { elementId: "cache-box", body: "Redis cache TTL should be configurable per endpoint" },
-      {
-        elementId: "ws-box",
-        body: "Looks great! The WebSocket connection should be bidirectional",
+/** Calls the tools of the MCP endpoint, as an agent does. */
+async function agentOf(api: APIRequestContext, workspaceId: string) {
+  const key = await api.post("/api/api-keys", { data: { name: "Coding agent", workspaceId } });
+  const { plainKey } = (await key.json()) as { plainKey: string };
+  return async (name: string, args: object): Promise<string> => {
+    const res = await api.post(`${API_URL}/mcp`, {
+      headers: {
+        Authorization: `Bearer ${plainKey}`,
+        Accept: "application/json, text/event-stream",
       },
-    ];
-    for (const c of comments) {
-      const res = await request.post(`/api/diagrams/${mainDiagramId}/comments`, { data: c });
-      if (!res.ok()) throw new Error(`create comment failed with ${res.status()}`);
-    }
-
-    for (const name of ["Auth Flow", "DB Schema", "Deploy Pipeline"]) {
-      const res = await request.post(`/api/diagrams/${mainDiagramId}/scenes`, {
-        data: { title: name },
-      });
-      if (!res.ok()) throw new Error(`create scene failed with ${res.status()}`);
-    }
-  });
-
-  // ─── Warm-up: generate thumbnails ───
-  test("warm-up — generate thumbnails", async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.setViewportSize(VIEWPORT);
-    for (const id of allDiagramIds) {
-      await page.goto(`/board/${id}`);
-      await waitForBoard(page);
-      await page.mouse.click(400, 400);
-      await page.waitForTimeout(1500);
-    }
-  });
-
-  // ─── 1. Hero Editor ───
-  test("hero-editor", async ({ page }) => {
-    await page.setViewportSize(VIEWPORT);
-    await page.goto(`/board/${mainDiagramId}`);
-    await waitForBoard(page);
-
-    await page.mouse.click(700, 450);
-    await page.waitForTimeout(300);
-    await page.keyboard.press("Control+Shift+Digit1");
-    await page.waitForTimeout(1000);
-
-    await hideExcalidrawNoise(page);
-    await hideSaveBadge(page);
-    await stabilizePage(page);
-    await addFakeCursors(page);
-    await page.waitForTimeout(300);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "hero-editor.png") });
-  });
-
-  // ─── 2. Collaboration (comments + cursors) ───
-  test("screenshot-collab", async ({ page }) => {
-    await page.setViewportSize(VIEWPORT);
-    await page.goto(`/board/${mainDiagramId}`);
-    await waitForBoard(page);
-
-    await page.mouse.click(700, 450);
-    await page.waitForTimeout(300);
-    await page.keyboard.press("Control+Shift+Digit1");
-    await page.waitForTimeout(2000);
-
-    const shareBtn = page.locator('button[title="Share & Collaborate"]');
-    await shareBtn.waitFor({ state: "visible", timeout: 8_000 });
-    await shareBtn.click();
-    await page.waitForTimeout(1500);
-
-    await hideExcalidrawNoise(page);
-    await hideSaveBadge(page);
-    await stabilizePage(page);
-    await addFakeCursors(page);
-    await page.waitForTimeout(500);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-collab.png") });
-  });
-
-  // ─── 3. Code Import ───
-  test("screenshot-code-import", async ({ page }) => {
-    await page.setViewportSize(VIEWPORT);
-    await page.goto(`/board/${mainDiagramId}`);
-    await waitForBoard(page);
-
-    const codeBtn = page.locator('button[title="Import from Code"]');
-    await codeBtn.waitFor({ state: "visible", timeout: 8_000 });
-    await codeBtn.click();
-    await page.waitForTimeout(500);
-
-    const textarea = page.getByRole("textbox");
-    await textarea.fill(
-      `graph TD
-    A[User Request] --> B{Auth Check}
-    B -->|Valid| C[API Gateway]
-    B -->|Invalid| D[Login Page]
-    C --> E[Service Layer]
-    E --> F[(Database)]
-    E --> G[Cache]`,
-    );
-    await page.waitForTimeout(2000);
-    await hideSaveBadge(page);
-    await stabilizePage(page);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-code-import.png") });
-  });
-
-  // ─── 4. Share Panel ───
-  test("screenshot-share", async ({ page }) => {
-    await page.setViewportSize(VIEWPORT);
-    await page.goto(`/board/${mainDiagramId}`);
-    await waitForBoard(page);
-
-    const shareBtn = page.locator('button[title="Share & Collaborate"]');
-    await shareBtn.waitFor({ state: "visible", timeout: 8_000 });
-    await shareBtn.click();
-    await page.waitForTimeout(1000);
-    await hideSaveBadge(page);
-    await stabilizePage(page);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-share.png") });
-  });
-
-  // ─── 5. Export Panel ───
-  test("screenshot-export", async ({ page }) => {
-    await page.setViewportSize(VIEWPORT);
-    await page.goto(`/board/${mainDiagramId}`);
-    await waitForBoard(page);
-
-    const exportBtn = page.locator('button[title="Export"]');
-    await exportBtn.waitFor({ state: "visible", timeout: 8_000 });
-    await exportBtn.click();
-    await page.waitForTimeout(1000);
-    await hideSaveBadge(page);
-    await stabilizePage(page);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-export.png") });
-  });
-
-  // ─── 6. Scenes (multi-scene tab bar) ───
-  test("screenshot-scenes", async ({ page }) => {
-    await page.setViewportSize(VIEWPORT);
-    await page.goto(`/board/${mainDiagramId}`);
-    await waitForBoard(page);
-
-    await page.mouse.click(700, 450);
-    await page.waitForTimeout(300);
-    await page.keyboard.press("Control+Shift+Digit1");
-    await page.waitForTimeout(1000);
-
-    await hideExcalidrawNoise(page);
-    await hideSaveBadge(page);
-    await stabilizePage(page);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-scenes.png") });
-  });
-
-  // ─── 7. Dashboard ───
-  test("screenshot-dashboard", async ({ page }) => {
-    await page.setViewportSize(VIEWPORT);
-    await page.goto("/dashboard");
-    await page.getByText("Loading...").waitFor({ state: "hidden", timeout: 15_000 });
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2000);
-    await stabilizePage(page);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-dashboard.png") });
-  });
-
-  // ─── 8. Templates ───
-  test("screenshot-templates", async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: PRIMARY_AUTH_FILE, viewport: VIEWPORT });
-    const page = await ctx.newPage();
-
-    await page.goto("/dashboard");
-    await page.getByText("Loading...").waitFor({ state: "hidden", timeout: 15_000 });
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1000);
-
-    const personalLink = page.locator("nav a, nav button").filter({ hasText: "Personal" }).first();
-    await personalLink.click();
-    await page.waitForTimeout(2000);
-
-    const newBtn = page
-      .locator("button")
-      .filter({ hasText: /new diagram/i })
-      .first();
-    await newBtn.waitFor({ state: "visible", timeout: 8_000 });
-    await newBtn.click();
-    await page.waitForTimeout(1500);
-    await stabilizePage(page);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-templates.png") });
-    await ctx.close();
-  });
-
-  // ─── 9. Workspace Settings ───
-  test("screenshot-workspace-settings", async ({ browser }) => {
-    const ctx = await browser.newContext({ storageState: PRIMARY_AUTH_FILE, viewport: VIEWPORT });
-    const page = await ctx.newPage();
-
-    await page.goto("/dashboard");
-    await page.getByText("Loading...").waitFor({ state: "hidden", timeout: 15_000 });
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1500);
-
-    const group = page.locator("nav .group").filter({ hasText: "Design Team" }).first();
-    await group.hover();
-    await group.locator('button[title="Workspace settings"]').click();
-    await page.waitForTimeout(1500);
-    await stabilizePage(page);
-
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-workspace-settings.png") });
-    await ctx.close();
-  });
-
-  // ─── 10. Admin Overview ───
-  test("screenshot-admin", async ({ browser }) => {
-    const admin = await loginApi(ADMIN_USER.email, ADMIN_USER.password);
-    const adminContext = await browser.newContext({
-      storageState: await admin.storageState(),
-      viewport: VIEWPORT,
+      data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
     });
-    await admin.dispose();
-    const page = await adminContext.newPage();
+    const { result } = (await res.json()) as {
+      result: { content: { text: string }[]; isError?: boolean };
+    };
+    expect(result.isError, result.content[0].text).toBeFalsy();
+    return result.content[0].text;
+  };
+}
 
-    await page.goto("/settings?tab=admin-overview");
-    await page.getByText("Admin Dashboard").waitFor({ state: "visible", timeout: 15_000 });
+async function capture(page: Page, name: string) {
+  await page.addStyleTag({
+    content: `*, *::before, *::after { transition: none !important; caret-color: transparent !important; }
+      .HintViewer { display: none !important; }`,
+  });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(OUTPUT_DIR, `${name}.png`) });
+}
+
+test.describe("Marketing screenshots", () => {
+  test.describe.configure({ mode: "serial", timeout: 120_000 });
+  test.use({ viewport: VIEWPORT });
+
+  let maya: TestUser;
+  let rafa: TestUser;
+  let workspaceId: string;
+  let architectureId: string;
+  let checkoutId: string;
+
+  test.beforeAll(async () => {
+    maya = await register("Maya Cruz");
+    rafa = await register("Rafa Aguilar");
+    workspaceId = (await createWorkspace(maya.api, "Storefront")).id;
+    await addWorkspaceMember(maya.api, workspaceId, rafa, "editor");
+    for (const name of ["Backend", "Product"]) await createFolder(maya.api, workspaceId, name);
+
+    const board = { workspaceId, appState: {} };
+    for (const { title, elements } of demoDiagrams.diagrams) {
+      await createDiagram(maya.api, { ...board, title: title.split(" — ")[0], elements });
+    }
+    // The title of the board already says it.
+    const elements = heroElements.elements.filter(({ id }) => id !== "title");
+    architectureId = (
+      await createDiagram(maya.api, { ...board, title: "System architecture", elements })
+    ).id;
+
+    const agent = await agentOf(maya.api, workspaceId);
+    const drawn = await agent("draw", {
+      title: "What happens after you press Pay",
+      nodes: [
+        { id: "web", label: "Checkout page", kind: "frontend" },
+        { id: "api", label: "Orders API", kind: "backend" },
+        { id: "db", label: "Orders", kind: "database" },
+        { id: "queue", label: "Payment queue", kind: "queue" },
+        { id: "worker", label: "Payment worker", kind: "backend" },
+        { id: "bank", label: "Card processor", kind: "external" },
+      ],
+      edges: [
+        { from: "web", to: "api", label: "sends the order" },
+        { from: "api", to: "db", label: "saves it as pending" },
+        { from: "api", to: "queue", label: "asks for the payment" },
+        { from: "queue", to: "worker", label: "one at a time" },
+        { from: "worker", to: "bank", label: "charges the card" },
+      ],
+    });
+    checkoutId = /id: (\S+)/.exec(drawn)![1];
+
+    const comment = async (elementId: string, body: string) => {
+      const res = await maya.api.post(`/api/diagrams/${checkoutId}/comments`, {
+        data: { elementId, body },
+      });
+      expect(res.ok(), await res.text()).toBeTruthy();
+    };
+    await comment("bank", "What does the customer see if the card is declined?");
+    const seen = await agent("view", { diagramId: checkoutId });
+    const threadId = /- thread (\S+),/.exec(seen)![1];
+    await agent("edit", {
+      diagramId: checkoutId,
+      nodes: [{ id: "mail", label: "Email to the customer", kind: "external" }],
+      edges: [{ from: "worker", to: "mail", label: "tells the result" }],
+    });
+    await agent("reply", {
+      diagramId: checkoutId,
+      threadId,
+      message:
+        "The page only says that the order is pending. The worker sends an email with the result, so I added it to the board.",
+    });
+  });
+
+  test.afterAll(async () => {
+    await maya.api.dispose();
+    await rafa.api.dispose();
+  });
+
+  // Boards that a person made get their thumbnail when somebody opens them.
+  test("thumbnails", async ({ openAs }) => {
+    const page = await openAs(maya.storageState);
+    const res = await maya.api.get(`/api/diagrams?workspaceId=${workspaceId}`);
+    const { diagrams } = (await res.json()) as { diagrams: { id: string }[] };
+    const board = new BoardPage(page);
+    for (const { id } of diagrams) {
+      await board.open(id);
+      await board.waitForEditorRole();
+      await expect.poll(() => liveSceneIds(page).then((ids) => ids.length)).toBeGreaterThan(0);
+      const spot = await board.canvasPoint(700, 700);
+      await page.mouse.click(spot.x, spot.y);
+      await page.waitForTimeout(2_500);
+    }
+  });
+
+  test("agent", async ({ openAs }) => {
+    const page = await openAs(maya.storageState);
+    await page.setViewportSize(VIEWPORT);
+    const board = new BoardPage(page);
+    await page.goto(`/board/${checkoutId}`);
+    await board.waitForEditorRole();
+    await page.getByRole("button", { name: "Comments" }).first().click();
+    await expect(page.getByText("so I added it to the board")).toBeVisible();
+    await capture(page, "screenshot-agent");
+  });
+
+  test("people", async ({ openAs }) => {
+    const page = await openAs(maya.storageState);
+    const other = await openAs(rafa.storageState);
+    const [board, otherBoard] = [new BoardPage(page), new BoardPage(other)];
+    for (const each of [board, otherBoard]) {
+      await each.page.setViewportSize(VIEWPORT);
+      await each.open(architectureId);
+      await each.waitForEditorRole();
+    }
+    const box = otherBoard.page.locator("canvas.excalidraw__canvas.interactive");
+    await expect(box).toBeVisible();
+
+    const point = async () => {
+      const from = await otherBoard.canvasPoint(520, 690);
+      await other.mouse.move(from.x - 60, from.y);
+      await other.mouse.move(from.x, from.y, { steps: 6 });
+    };
+    await expect.poll(() => liveSceneIds(page).then((ids) => ids.length)).toBeGreaterThan(0);
+    await point();
+    await page.waitForTimeout(1_000);
+    await capture(page, "hero-editor");
+
+    await page.getByRole("button", { name: "Share & Collaborate" }).click();
+    await page.waitForTimeout(800);
+    // The panel takes a part of the canvas, so the drawing goes back to the middle.
+    const middle = await board.canvasPoint(500, 760);
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.wheel(150, 0);
+    await point();
+    await capture(page, "screenshot-collab");
+  });
+
+  for (const [name, code, title] of [
+    ["mermaid", MERMAID, "Order request"],
+    ["plantuml", PLANTUML, "Order model"],
+  ]) {
+    test(`import from ${name}`, async ({ openAs }) => {
+      const page = await openAs(maya.storageState);
+      await page.setViewportSize(VIEWPORT);
+      const { id } = await createDiagram(maya.api, { title, workspaceId });
+      const board = new BoardPage(page);
+      await board.open(id);
+      await board.waitForEditorRole();
+      await page.getByRole("button", { name: "Import from Code" }).click();
+      await page.getByLabel("Diagram code").fill(code);
+      await page.waitForTimeout(1_000);
+      await page.getByRole("button", { name: "Add to Canvas" }).click();
+      await expect.poll(() => liveSceneIds(page).then((ids) => ids.length)).toBeGreaterThan(5);
+      await board.waitUntilSaved();
+
+      const empty = await board.canvasPoint(1000, 780);
+      await page.mouse.click(empty.x, empty.y);
+      await page.keyboard.press("Shift+Digit1");
+      await page.waitForTimeout(1_000);
+
+      // The panel closes after an import. This shows the code beside what came out of it.
+      await page.getByRole("button", { name: "Import from Code" }).click();
+      await page.getByLabel("Diagram code").fill(code);
+      await page.waitForTimeout(1_000);
+      await capture(page, `screenshot-code-import-${name}`);
+    });
+  }
+
+  test("dashboard", async ({ openAs }) => {
+    const page = await openAs(maya.storageState);
+    await page.setViewportSize(VIEWPORT);
+    await page.goto("/dashboard");
+    await expect(page.getByText("What happens after you press Pay")).toBeVisible();
     await page.waitForLoadState("networkidle");
-    await stabilizePage(page);
-    await page.screenshot({ path: path.join(OUTPUT_DIR, "screenshot-admin.png") });
-    await adminContext.close();
+    await capture(page, "screenshot-dashboard");
+  });
+
+  test("admin", async ({ openAs }) => {
+    const admin = await loginApi(ADMIN_USER.email, ADMIN_USER.password);
+    const page = await openAs(await admin.storageState());
+    await admin.dispose();
+    await page.setViewportSize(VIEWPORT);
+    await page.goto("/settings?tab=admin-overview");
+    await expect(page.getByText("Admin Dashboard")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await capture(page, "screenshot-admin");
   });
 });
