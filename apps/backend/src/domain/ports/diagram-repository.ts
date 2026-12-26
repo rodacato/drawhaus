@@ -36,7 +36,11 @@ export interface DiagramRepository {
   updateThumbnail(id: string, thumbnail: string): Promise<void>;
   /** Does nothing when the thumbnail is no longer `previous`: somebody saved a newer one. */
   replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void>;
-  search(userId: string, query: string): Promise<Diagram[]>;
+  /**
+   * Those with the query in the title, and then those with it in a text on the board. It does not
+   * tell apart case, accents or line breaks.
+   */
+  search(userId: string, query: string, workspaceId?: string): Promise<Diagram[]>;
   /** For good, with all that hangs from it. */
   delete(id: string): Promise<void>;
 

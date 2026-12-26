@@ -186,7 +186,7 @@ export function Dashboard() {
               <input
                 className="w-full rounded-xl border border-border bg-surface py-2.5 pl-11 pr-4 text-sm text-text-primary outline-none transition placeholder:text-text-muted focus:ring-2 focus:ring-primary/20"
                 type="search"
-                placeholder="Search diagrams, folders, or contributors..."
+                placeholder="Search titles and the text on your boards..."
                 value={sidebarSearch}
                 onChange={(e) => setSidebarSearch(e.target.value)}
               />

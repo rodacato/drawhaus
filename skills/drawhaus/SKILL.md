@@ -48,7 +48,7 @@ Give the URL, and two or three sentences with what to look at. Do not describe t
 
 ## When the board already exists
 
-- Keep to one board for each subject. `find` it by its title before you draw another about the same thing.
+- Keep to one board for each subject. `find` it by its title or a text on it before you draw another about the same thing.
 - Call `view` first. The person may have moved, added or written something, and it counts.
 - `draw` and `edit` answer with a "Hard to read" list when shapes overlap, a text does not fit or an arrow goes through a shape. Fix what is yours, and leave what a person placed by hand unless they ask.
 - Call `image` when the words of `view` are not enough, such as a sketch made by hand, or after several edits, to check that nothing overlaps.

@@ -6,6 +6,12 @@ import { InMemorySceneRepository } from "./in-memory-scene-repository";
 import { InMemorySnapshotRepository } from "./in-memory-snapshot-repository";
 import { InMemoryWorkspaceRepository } from "./in-memory-workspace-repository";
 
+type BoardText = { isDeleted?: boolean; originalText?: string; text?: string; name?: string };
+
+function plain(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").toLowerCase();
+}
+
 export class InMemoryDiagramRepository implements DiagramRepository {
   store: Diagram[] = [];
   trashed: TrashedDiagram[] = [];
@@ -153,11 +159,18 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     }
   }
 
-  async search(userId: string, query: string): Promise<Diagram[]> {
-    const lower = query.toLowerCase();
-    return this.store.filter(
-      (d) => this.canSee(d, userId) && d.title.toLowerCase().includes(lower),
-    );
+  async search(userId: string, query: string, workspaceId?: string): Promise<Diagram[]> {
+    const has = (text: string) => plain(text).includes(plain(query));
+    const visible = await this.findByUser(userId, undefined, workspaceId);
+    const inTitle = visible.filter((d) => has(d.title));
+    const onBoard = visible.filter((d) => {
+      const scenes = this.scenes.store.filter((s) => s.diagramId === d.id);
+      const elements = scenes.length > 0 ? scenes.flatMap((s) => s.elements) : d.elements;
+      return (elements as BoardText[]).some(
+        (el) => !el.isDeleted && has(el.originalText ?? el.text ?? el.name ?? ""),
+      );
+    });
+    return [...new Set([...inTitle, ...onBoard])];
   }
 
   async updateThumbnail(id: string, thumbnail: string): Promise<void> {

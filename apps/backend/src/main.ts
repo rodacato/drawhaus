@@ -417,6 +417,7 @@ app.use(
       get: useCases.getDiagram,
       image: useCases.getDiagramImage,
       list: useCases.listDiagrams,
+      search: useCases.searchDiagrams,
       openComments: useCases.listOpenComments,
       reply: useCases.replyComment,
     },

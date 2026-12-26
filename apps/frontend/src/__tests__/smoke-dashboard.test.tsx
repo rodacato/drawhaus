@@ -25,6 +25,6 @@ vi.mock("@/api/workspaces", () => ({
 describe("Dashboard — smoke (render without crashing)", () => {
   test("renders the search field", async () => {
     renderWithProviders(<Dashboard />);
-    await waitFor(() => expect(screen.getByPlaceholderText(/search diagrams/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByPlaceholderText(/search titles/i)).toBeTruthy());
   });
 });

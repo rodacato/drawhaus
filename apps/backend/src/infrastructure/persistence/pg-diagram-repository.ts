@@ -50,9 +50,12 @@ function trashedToDomain(row: TrashedRow): TrashedDiagram {
   return { ...toDomain(row), deletedAt: new Date(row.deleted_at) };
 }
 
-function escapeLike(str: string): string {
-  return str.replaceAll(/[%_\\]/g, String.raw`\$&`);
-}
+/** Without case, accents or line breaks: the editor breaks a long label in lines. */
+const plain = (sql: string) =>
+  String.raw`regexp_replace(regexp_replace(lower(normalize(${sql}, NFD)), '[\u0300-\u036f]', '', 'g'), '\s+', ' ', 'g')`;
+
+/** Whether an expression has the second parameter of the query in it, taken literally. */
+const contains = (sql: string) => `strpos(${plain(sql)}, ${plain("$2")}) > 0`;
 
 /** d.col alias helper */
 const D_COLS = COLS.split(", ")
@@ -302,16 +305,28 @@ export class PgDiagramRepository implements DiagramRepository {
     ]);
   }
 
-  async search(userId: string, query: string): Promise<Diagram[]> {
+  async search(userId: string, query: string, workspaceId?: string): Promise<Diagram[]> {
     const { rows } = await pool.query<DiagramRow>(
-      `SELECT DISTINCT ${D_COLS}
+      `SELECT ${D_COLS}
        FROM diagrams d
        LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
-       WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL) AND d.title ILIKE $2
+       CROSS JOIN LATERAL (SELECT ${contains("d.title")} AS in_title) found
+       WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
          AND d.deleted_at IS NULL
-       ORDER BY d.updated_at DESC LIMIT 50`,
-      [userId, `%${escapeLike(query)}%`],
+         AND ($3::uuid IS NULL OR d.workspace_id = $3)
+         AND (found.in_title OR EXISTS (
+           SELECT 1
+           FROM (
+             SELECT s.elements FROM scenes s WHERE s.diagram_id = d.id
+             UNION ALL
+             SELECT d.elements WHERE NOT EXISTS (SELECT 1 FROM scenes s WHERE s.diagram_id = d.id)
+           ) board, jsonb_array_elements(board.elements) el
+           WHERE el->>'isDeleted' IS DISTINCT FROM 'true'
+             AND ${contains("COALESCE(el->>'originalText', el->>'text', el->>'name', '')")}
+         ))
+       ORDER BY found.in_title DESC, d.updated_at DESC LIMIT 50`,
+      [userId, query, workspaceId ?? null],
     );
     return rows.map(toDomain);
   }
