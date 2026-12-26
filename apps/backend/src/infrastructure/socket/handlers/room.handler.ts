@@ -40,6 +40,8 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
       const cookieHeader = socket.handshake.headers.cookie;
       const token = cookieHeader ? (parseCookie(cookieHeader)[config.cookieName] ?? null) : null;
 
+      // Joined before the lookup, so a deletion that commits after it still finds this socket.
+      await socket.join(accessRoom({ kind: "diagram", diagramId: roomId }));
       const result = await useCases.joinRoom.execute(token, roomId);
 
       socket.data.userId = result.user.id;
@@ -81,6 +83,9 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
         users: await getRoomPresenceUsers(io, roomId),
       });
     } catch (error: unknown) {
+      if (!socket.rooms.has(roomId)) {
+        await socket.leave(accessRoom({ kind: "diagram", diagramId: roomId }));
+      }
       logger.error({ err: error }, "join-room failed");
       socket.emit("room-error", { message: "Join failed" });
     }
@@ -91,6 +96,8 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
       const name = (guestName ?? "").trim().slice(0, 50) || "Guest";
       // Joined before the lookup, so a revoke that commits after it still finds this socket.
       await socket.join(accessRoom({ kind: "share-link", shareToken }));
+      const diagramId = await useCases.joinRoomGuest.diagramOf(shareToken);
+      if (diagramId) await socket.join(accessRoom({ kind: "diagram", diagramId }));
       const result = await useCases.joinRoomGuest.execute(shareToken);
 
       const roomId = result.diagramId;

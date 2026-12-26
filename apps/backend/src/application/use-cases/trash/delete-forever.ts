@@ -14,6 +14,7 @@ export class DeleteForeverUseCase {
     const diagram = await this.diagrams.findTrashed(diagramId);
     if (!diagram) throw new NotFoundError("Diagram");
     await requireDeleteAccess(this.workspaces, diagram, userId);
-    await this.diagrams.delete(diagramId);
+    // Somebody may have restored it since.
+    if (!(await this.diagrams.deleteTrashed(diagramId))) throw new NotFoundError("Diagram");
   }
 }

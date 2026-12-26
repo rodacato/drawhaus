@@ -17,8 +17,7 @@ export function accessRoom(credential: AccessRevoked): string {
     case "share-link":
       return `access:share-link:${digest(credential.shareToken)}`;
     case "diagram":
-      // The room of the board itself: everybody who has it open.
-      return credential.diagramId;
+      return `access:diagram:${credential.diagramId}`;
   }
 }
 

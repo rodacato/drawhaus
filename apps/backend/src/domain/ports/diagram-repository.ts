@@ -46,6 +46,8 @@ export interface DiagramRepository {
 
   trash(id: string): Promise<void>;
   restore(id: string): Promise<void>;
+  /** For good, and only while it is in the trash. False when it is not there any more. */
+  deleteTrashed(id: string): Promise<boolean>;
   findTrashed(id: string): Promise<TrashedDiagram | null>;
   /** Those that the user can restore, the last deleted first. */
   listTrashed(userId: string): Promise<TrashedDiagram[]>;

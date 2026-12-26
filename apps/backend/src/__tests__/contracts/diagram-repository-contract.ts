@@ -68,6 +68,21 @@ export const diagramRepositoryContract: ContractCase[] = [
     },
   },
   {
+    name: "deleteTrashed: deletes from the trash, and never what was restored",
+    run: async (f) => {
+      const { id } = await f.repo.create({ title: "D", ownerId: await f.createUser() });
+      await f.repo.trash(id);
+      await f.repo.restore(id);
+
+      assert.equal(await f.repo.deleteTrashed(id), false);
+      assert.ok(await f.repo.findById(id));
+
+      await f.repo.trash(id);
+      assert.equal(await f.repo.deleteTrashed(id), true);
+      assert.equal(await f.repo.findTrashed(id), null);
+    },
+  },
+  {
     name: "listTrashed: only for the owner and the admins of the workspace",
     run: async (f) => {
       const [owner, admin, editor] = [
