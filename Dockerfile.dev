@@ -1,0 +1,28 @@
+# The development stack of docker-compose.yml. Production uses the Dockerfile of each app.
+FROM node:26.15.0-slim
+WORKDIR /app
+
+# For backups: pg_dump of the server's major, and Debian only has a newer one. The fonts are for board images.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates postgresql-common fonts-dejavu-core fonts-noto-color-emoji \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && apt-get install -y --no-install-recommends postgresql-client-16 \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /data/backups && chown -R node:node /app /data
+USER node
+
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node apps/backend/package.json apps/backend/
+COPY --chown=node:node apps/frontend/package.json apps/frontend/
+COPY --chown=node:node packages/helpers/package.json packages/helpers/
+COPY --chown=node:node packages/board-image/package.json packages/board-image/
+COPY --chown=node:node packages/mermaid-to-excalidraw/package.json packages/mermaid-to-excalidraw/
+COPY --chown=node:node packages/plantuml-to-excalidraw/package.json packages/plantuml-to-excalidraw/
+COPY --chown=node:node e2e/package.json e2e/
+RUN npm ci
+
+COPY --chown=node:node packages/ packages/
+RUN npm run build:packages
+
+COPY --chown=node:node apps/ apps/

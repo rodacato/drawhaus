@@ -11,7 +11,7 @@ const sentryProject = process.env.SENTRY_PROJECT;
 const sentryRelease = process.env.VITE_SENTRY_RELEASE ?? process.env.SENTRY_RELEASE;
 const uploadSourcemaps = Boolean(sentryAuth && sentryOrg && sentryProject);
 
-const apiUrl = `http://localhost:${process.env.API_PORT ?? "4000"}`;
+const apiUrl = `http://${process.env.API_PROXY_HOST ?? "localhost"}:${process.env.API_PORT ?? "4000"}`;
 
 // Must match window.EXCALIDRAW_ASSET_PATH (src/lib/excalidraw-assets.ts) + "fonts".
 const EXCALIDRAW_FONTS_ROUTE = "/excalidraw/fonts";

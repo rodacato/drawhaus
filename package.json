@@ -11,12 +11,14 @@
     "e2e"
   ],
   "scripts": {
+    "predev": "npm run build:packages",
     "dev": "concurrently -n fe,be -c blue,green \"npm run dev --workspace=frontend\" \"npm run dev --workspace=backend\"",
     "dev:frontend": "npm run dev --workspace=frontend",
     "dev:backend": "npm run dev --workspace=backend",
     "lint": "npm run lint --workspace=frontend && npm run lint --workspace=backend",
     "format": "git ls-files -z --cached --others --exclude-standard | xargs -0 prettier --ignore-unknown --no-error-on-unmatched-pattern --write",
     "format:check": "git ls-files -z --cached --others --exclude-standard | xargs -0 prettier --ignore-unknown --no-error-on-unmatched-pattern --check",
+    "build:packages": "npm run build --workspace=@drawhaus/helpers && npm run build --workspace=@drawhaus/plantuml-to-excalidraw && npm run build --workspace=@drawhaus/mermaid-to-excalidraw && npm run build --workspace=@drawhaus/board-image",
     "build": "npm run build --workspace=frontend && npm run build --workspace=backend",
     "typecheck": "npm run typecheck --workspace=frontend && npm run typecheck --workspace=backend && npm run typecheck --workspace=@drawhaus/helpers && npm run typecheck --workspace=@drawhaus/mermaid-to-excalidraw && npm run typecheck --workspace=@drawhaus/board-image && npm run typecheck --workspace=@drawhaus/plantuml-to-excalidraw",
     "test": "npm run test --workspace=frontend && npm run test --workspace=backend && npm run test:packages",

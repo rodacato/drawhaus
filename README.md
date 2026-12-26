@@ -70,7 +70,7 @@ cp .env.example .env   # optional — defaults work out of the box
 docker compose up
 ```
 
-Then open **http://localhost:5173** and follow the `/setup` wizard to create the first admin.
+Then open **http://localhost:5173**, press **Get Started** and create the first admin.
 
 **See [GETTING_STARTED.md](GETTING_STARTED.md) for the full guide** — all three run paths
 (Docker Compose, Dev Container, bare metal), enabling social login, a first-run check, and
@@ -139,6 +139,8 @@ troubleshooting.
 | `npm run dev:frontend`                             | Frontend only (Vite on :5173)                                                |
 | `npm run dev:backend`                              | Backend only (Express on :4000)                                              |
 | `npm run build`                                    | Production build (both workspaces)                                           |
+| `npm run build:packages`                           | Build `packages/*`, which both apps import (`npm run dev` does it first)     |
+| `node bin/check-install.mjs`                       | On an empty install: first admin, API key and a diagram drawn over MCP       |
 | `npm run lint`                                     | Lint all workspaces                                                          |
 | `npm run typecheck`                                | Type-check all workspaces                                                    |
 | `npm test --workspace=backend`                     | Run backend unit & integration tests                                         |

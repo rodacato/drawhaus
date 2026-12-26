@@ -1,42 +1,48 @@
+# After a change in packages/, in the dependencies or a git pull: docker compose up --build
+x-app: &app
+  image: drawhaus-dev
+  build:
+    context: .
+    dockerfile: Dockerfile.dev
+
 services:
   frontend:
-    build:
-      context: ./apps/frontend
+    <<: *app
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
     volumes:
-      - ./apps/frontend:/app
-      - /app/node_modules
+      - ./apps/frontend/src:/app/apps/frontend/src
+      - ./apps/frontend/public:/app/apps/frontend/public
     ports:
       - "5173:5173"
     environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:4300}
-      VITE_WS_URL: ${VITE_WS_URL:-http://localhost:4300}
+      # Vite passes /api, /mcp and the socket to the backend, so the browser needs one address.
+      API_PROXY_HOST: backend
       VITE_GOOGLE_API_KEY: ${VITE_GOOGLE_API_KEY:-}
-    command: npm run dev
+    command: npm run dev:frontend
 
   backend:
-    build:
-      context: ./apps/backend
-      target: dev
+    <<: *app
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
-      - ./apps/backend:/app
-      - /app/node_modules
-      - /app/dist
+      - ./apps/backend/src:/app/apps/backend/src
+      - backups:/data/backups
     ports:
       - "4300:4000"
     environment:
-      PORT: ${PORT:-4000}
+      # Fixed, because the addresses in .env can be the ones for running without containers.
+      PORT: 4000
+      POSTGRES_DB: ${POSTGRES_DB:-drawhaus}
+      POSTGRES_USER: ${POSTGRES_USER:-drawhaus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drawhaus}
+      REDIS_URL: redis://redis:6379
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
-      DATABASE_URL: ${DATABASE_URL:-postgres://drawhaus:drawhaus@db:5432/drawhaus}
       SESSION_SECRET: ${SESSION_SECRET:-dev-secret}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
@@ -49,12 +55,35 @@ services:
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
-    command: npm run dev
+    working_dir: /app/apps/backend
+    # Encoded here, because a password can have characters that break a URL.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        encode() { node -p 'encodeURIComponent(process.argv[1])' -- "$$1"; }
+        user=$$(encode "$$POSTGRES_USER")
+        password=$$(encode "$$POSTGRES_PASSWORD")
+        name=$$(encode "$$POSTGRES_DB")
+        export DATABASE_URL="postgres://$$user:$$password@db:5432/$$name"
+        exec npx tsx watch src/main.ts
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 40
 
   redis:
     image: redis:7-alpine
     ports:
-      - "6479:6379"
+      - "127.0.0.1:6479:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -68,14 +97,15 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-drawhaus}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drawhaus}
     ports:
-      - "5643:5432"
+      - "127.0.0.1:5643:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U drawhaus -d drawhaus"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-drawhaus} -d ${POSTGRES_DB:-drawhaus}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
 volumes:
   pgdata:
+  backups:

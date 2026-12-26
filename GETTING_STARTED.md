@@ -26,8 +26,11 @@ docker compose up
 ```
 
 Open **`http://localhost:5173`**. The Vite dev server proxies `/api` and `/socket.io` to the
-backend, so `:5173` is the only URL you need. (The backend is also exposed directly on
+backend, and `/mcp` for agents too, so `:5173` is the only URL you need. (The backend is also exposed directly on
 `:4300` → internal `4000`; Postgres on `:5643`, Redis on `:6479`.)
+
+The source of both apps is mounted, so an edit reloads on its own. After a `git pull`, or a change
+in `packages/` or in the dependencies, build the image again: `docker compose up --build`.
 
 ## Path 2 — Dev Container
 
@@ -50,7 +53,7 @@ the backend uses an in-memory Socket.IO adapter).
 ```bash
 git clone https://github.com/rodacato/drawhaus.git
 cd drawhaus
-bin/setup        # copies .env, installs dependencies
+bin/setup        # creates .env, installs dependencies, builds packages/
 npm run dev
 ```
 
@@ -59,8 +62,8 @@ Open **`http://localhost:5173`** (backend on `:4000`). If your Postgres isn't at
 
 ## First run
 
-On first visit you're redirected to `/setup` to create the first admin account. After that you
-can sign in with that account; Google/GitHub login appear only if you set their OAuth keys.
+Press **Get Started**. With no users yet, it takes you to `/setup` to create the first admin
+account. After that you can sign in with that account; Google/GitHub login appear only if you set their OAuth keys.
 
 ## Enabling social login (optional)
 
