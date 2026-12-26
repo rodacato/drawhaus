@@ -39,7 +39,8 @@ const CLIENT_EVENTS = [
   "release-edit-lock",
   "raise-hand",
   "lower-hand",
-  "cursor-move",
+  "pointer-move",
+  "selection-change",
   "viewport-update",
   "request-viewport",
   "comment-create",
@@ -206,18 +207,53 @@ describe("socket handlers — valid payloads keep their behavior", () => {
     ]);
   });
 
-  it("cursor-move is relayed for a joined room and dropped for any other", async () => {
+  it("a pointer is relayed for a joined room and dropped for any other", async () => {
     const h = setup();
     const { user, diagram } = await joinAsOwner(h);
 
-    await h.socket.receive("cursor-move", { roomId: diagram.id, x: 1, y: 2 });
-    await h.socket.receive("cursor-move", { roomId: "not-joined", x: 3, y: 4 });
+    const move = {
+      pointer: { x: 1, y: 2, tool: "laser" },
+      button: "down",
+      samples: [{ t: 5, x: 1, y: 2 }],
+    };
 
-    assert.deepEqual(eventsNamed(h.socket.broadcasts, "cursor-moved"), [
+    await h.socket.receive("pointer-move", { roomId: diagram.id, ...move, volatile: false });
+    await h.socket.receive("pointer-move", { roomId: diagram.id, ...move, volatile: true });
+    await h.socket.receive("pointer-move", { roomId: "not-joined", ...move, volatile: true });
+
+    const relayed = {
+      room: diagram.id,
+      event: "pointer-moved",
+      payload: { userId: user.id, ...move },
+    };
+    assert.deepEqual(eventsNamed(h.socket.broadcasts, "pointer-moved"), [relayed, relayed]);
+  });
+
+  it("a flood of pointers that ask not to be lost ends as plain movement", async () => {
+    const h = setup();
+    const { diagram } = await joinAsOwner(h);
+    const move = { pointer: { x: 1, y: 2, tool: "pointer" }, button: "up", samples: [] };
+
+    for (let i = 0; i < 40; i += 1) {
+      await h.socket.receive("pointer-move", { roomId: diagram.id, ...move, volatile: false });
+    }
+
+    assert.equal(eventsNamed(h.socket.broadcasts, "pointer-moved").length, 40);
+    assert.equal(h.socket.volatileUses, 10);
+  });
+
+  it("a selection is relayed for a joined room and dropped for any other", async () => {
+    const h = setup();
+    const { user, diagram } = await joinAsOwner(h);
+
+    await h.socket.receive("selection-change", { roomId: diagram.id, elementIds: ["a"] });
+    await h.socket.receive("selection-change", { roomId: "not-joined", elementIds: ["b"] });
+
+    assert.deepEqual(eventsNamed(h.socket.broadcasts, "selection-changed"), [
       {
         room: diagram.id,
-        event: "cursor-moved",
-        payload: { userId: user.id, name: "Owner", x: 1, y: 2 },
+        event: "selection-changed",
+        payload: { userId: user.id, elementIds: ["a"] },
       },
     ]);
   });

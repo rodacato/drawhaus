@@ -1,11 +1,6 @@
-import type {
-  SaveState,
-  ConnectionState,
-  CursorInfo,
-  ExcalidrawApi,
-  PresenceUserWithSelf,
-} from "@/lib/types";
+import type { SaveState, ConnectionState, ExcalidrawApi, PresenceUserWithSelf } from "@/lib/types";
 import type { BoardFiles } from "@/lib/board-files";
+import type { ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 
 export type JoinMode =
@@ -35,7 +30,6 @@ export type CollaborationState = {
   connectionState: ConnectionState;
   connectionError: string | null;
   presenceUsers: PresenceUserWithSelf[];
-  cursors: Record<string, CursorInfo>;
   userRole: string | null;
   followingUserId: string | null;
   setFollowingUserId: (id: string | null) => void;
@@ -55,8 +49,11 @@ export type CollaborationState = {
   boardFiles: BoardFiles;
   socketRef: React.MutableRefObject<import("socket.io-client").Socket | null>;
   onExcalidrawApi: (api: ExcalidrawApi | null) => void;
+  editorPresence: Pick<
+    ExcalidrawProps,
+    "onInitialize" | "isCollaborating" | "onPointerUpdate" | "onUserFollow" | "userToFollow"
+  >;
   onChange: (elements: readonly unknown[], appState: Record<string, unknown>) => void;
-  onPointerMove: (e: { clientX: number; clientY: number }) => void;
   // Edit lock
   editLockHolder: LockHolderInfo | null;
   hasEditLock: boolean;

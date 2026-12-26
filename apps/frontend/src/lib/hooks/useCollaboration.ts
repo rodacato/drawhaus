@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { OnUserFollowedPayload, SocketId } from "@excalidraw/excalidraw/types";
 import { applyRemoteScene, type ExcalidrawApi } from "@/lib/excalidraw";
 import { BoardFiles } from "@/lib/board-files";
 import { SceneSync } from "@/lib/scene-sync";
@@ -74,10 +75,11 @@ export function useCollaboration({
       appState: {
         ...appState,
         ...canvasPrefs,
-        collaborators: new Map(),
       },
     };
   }, [initialElements, initialAppState, cacheKey, canvasPrefs]);
+
+  const [editorReady, setEditorReady] = useState(false);
 
   /* ─── 1. Socket connection ─── */
   const { socketRef, socketGeneration, connectionState, connectionError, userRole, selfUserId } =
@@ -113,22 +115,13 @@ export function useCollaboration({
     boardFiles,
   });
 
-  // Wrap onChange to reset lock countdown on each edit
-  const onChange = useCallback(
-    (elements: readonly unknown[], appState: Record<string, unknown>) => {
-      touchCountdown();
-      rawOnChange(elements, appState);
-    },
-    [rawOnChange, touchCountdown],
-  );
-
   /* ─── 4. Presence ─── */
   const {
     presenceUsers,
-    cursors,
     followingUserId,
     setFollowingUserId,
-    onPointerMove,
+    onPointerUpdate,
+    onSelectionChange,
     raisedHands,
     raiseHand,
     lowerHand,
@@ -141,7 +134,18 @@ export function useCollaboration({
     followingUserIdRef,
     followedViewportRef,
     selfUserId,
+    editorReady,
   });
+
+  // Wrap onChange to reset lock countdown on each edit
+  const onChange = useCallback(
+    (elements: readonly unknown[], appState: Record<string, unknown>) => {
+      touchCountdown();
+      onSelectionChange(appState);
+      rawOnChange(elements, appState);
+    },
+    [rawOnChange, touchCountdown, onSelectionChange],
+  );
 
   /* ─── 5. Scene manager ─── */
   const { activeSceneId } = useSceneManager({
@@ -159,6 +163,21 @@ export function useCollaboration({
   // Passed to Excalidraw as a prop: it applies at mount and on every change, whenever the
   // lazily loaded canvas and the room join happen to finish.
   const viewModeEnabled = !canEdit || followingUserId !== null;
+
+  /** What the editor needs to show the others, and to tell them about this person. */
+  const editorPresence = useMemo(() => {
+    const followed = presenceUsers.find((u) => u.userId === followingUserId);
+    return {
+      onInitialize: () => setEditorReady(true),
+      isCollaborating: presenceUsers.length > 1,
+      onPointerUpdate,
+      onUserFollow: ({ userToFollow, action }: OnUserFollowedPayload) =>
+        setFollowingUserId(action === "FOLLOW" ? userToFollow.socketId : null),
+      userToFollow: followed
+        ? { socketId: followed.userId as SocketId, username: followed.name }
+        : null,
+    };
+  }, [presenceUsers, followingUserId, onPointerUpdate, setFollowingUserId]);
 
   /* ─── excalidraw API init ─── */
   const onExcalidrawApi = useCallback((excalidrawApi: ExcalidrawApi | null) => {
@@ -178,7 +197,6 @@ export function useCollaboration({
     connectionError,
     selfUserId,
     presenceUsers,
-    cursors,
     userRole,
     followingUserId,
     setFollowingUserId,
@@ -195,8 +213,8 @@ export function useCollaboration({
     boardFiles,
     socketRef,
     onExcalidrawApi,
+    editorPresence,
     onChange,
-    onPointerMove,
     flushSave,
     // Edit lock
     editLockHolder: editLock.editLockHolder,

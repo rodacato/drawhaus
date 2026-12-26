@@ -10,30 +10,17 @@ import {
 } from "./_helpers/mock-socket";
 import type { Socket } from "socket.io-client";
 
-type RafEntry = { id: number; cb: FrameRequestCallback };
-const rafQueue: RafEntry[] = [];
-let nextRafId = 1;
-
-function installRafStub() {
-  rafQueue.length = 0;
-  nextRafId = 1;
-  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
-    const id = nextRafId++;
-    rafQueue.push({ id, cb });
-    return id;
-  });
-  vi.stubGlobal("cancelAnimationFrame", (id: number) => {
-    const idx = rafQueue.findIndex((e) => e.id === id);
-    if (idx >= 0) rafQueue.splice(idx, 1);
-  });
-}
-
-function flushRaf() {
-  // Drain all pending rAF callbacks; the hook re-schedules itself so we only
-  // drain one batch per call to avoid an infinite loop.
-  const pending = rafQueue.splice(0);
-  for (const { cb } of pending) cb(0);
-}
+// Excalidraw does not load in jsdom; e2e covers the real one.
+vi.mock("@excalidraw/excalidraw", () => ({
+  PointerBatcher: class {
+    constructor(private readonly send: (batch: unknown, delivery: { volatile: boolean }) => void) {}
+    push(pointer: unknown, button: string) {
+      this.send({ pointer, button, samples: [] }, { volatile: button === "up" });
+    }
+    stop() {}
+    reset() {}
+  },
+}));
 
 type RenderOpts = {
   socket: MockSocket;
@@ -64,6 +51,7 @@ function renderPresence(opts: RenderOpts) {
         followingUserIdRef,
         followedViewportRef,
         selfUserId: opts.selfUserId ?? "self-user",
+        editorReady: true,
       }),
     ),
   };
@@ -73,7 +61,6 @@ describe("usePresence", () => {
   let socket: MockSocket;
 
   beforeEach(() => {
-    installRafStub();
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     });
@@ -82,14 +69,11 @@ describe("usePresence", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
-    rafQueue.length = 0;
   });
 
-  test("starts with empty presence and no cursors", () => {
+  test("starts with empty presence and nobody raising a hand", () => {
     const { result } = renderPresence({ socket });
     expect(result.current.presenceUsers).toEqual([]);
-    expect(result.current.cursors).toEqual({});
     expect(result.current.followingUserId).toBeNull();
     expect(result.current.raisedHands.size).toBe(0);
     expect(result.current.isHandRaised).toBe(false);
@@ -110,71 +94,100 @@ describe("usePresence", () => {
     expect(result.current.presenceUsers.find((u) => u.userId === "u2")?.isSelf).toBe(false);
   });
 
-  test("cursor-moved adds entry; rAF flush propagates to state", () => {
-    const { result } = renderPresence({ socket });
-    act(() => {
-      triggerSocketEvent(socket, "cursor-moved", { userId: "u2", name: "B", x: 10, y: 20 });
-    });
-    act(() => {
-      flushRaf();
-    });
-    expect(result.current.cursors["u2"]).toMatchObject({ name: "B", x: 10, y: 20 });
-  });
+  const others = (api: ReturnType<typeof createExcalidrawApiStub>) =>
+    (api.updateScene.mock.lastCall![0] as unknown as { collaborators: Map<string, unknown> })
+      .collaborators;
 
-  test("cursor-left removes the cursor entry", () => {
-    const { result } = renderPresence({ socket });
+  test("tells the editor about everybody else, with what they have selected", () => {
+    const { api } = renderPresence({ socket, selfUserId: "me" });
     act(() => {
-      triggerSocketEvent(socket, "cursor-moved", { userId: "u2", name: "B", x: 1, y: 1 });
+      triggerSocketEvent(socket, "room-presence", {
+        users: [
+          { userId: "me", name: "Me" },
+          { userId: "u2", name: "B" },
+        ],
+      });
+      triggerSocketEvent(socket, "selection-changed", { userId: "u2", elementIds: ["box"] });
     });
-    act(() => {
-      flushRaf();
+    expect([...others(api).keys()]).toEqual(["u2"]);
+    expect(others(api).get("u2")).toMatchObject({
+      username: "B",
+      selectedElementIds: { box: true },
+      userState: "active",
     });
-    expect(result.current.cursors["u2"]).toBeDefined();
     act(() => {
       triggerSocketEvent(socket, "cursor-left", { userId: "u2" });
     });
-    act(() => {
-      flushRaf();
-    });
-    expect(result.current.cursors["u2"]).toBeUndefined();
+    expect(others(api).get("u2")).toMatchObject({ selectedElementIds: {} });
   });
 
-  test("stale cursors are cleaned up after 5s", () => {
-    const { result } = renderPresence({ socket });
+  test("moves the cursor of others, and not one for another tab of the same person", () => {
+    const { api } = renderPresence({ socket, selfUserId: "me" });
+    const update = { pointer: { x: 10, y: 20, tool: "laser" }, button: "down", samples: [] };
     act(() => {
-      triggerSocketEvent(socket, "cursor-moved", { userId: "u2", name: "B", x: 0, y: 0 });
+      triggerSocketEvent(socket, "pointer-moved", { userId: "u2", ...update });
+      triggerSocketEvent(socket, "pointer-moved", { userId: "me", ...update });
     });
-    act(() => {
-      flushRaf();
-    });
-    expect(result.current.cursors["u2"]).toBeDefined();
-    act(() => {
-      vi.advanceTimersByTime(6000);
-    });
-    act(() => {
-      flushRaf();
-    });
-    expect(result.current.cursors["u2"]).toBeUndefined();
+    expect(api.updateCollaboratorPointer.mock.calls).toEqual([["u2", update]]);
   });
 
-  test("onPointerMove throttles cursor-move emissions", () => {
+  test("shows somebody as idle after a minute without moving, and active again after", () => {
+    const { api } = renderPresence({ socket });
+    const move = { userId: "u2", pointer: { x: 0, y: 0, tool: "pointer" }, button: "up" };
+    act(() => {
+      triggerSocketEvent(socket, "room-presence", { users: [{ userId: "u2", name: "B" }] });
+      triggerSocketEvent(socket, "pointer-moved", move);
+    });
+    act(() => {
+      vi.advanceTimersByTime(65_000);
+    });
+    expect(others(api).get("u2")).toMatchObject({ userState: "idle" });
+    act(() => {
+      triggerSocketEvent(socket, "pointer-moved", move);
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(others(api).get("u2")).toMatchObject({ userState: "active" });
+  });
+
+  test("sends the pointer in the coordinates of the drawing, and only movement may be lost", async () => {
     const { result } = renderPresence({ socket });
-    act(() => {
-      result.current.onPointerMove({ clientX: 1, clientY: 1 });
+    await act(async () => {
+      await vi.dynamicImportSettled();
     });
+    const pointer = { x: 7, y: 8, tool: "pointer" as const };
     act(() => {
-      result.current.onPointerMove({ clientX: 2, clientY: 2 });
+      result.current.onPointerUpdate({ pointer, button: "up", pointersMap: new Map() });
+      result.current.onPointerUpdate({ pointer, button: "down", pointersMap: new Map() });
     });
-    const moves = socket.emit.mock.calls.filter((c) => c[0] === "cursor-move");
-    expect(moves.length).toBe(1);
+    const sent = { roomId: "diag-1", pointer, samples: [] };
+    expect(socket.volatile.emit.mock.calls).toEqual([
+      ["pointer-move", { ...sent, button: "up", volatile: true }],
+    ]);
+    expect(socket.emit.mock.calls).toEqual([
+      ["pointer-move", { ...sent, button: "down", volatile: false }],
+    ]);
+  });
+
+  test("sends the selection once it settles, and not again while it is the same", () => {
+    const { result } = renderPresence({ socket });
+    const select = (...ids: string[]) =>
+      act(() => {
+        result.current.onSelectionChange({
+          selectedElementIds: Object.fromEntries(ids.map((id) => [id, true])),
+        });
+      });
+    select("a");
+    select("a", "b");
     act(() => {
-      vi.advanceTimersByTime(50);
+      vi.advanceTimersByTime(100);
     });
+    select("a", "b");
     act(() => {
-      result.current.onPointerMove({ clientX: 3, clientY: 3 });
+      vi.advanceTimersByTime(100);
     });
-    const movesAfter = socket.emit.mock.calls.filter((c) => c[0] === "cursor-move");
-    expect(movesAfter.length).toBe(2);
+    expect(socket.emit.mock.calls).toEqual([
+      ["selection-change", { roomId: "diag-1", elementIds: ["a", "b"] }],
+    ]);
   });
 
   test("setFollowingUserId updates state and emits request-viewport; clearing it nulls followedViewportRef", () => {
@@ -230,7 +243,9 @@ describe("usePresence", () => {
         zoom: 2,
       });
     });
-    expect(api.updateScene).not.toHaveBeenCalled();
+    expect(api.updateScene).not.toHaveBeenCalledWith(
+      expect.objectContaining({ appState: expect.anything() }),
+    );
     act(() => {
       triggerSocketEvent(socket, "viewport-updated", {
         userId: "u-target",

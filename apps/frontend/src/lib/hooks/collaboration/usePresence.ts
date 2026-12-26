@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Socket } from "socket.io-client";
-import { CURSOR_THROTTLE_MS } from "@/lib/collaboration";
-import { isCursorStale } from "@/lib/save-state";
-import type { PresenceUser, CursorInfo, ExcalidrawApi, PresenceUserWithSelf } from "@/lib/types";
-import { applyRemoteScene } from "@/lib/excalidraw";
+import type { PointerBatcher, UserIdleState } from "@excalidraw/excalidraw";
+import type { ExcalidrawProps, SocketId } from "@excalidraw/excalidraw/types";
+import { SELECTION_THROTTLE_MS } from "@/lib/collaboration";
+import type { PresenceUser, ExcalidrawApi, PresenceUserWithSelf } from "@/lib/types";
+import { applyRemoteScene, loadExcalidraw } from "@/lib/excalidraw";
+
+export type OnPointerUpdate = NonNullable<ExcalidrawProps["onPointerUpdate"]>;
+
+const IDLE_MS = 60_000;
+const IDLE_CHECK_MS = 5_000;
+/** The server refuses more. */
+const MAX_SHARED_SELECTION = 500;
 
 export interface UsePresenceParams {
   socketRef: React.MutableRefObject<Socket | null>;
@@ -17,14 +25,16 @@ export interface UsePresenceParams {
     zoom: number;
   } | null>;
   selfUserId: string | null;
+  /** The editor has its first scene, and can be told who else is here. */
+  editorReady: boolean;
 }
 
 export interface UsePresenceReturn {
   presenceUsers: PresenceUserWithSelf[];
-  cursors: Record<string, CursorInfo>;
   followingUserId: string | null;
   setFollowingUserId: (id: string | null) => void;
-  onPointerMove: (e: { clientX: number; clientY: number }) => void;
+  onPointerUpdate: OnPointerUpdate;
+  onSelectionChange: (appState: Record<string, unknown>) => void;
   raisedHands: Set<string>;
   raiseHand: () => void;
   lowerHand: () => void;
@@ -39,54 +49,58 @@ export function usePresence({
   followingUserIdRef,
   followedViewportRef,
   selfUserId,
+  editorReady,
 }: UsePresenceParams): UsePresenceReturn {
   const [presenceUsers, setPresenceUsers] = useState<PresenceUser[]>([]);
   const [followingUserId, setFollowingUserId] = useState<string | null>(null);
-  const lastCursorEmitTime = useRef(0);
   const [raisedHands, setRaisedHands] = useState<Set<string>>(new Set());
   const [isHandRaised, setIsHandRaised] = useState(false);
 
-  /* ─── Mejora 3: cursors in ref + periodic sync to state ─── */
-  const cursorsRef = useRef<Record<string, CursorInfo>>({});
-  const [cursors, setCursors] = useState<Record<string, CursorInfo>>({});
-  const cursorsDirty = useRef(false);
+  /* ─── the others, as the editor knows them ─── */
+  const [selections, setSelections] = useState<Record<string, readonly string[]>>({});
+  const lastSeenRef = useRef(new Map<string, number>());
+  const [idleUsers, setIdleUsers] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
-    let rafId: number;
-    const sync = () => {
-      if (cursorsDirty.current) {
-        cursorsDirty.current = false;
-        setCursors({ ...cursorsRef.current });
-      }
-      rafId = requestAnimationFrame(sync);
-    };
-    rafId = requestAnimationFrame(sync);
-    return () => cancelAnimationFrame(rafId);
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const idle = [...lastSeenRef.current].filter(([, seen]) => now - seen >= IDLE_MS);
+      setIdleUsers((prev) =>
+        idle.length === prev.size && idle.every(([id]) => prev.has(id))
+          ? prev
+          : new Set(idle.map(([id]) => id)),
+      );
+    }, IDLE_CHECK_MS);
+    return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    const api = excalidrawApiRef.current;
+    if (!api || !editorReady) return;
+    const others = presenceUsers.filter((u) => u.userId !== selfUserId);
+    api.updateScene({
+      collaborators: new Map(
+        others.map(({ userId, name }) => [
+          userId as SocketId,
+          {
+            id: userId,
+            socketId: userId as SocketId,
+            username: name,
+            selectedElementIds: Object.fromEntries(
+              (selections[userId] ?? []).map((id) => [id, true as const]),
+            ),
+            userState: (idleUsers.has(userId) ? "idle" : "active") as UserIdleState,
+          },
+        ]),
+      ),
+    });
+  }, [presenceUsers, selections, idleUsers, selfUserId, editorReady, excalidrawApiRef]);
 
   /* ─── sync followingUserIdRef ─── */
   useEffect(() => {
     followingUserIdRef.current = followingUserId;
     if (!followingUserId) followedViewportRef.current = null;
   }, [followingUserId, followingUserIdRef, followedViewportRef]);
-
-  /* ─── stale cursor cleanup ─── */
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now();
-      let changed = false;
-      for (const [k, v] of Object.entries(cursorsRef.current)) {
-        if (isCursorStale(v.lastSeen, now)) {
-          delete cursorsRef.current[k];
-          changed = true;
-        }
-      }
-      if (changed) {
-        cursorsDirty.current = true;
-      }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   /* ─── stop following if user leaves ─── */
   useEffect(() => {
@@ -114,24 +128,30 @@ export function usePresence({
       setPresenceUsers(users);
     };
 
-    const handleCursorMoved = ({
+    const handlePointerMoved = ({
       userId,
-      name: cursorName,
-      x,
-      y,
+      ...update
+    }: { userId: string } & Parameters<ExcalidrawApi["updateCollaboratorPointer"]>[1]) => {
+      // Another tab of the same person.
+      if (userId === selfUserId) return;
+      lastSeenRef.current.set(userId, Date.now());
+      excalidrawApiRef.current?.updateCollaboratorPointer(userId as SocketId, update);
+    };
+
+    const handleSelectionChanged = ({
+      userId,
+      elementIds,
     }: {
       userId: string;
-      name: string;
-      x: number;
-      y: number;
+      elementIds: string[];
     }) => {
-      cursorsRef.current[userId] = { name: cursorName, x, y, lastSeen: Date.now() };
-      cursorsDirty.current = true;
+      lastSeenRef.current.set(userId, Date.now());
+      setSelections((prev) => ({ ...prev, [userId]: elementIds }));
     };
 
     const handleCursorLeft = ({ userId }: { userId: string }) => {
-      delete cursorsRef.current[userId];
-      cursorsDirty.current = true;
+      lastSeenRef.current.delete(userId);
+      setSelections(({ [userId]: _, ...rest }) => rest);
     };
 
     const handleViewport = ({
@@ -177,7 +197,8 @@ export function usePresence({
     };
 
     socket.on("room-presence", handlePresence);
-    socket.on("cursor-moved", handleCursorMoved);
+    socket.on("pointer-moved", handlePointerMoved);
+    socket.on("selection-changed", handleSelectionChanged);
     socket.on("cursor-left", handleCursorLeft);
     socket.on("viewport-updated", handleViewport);
     socket.on("provide-viewport", handleProvideViewport);
@@ -186,7 +207,8 @@ export function usePresence({
 
     return () => {
       socket.off("room-presence", handlePresence);
-      socket.off("cursor-moved", handleCursorMoved);
+      socket.off("pointer-moved", handlePointerMoved);
+      socket.off("selection-changed", handleSelectionChanged);
       socket.off("cursor-left", handleCursorLeft);
       socket.off("viewport-updated", handleViewport);
       socket.off("provide-viewport", handleProvideViewport);
@@ -200,16 +222,68 @@ export function usePresence({
     excalidrawApiRef,
     followingUserIdRef,
     followedViewportRef,
+    selfUserId,
   ]);
 
-  /* ─── cursor emit ─── */
-  const onPointerMove = useCallback(
-    (e: { clientX: number; clientY: number }) => {
-      const now = Date.now();
-      if (now - lastCursorEmitTime.current >= CURSOR_THROTTLE_MS) {
-        lastCursorEmitTime.current = now;
-        socketRef.current?.emit("cursor-move", { roomId: diagramId, x: e.clientX, y: e.clientY });
-      }
+  /* ─── tell the others where the pointer is, in the coordinates of the drawing ─── */
+  const batcherRef = useRef<PointerBatcher | null>(null);
+  useEffect(() => {
+    if (!editorReady) return;
+    let batcher: PointerBatcher | null = null;
+    let left = false;
+    const onHidden = () => {
+      if (document.hidden) batcher?.stop();
+    };
+    loadExcalidraw()
+      .then((excalidraw) => {
+        if (left) return;
+        batcher = new excalidraw.PointerBatcher(({ pointer, button, samples }, { volatile }) => {
+          const socket = socketRef.current;
+          const sender = volatile ? socket?.volatile : socket;
+          sender?.emit("pointer-move", { roomId: diagramId, pointer, button, samples, volatile });
+        });
+        batcherRef.current = batcher;
+      })
+      .catch(() => {});
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      left = true;
+      document.removeEventListener("visibilitychange", onHidden);
+      batcher?.reset();
+      batcherRef.current = null;
+    };
+  }, [editorReady, diagramId, socketRef]);
+
+  const onPointerUpdate = useCallback<OnPointerUpdate>(({ pointer, button }) => {
+    batcherRef.current?.push(pointer, button);
+  }, []);
+
+  const selectionRef = useRef<{ sent: string; timer: ReturnType<typeof setTimeout> | null }>({
+    sent: "",
+    timer: null,
+  });
+  const latestSelectionRef = useRef<string[]>([]);
+  useEffect(() => {
+    const selection = selectionRef.current;
+    return () => {
+      if (selection.timer) clearTimeout(selection.timer);
+      selection.timer = null;
+    };
+  }, []);
+
+  const onSelectionChange = useCallback(
+    (appState: Record<string, unknown>) => {
+      const selected = (appState.selectedElementIds ?? {}) as Record<string, boolean>;
+      latestSelectionRef.current = Object.keys(selected).slice(0, MAX_SHARED_SELECTION);
+      const selection = selectionRef.current;
+      if (selection.timer || latestSelectionRef.current.join() === selection.sent) return;
+      selection.timer = setTimeout(() => {
+        selection.timer = null;
+        const elementIds = latestSelectionRef.current;
+        if (elementIds.join() === selection.sent) return;
+        selection.sent = elementIds.join();
+        socketRef.current?.emit("selection-change", { roomId: diagramId, elementIds });
+      }, SELECTION_THROTTLE_MS);
     },
     [diagramId, socketRef],
   );
@@ -251,17 +325,18 @@ export function usePresence({
   }, [presenceUsers]);
 
   /* ─── derived: map presence with self ─── */
-  const mappedPresenceUsers: PresenceUserWithSelf[] = presenceUsers.map((u) => ({
-    ...u,
-    isSelf: u.userId === selfUserId,
-  }));
+  // The editor gets props that come from this: a new array on each render would render it forever.
+  const mappedPresenceUsers = useMemo<PresenceUserWithSelf[]>(
+    () => presenceUsers.map((u) => ({ ...u, isSelf: u.userId === selfUserId })),
+    [presenceUsers, selfUserId],
+  );
 
   return {
     presenceUsers: mappedPresenceUsers,
-    cursors,
     followingUserId,
     setFollowingUserId,
-    onPointerMove,
+    onPointerUpdate,
+    onSelectionChange,
     raisedHands,
     raiseHand,
     lowerHand,

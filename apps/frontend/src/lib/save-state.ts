@@ -31,13 +31,3 @@ export function deriveSaveLabel(state: SaveState, lastSavedAt: string | null): s
 export function deriveSaveColor(state: SaveState): string {
   return SAVE_COLORS[state];
 }
-
-const CURSOR_STALE_MS = 5000;
-
-export function isCursorStale(
-  lastSeen: number,
-  now: number,
-  thresholdMs = CURSOR_STALE_MS,
-): boolean {
-  return now - lastSeen >= thresholdMs;
-}

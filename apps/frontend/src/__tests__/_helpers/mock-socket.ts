@@ -18,6 +18,7 @@ export interface MockSocket {
   connected: boolean;
   active: boolean;
   emit: ReturnType<typeof vi.fn>;
+  volatile: { emit: ReturnType<typeof vi.fn> };
   on: ReturnType<typeof vi.fn>;
   off: ReturnType<typeof vi.fn>;
   timeout: ReturnType<typeof vi.fn>;
@@ -78,6 +79,7 @@ export function createMockSocket(overrides: { id?: string; connected?: boolean }
     connected: overrides.connected ?? true,
     active: true,
     emit,
+    volatile: { emit: vi.fn() },
     on,
     off,
     timeout: vi.fn((ms: number) => {
@@ -156,6 +158,7 @@ export function createExcalidrawApiStub(
         if (scene.appState) state.appState = { ...state.appState, ...scene.appState };
       },
     ),
+    updateCollaboratorPointer: vi.fn(),
     getSceneElements: vi.fn(() =>
       (state.elements as { isDeleted?: boolean }[]).filter((e) => !e.isDeleted),
     ),

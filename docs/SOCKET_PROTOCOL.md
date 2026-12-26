@@ -176,16 +176,20 @@ Lightweight signaling for requesting attention or indicating a question. Not tie
 
 ### Cursors & Viewports (volatile)
 
-Cursor and viewport events use `socket.volatile` — messages may be dropped under backpressure. This is intentional; these are ephemeral and high-frequency.
+Pointer movement and viewport events use `socket.volatile` — messages may be dropped under backpressure. This is intentional; these are ephemeral and high-frequency. A pointer event that nothing makes up for, such as a click, is sent with `volatile: false` and has to arrive, up to 30 a second.
 
-| Direction | Event              | Payload                              | Description                        |
-| --------- | ------------------ | ------------------------------------ | ---------------------------------- |
-| C → S     | `cursor-move`      | `{ roomId, x, y }`                   | Send cursor position               |
-| S → Room  | `cursor-moved`     | `{ userId, name, x, y }`             | Relayed cursor position (volatile) |
-| C → S     | `viewport-update`  | `{ roomId, scrollX, scrollY, zoom }` | Send viewport state                |
-| S → Room  | `viewport-updated` | `{ userId, scrollX, scrollY, zoom }` | Relayed viewport (volatile)        |
-| C → S     | `request-viewport` | `{ roomId, targetUserId }`           | Request another user's viewport    |
-| S → C     | `provide-viewport` | `{ requesterId }`                    | Asks target to send their viewport |
+Pointer positions are in the coordinates of the drawing, so they mean the same at any zoom, scroll and window size. `samples` is the path since the last event, recorded by the `PointerBatcher` of Excalidraw and replayed by its `updateCollaboratorPointer`.
+
+| Direction | Event               | Payload                                          | Description                               |
+| --------- | ------------------- | ------------------------------------------------ | ----------------------------------------- |
+| C → S     | `pointer-move`      | `{ roomId, pointer, button, samples, volatile }` | Send the pointer, or the laser            |
+| S → Room  | `pointer-moved`     | `{ userId, pointer, button, samples }`           | Relayed pointer                           |
+| C → S     | `selection-change`  | `{ roomId, elementIds }`                         | Send what is selected, up to 500 elements |
+| S → Room  | `selection-changed` | `{ userId, elementIds }`                         | Relayed selection                         |
+| C → S     | `viewport-update`   | `{ roomId, scrollX, scrollY, zoom }`             | Send viewport state                       |
+| S → Room  | `viewport-updated`  | `{ userId, scrollX, scrollY, zoom }`             | Relayed viewport (volatile)               |
+| C → S     | `request-viewport`  | `{ roomId, targetUserId }`                       | Request another user's viewport           |
+| S → C     | `provide-viewport`  | `{ requesterId }`                                | Asks target to send their viewport        |
 
 ### Comments
 
@@ -229,12 +233,13 @@ key, and `null` when a person wrote it.
 
 ## Rate Limits
 
-| Bucket    | Max per second | Applied to                               |
-| --------- | -------------- | ---------------------------------------- |
-| `scene`   | 30             | `scene-update`, `scene-delta`            |
-| `cursor`  | 60             | `cursor-move`, `viewport-update`         |
-| `comment` | 10             | All comment events                       |
-| `invalid` | 10             | Payloads of any event the schema rejects |
+| Bucket      | Max per second | Applied to                               |
+| ----------- | -------------- | ---------------------------------------- |
+| `scene`     | 30             | `scene-update`, `scene-delta`            |
+| `cursor`    | 60             | `pointer-move`, `viewport-update`        |
+| `selection` | 12             | `selection-change`                       |
+| `comment`   | 10             | All comment events                       |
+| `invalid`   | 10             | Payloads of any event the schema rejects |
 
 Limits are per socket, over a fixed one-second window, and an event over its limit is dropped.
 Up to the `invalid` limit, each rejected payload is logged and answered with `event-error`. Past
@@ -261,9 +266,10 @@ type Role = "owner" | "editor" | "viewer";
 
 ## Throttling (Client-Side)
 
-| Event             | Throttle                      | Notes                                                  |
-| ----------------- | ----------------------------- | ------------------------------------------------------ |
-| `scene-update`    | 50ms (100ms if >200 elements) | Adaptive based on scene complexity                     |
-| `cursor-move`     | 30ms                          |                                                        |
-| `viewport-update` | 100ms                         |                                                        |
-| `save-scene`      | 1200ms debounce               | 5s ack timeout; falls back to REST API if disconnected |
+| Event              | Throttle                      | Notes                                                  |
+| ------------------ | ----------------------------- | ------------------------------------------------------ |
+| `scene-update`     | 50ms (100ms if >200 elements) | Adaptive based on scene complexity                     |
+| `pointer-move`     | 33ms                          | One batch with the whole path since the last one       |
+| `selection-change` | 100ms                         | Only when the selection is different                   |
+| `viewport-update`  | 100ms                         |                                                        |
+| `save-scene`       | 1200ms debounce               | 5s ack timeout; falls back to REST API if disconnected |

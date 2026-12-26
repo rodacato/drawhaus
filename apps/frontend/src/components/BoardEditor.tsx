@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExcalidrawCanvas } from "@/components/ExcalidrawCanvas";
 import { CanvasTopBar } from "@/components/CanvasTopBar";
-import { CursorOverlay } from "@/components/CursorOverlay";
 import { useDiagramTitle } from "@/lib/hooks/useDiagramTitle";
 import { ConnectionBadge } from "@/components/ConnectionBadge";
 import { DriveSyncBadge } from "@/components/DriveSyncBadge";
@@ -257,14 +256,11 @@ export default function BoardEditor({
           />
         )}
 
-        <CursorOverlay cursors={collab.cursors} />
-
         {/* Canvas */}
         <div
           ref={canvasRef}
           className="relative flex-1 h-full min-w-0"
           onPointerDown={handleCanvasPointerDown}
-          onPointerMove={collab.onPointerMove}
         >
           <CanvasTopBar>
             <div className="flex h-10 items-stretch">
@@ -331,6 +327,7 @@ export default function BoardEditor({
             />
           )}
           <ExcalidrawCanvas
+            {...collab.editorPresence}
             files={collab.boardFiles}
             onExcalidrawAPI={collab.onExcalidrawApi}
             initialData={collab.initialData}
