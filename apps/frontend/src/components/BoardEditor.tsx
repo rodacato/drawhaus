@@ -327,6 +327,7 @@ export default function BoardEditor({
           onPointerMove={collab.onPointerMove}
         >
           <ExcalidrawCanvas
+            files={collab.boardFiles}
             onExcalidrawAPI={collab.onExcalidrawApi}
             initialData={collab.initialData}
             onChange={handleChange}

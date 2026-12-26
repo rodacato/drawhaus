@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Socket } from "socket.io-client";
 import {
   jsonSafe,
@@ -9,8 +9,9 @@ import {
 } from "@/lib/collaboration";
 import type { SaveState } from "@/lib/types";
 import { applyRemoteScene, exportThumbnail, sceneOf, type ExcalidrawApi } from "@/lib/excalidraw";
+import type { BoardFiles } from "@/lib/board-files";
 import type { SceneSync } from "@/lib/scene-sync";
-import { deriveSaveLabel, deriveSaveColor } from "@/lib/save-state";
+import { deriveSaveLabel, deriveSaveColor, withUploads } from "@/lib/save-state";
 import { diagramsApi } from "@/api/diagrams";
 
 type LatestScene = { elements: readonly unknown[]; appState: Record<string, unknown> };
@@ -31,6 +32,7 @@ export interface UseSaveManagerParams {
     zoom: number;
   } | null>;
   canEdit: boolean;
+  boardFiles: BoardFiles;
 }
 
 export interface UseSaveManagerReturn {
@@ -53,6 +55,7 @@ export function useSaveManager({
   followingUserIdRef,
   followedViewportRef,
   canEdit,
+  boardFiles,
 }: UseSaveManagerParams): UseSaveManagerReturn {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -295,6 +298,8 @@ export function useSaveManager({
   const onChange = useCallback(
     (elements: readonly unknown[], appState: Record<string, unknown>) => {
       latestRef.current = { elements, appState };
+      const files = excalidrawApiRef.current?.getFiles();
+      if (canEdit && files) boardFiles.save(elements, files);
       if (followingUserIdRef.current) {
         snapToFollowedViewport(appState);
         return; // Skip editing while following
@@ -314,6 +319,8 @@ export function useSaveManager({
       scheduleSave,
       followingUserIdRef,
       sync,
+      boardFiles,
+      excalidrawApiRef,
     ],
   );
 
@@ -341,11 +348,13 @@ export function useSaveManager({
   }, [canEdit, flushBroadcast, persistScene, activeSceneIdRef, excalidrawApiRef]);
 
   /* ─── derived values ─── */
-  const saveLabel = deriveSaveLabel(saveState, lastSavedAt.current);
-  const saveColor = deriveSaveColor(saveState);
+  const uploads = useSyncExternalStore(boardFiles.subscribe, boardFiles.getState);
+  const shownState = withUploads(saveState, uploads);
+  const saveLabel = deriveSaveLabel(shownState, lastSavedAt.current);
+  const saveColor = deriveSaveColor(shownState);
 
   return {
-    saveState,
+    saveState: shownState,
     saveLabel,
     saveColor,
     lastSavedAt: lastSavedAt.current,

@@ -49,10 +49,19 @@ let _healthHandler = createLimiter(
   "health",
 );
 
+// Opening one board asks for each of its images.
+let _filesHandler = createLimiter(
+  60_000,
+  600,
+  "Too many requests, please try again later",
+  "files",
+);
+
 // Stable wrapper references for app.use()
 export const authLimiter: RequestHandler = (req, res, next) => _authHandler(req, res, next);
 export const generalLimiter: RequestHandler = (req, res, next) => _generalHandler(req, res, next);
 export const healthLimiter: RequestHandler = (req, res, next) => _healthHandler(req, res, next);
+export const filesLimiter: RequestHandler = (req, res, next) => _filesHandler(req, res, next);
 
 /** Call after Redis connects to upgrade limiters to shared Redis store */
 export function upgradeRateLimiters(redisClient: Redis): void {
@@ -76,6 +85,13 @@ export function upgradeRateLimiters(redisClient: Redis): void {
     120,
     "Too many requests, please try again later",
     "health",
+    redisClient,
+  );
+  _filesHandler = createLimiter(
+    60_000,
+    600,
+    "Too many requests, please try again later",
+    "files",
     redisClient,
   );
 }

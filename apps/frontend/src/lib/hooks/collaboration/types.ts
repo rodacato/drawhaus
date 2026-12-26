@@ -5,6 +5,7 @@ import type {
   ExcalidrawApi,
   PresenceUserWithSelf,
 } from "@/lib/types";
+import type { BoardFiles } from "@/lib/board-files";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 
 export type JoinMode =
@@ -20,6 +21,7 @@ export type CollaborationOptions = {
   onConflict?: ConflictCallback;
   onRemoteDelete?: RemoteDeleteCallback;
   onEditsReplaced?: EditsReplacedCallback;
+  onImageRefused?: () => void;
 };
 
 export type LockHolderInfo = { userId: string; userName: string };
@@ -50,6 +52,7 @@ export type CollaborationState = {
   selfUserId: string | null;
   flushSave: () => Promise<boolean>;
   excalidrawApiRef: React.MutableRefObject<ExcalidrawApi | null>;
+  boardFiles: BoardFiles;
   socketRef: React.MutableRefObject<import("socket.io-client").Socket | null>;
   onExcalidrawApi: (api: ExcalidrawApi | null) => void;
   onChange: (elements: readonly unknown[], appState: Record<string, unknown>) => void;

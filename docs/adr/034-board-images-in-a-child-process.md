@@ -28,4 +28,4 @@ The backend draws the PNG with the exporter of Excalidraw, on jsdom and `@napi-r
 - The process uses about 170 MB while it works, more with a very large board, and ends after a minute without work.
 - An upgrade of Excalidraw can need another piece of the browser in `dom.ts`. The tests of the package draw real boards and look at the pixels.
 - The production image installs two font packages, for emoji and symbols. Text in scripts that no font there has, such as Thai or Hindi, does not appear.
-- Images pasted on a board appear as empty boxes, because their files are not stored on the server.
+- Images pasted on a board appear as empty boxes, because the painter does not get their files ([ADR-035](035-board-files-in-postgres.md)).

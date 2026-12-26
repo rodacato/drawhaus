@@ -25,6 +25,8 @@ vi.mock("../api/diagrams", () => ({
 
 import { useSaveManager } from "../lib/hooks/collaboration/useSaveManager";
 import { SAVE_ACK_TIMEOUT_MS } from "../lib/collaboration";
+import { boardFilesApi } from "../api/board-files";
+import { BoardFiles } from "../lib/board-files";
 import { SceneSync } from "../lib/scene-sync";
 import { diagramsApi } from "../api/diagrams";
 
@@ -39,6 +41,7 @@ type RenderOpts = {
   serverScene?: unknown[] | null;
   /** The revision that scene came with. */
   revision?: number | null;
+  boardFiles?: BoardFiles;
 };
 
 function renderSaveManager(opts: RenderOpts) {
@@ -72,6 +75,7 @@ function renderSaveManager(opts: RenderOpts) {
         followingUserIdRef,
         followedViewportRef,
         canEdit: opts.canEdit ?? true,
+        boardFiles: opts.boardFiles ?? new BoardFiles({ diagramId: "diag-1" }),
       }),
     ),
   };
@@ -626,6 +630,28 @@ describe("useSaveManager", () => {
     expect(result.current.saveState).toBe("saved");
   });
 
+  test("an image that is being sent, or that failed, shows on the badge", async () => {
+    const boardFiles = new BoardFiles({ diagramId: "diag-1" });
+    const upload = Promise.withResolvers<void>();
+    vi.spyOn(boardFilesApi, "put").mockReturnValueOnce(upload.promise);
+    const dataURL = "data:image/png;base64,iVBORw==";
+    const api = createExcalidrawApiStub({
+      files: { a: { id: "a", mimeType: "image/png", dataURL } },
+    });
+    const { result } = renderSaveManager({ socket, boardFiles, api });
+
+    act(() => result.current.onChange([{ id: "e", type: "image", fileId: "a" }], appStateBase));
+    await act(async () => {
+      const saved = result.current.flushSave();
+      answerAck(socket, "save-scene", { ok: true, sceneId: "scene-1" });
+      expect(await saved).toBe(true);
+    });
+    expect(result.current.saveState).toBe("saving");
+
+    await act(async () => upload.reject(new Error("offline")));
+    await vi.waitFor(() => expect(result.current.saveState).toBe("error"));
+  });
+
   test("flushSave is a no-op when the excalidraw api is not ready", async () => {
     const socketRef = makeRef(socket as unknown as Socket | null);
     const excalidrawApiRef = makeRef(null);
@@ -644,6 +670,7 @@ describe("useSaveManager", () => {
           null,
         ),
         canEdit: true,
+        boardFiles: new BoardFiles({ diagramId: "diag-1" }),
       }),
     );
     await act(async () => {

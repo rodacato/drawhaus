@@ -9,6 +9,7 @@ import { useSnapshots } from "@/lib/hooks/useSnapshots";
 import type { SnapshotMeta, SnapshotFull } from "@/api/snapshots";
 import { applyRemoteScene, restoreElements, type ExcalidrawApi } from "@/lib/excalidraw";
 import { timeAgo } from "./snapshot-helpers";
+import { filesFor } from "@/lib/board-files";
 import { SnapshotPreview } from "./SnapshotPreview";
 import { SnapshotItem } from "./SnapshotItem";
 
@@ -257,6 +258,9 @@ export function SnapshotPanel({
       {previewSnapshot && (
         <SnapshotPreview
           snapshot={previewSnapshot}
+          filesOf={(elements) =>
+            filesFor(diagramId, elements, excalidrawApiRef.current?.getFiles() ?? {})
+          }
           canEdit={canEdit}
           onClose={() => setPreviewSnapshot(null)}
           onRestore={handlePreviewRestore}

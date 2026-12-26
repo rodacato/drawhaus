@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
+import { BoardFiles } from "@/lib/board-files";
 import { shareApi } from "@/api/share";
 import { ExcalidrawCanvas } from "@/components/ExcalidrawCanvas";
 
@@ -9,6 +10,8 @@ export function Embed() {
     elements: unknown[];
     appState: Record<string, unknown>;
   } | null>(null);
+
+  const files = useMemo(() => new BoardFiles({ shareToken: token ?? "" }), [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -31,6 +34,7 @@ export function Embed() {
   return (
     <div className="h-screen w-screen">
       <ExcalidrawCanvas
+        files={files}
         initialData={{
           elements: data.elements,
           appState: { ...data.appState, viewBackgroundColor: "#ffffff" },

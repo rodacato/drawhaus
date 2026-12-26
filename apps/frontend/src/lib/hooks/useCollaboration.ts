@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyRemoteScene, type ExcalidrawApi } from "@/lib/excalidraw";
+import { BoardFiles } from "@/lib/board-files";
 import { SceneSync } from "@/lib/scene-sync";
 
 // Re-export types for consumers
@@ -24,6 +25,7 @@ export function useCollaboration({
   onConflict,
   onRemoteDelete,
   onEditsReplaced,
+  onImageRefused,
 }: CollaborationOptions): CollaborationState {
   /* ─── toolbar state (owned by parent, not a sub-hook concern) ─── */
   const [toolbarOpen, setToolbarOpen] = useState(false);
@@ -31,6 +33,15 @@ export function useCollaboration({
   /* ─── shared state created in parent, passed to sub-hooks ─── */
   const excalidrawApiRef = useRef<ExcalidrawApi | null>(null);
   const [sync] = useState(() => new SceneSync());
+  const [boardFiles] = useState(
+    () =>
+      new BoardFiles(
+        joinMode.type === "guest" ? { shareToken: joinMode.shareToken } : { diagramId },
+      ),
+  );
+  useEffect(() => {
+    boardFiles.onRefused = onImageRefused;
+  }, [boardFiles, onImageRefused]);
   const activeSceneIdRef = useRef<string | null>(null);
   const followingUserIdRef = useRef<string | null>(null);
   const followedViewportRef = useRef<{ scrollX: number; scrollY: number; zoom: number } | null>(
@@ -99,6 +110,7 @@ export function useCollaboration({
     followingUserIdRef,
     followedViewportRef,
     canEdit,
+    boardFiles,
   });
 
   // Wrap onChange to reset lock countdown on each edit
@@ -180,6 +192,7 @@ export function useCollaboration({
     lastSavedAt,
     activeSceneId,
     excalidrawApiRef,
+    boardFiles,
     socketRef,
     onExcalidrawApi,
     onChange,

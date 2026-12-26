@@ -1,9 +1,10 @@
 import type { DiagramRepository } from "../../../domain/ports/diagram-repository";
+import type { BoardFileRepository } from "../../../domain/ports/board-file-repository";
 import type { SceneRepository } from "../../../domain/ports/scene-repository";
 import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
 import type { FolderRepository } from "../../../domain/ports/folder-repository";
 import type { Diagram } from "../../../domain/entities/diagram";
-import { ForbiddenError, NotFoundError } from "../../../domain/errors";
+import { ForbiddenError, InvalidInputError, NotFoundError } from "../../../domain/errors";
 import { requireAccess } from "../../helpers/require-access";
 import { requirePlacement } from "../../helpers/require-placement";
 import { withSceneContent } from "../../helpers/scene-content";
@@ -16,6 +17,7 @@ export class DuplicateDiagramUseCase {
     private readonly scenes: SceneRepository,
     private readonly workspaces: WorkspaceRepository,
     private readonly folders: FolderRepository,
+    private readonly files: BoardFileRepository,
   ) {}
 
   async execute(diagramId: string, userId: string): Promise<Diagram> {
@@ -25,7 +27,7 @@ export class DuplicateDiagramUseCase {
     requireAccess(role);
     const source = await withSceneContent(original, this.scenes);
     const placement = await this.resolvePlacement(original, userId);
-    return this.diagramRepo.create({
+    const copy = await this.diagramRepo.create({
       title: `${original.title} (copy)`,
       ownerId: userId,
       ...placement,
@@ -33,6 +35,15 @@ export class DuplicateDiagramUseCase {
       appState: source.appState,
       thumbnail: original.thumbnail,
     });
+    try {
+      if (!(await this.files.copyUsed(diagramId, copy.id))) {
+        throw new InvalidInputError("There is no room for the images of the copy");
+      }
+    } catch (error) {
+      await this.diagramRepo.delete(copy.id);
+      throw error;
+    }
+    return copy;
   }
 
   private async resolvePlacement(original: Diagram, userId: string): Promise<Placement> {
