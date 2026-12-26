@@ -3,7 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as Sentry from "@sentry/node";
 import { z } from "zod";
 import { describeBoard, quoteText } from "@drawhaus/helpers";
-import { NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
+import { layoutProblems, NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
 import type { ListOpenCommentsUseCase } from "../../../application/use-cases/comments/list-open-comments";
 import type { ReplyCommentUseCase } from "../../../application/use-cases/comments/reply-comment";
 import type { DrawDiagramUseCase } from "../../../application/use-cases/diagrams/draw-diagram";
@@ -40,6 +40,7 @@ export type McpContext = {
 };
 
 const MAX_FOUND = 20;
+const MAX_LAYOUT_PROBLEMS = 10;
 const MAX_EDIT_LENGTH = 10_000;
 const MAX_VIEW_LENGTH = 60_000;
 
@@ -74,7 +75,7 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
         "Draws a diagram from Mermaid, or from nodes and edges, and returns its URL. The server " +
         "places everything, so never send coordinates. With diagramId it replaces everything on " +
         "that board, also what the person added or moved: to change a part, use edit. The previous " +
-        "content stays in the version history.",
+        "content stays in the version history. The answer names what came out hard to read.",
       inputSchema: drawSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
@@ -89,7 +90,10 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
           createdVia: "mcp",
         });
         const done = input.diagramId ? "Redrawn" : "Created";
-        return `${done} ${quoteText(diagram.title)}\nid: ${diagram.id}\nurl: ${urlOf(diagram.id)}`;
+        return [
+          `${done} ${quoteText(diagram.title)}\nid: ${diagram.id}\nurl: ${urlOf(diagram.id)}`,
+          ...describeLayoutProblems(diagram.elements),
+        ].join("\n\n");
       }),
   );
 
@@ -101,14 +105,23 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
         "Adds, changes or removes shapes and connections of a board, and leaves everything else " +
         "where it is, also what a person drew or moved. Call view first, and send " +
         "the ids that it shows in brackets, not the texts. If one change does not fit, nothing " +
-        "is saved. The server places what you add. The previous content stays in the version history.",
+        "is saved. The server places what you add. The previous content stays in the version history. " +
+        "The answer names what is hard to read around what you touched.",
       inputSchema: editSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     ({ diagramId, ...changes }) =>
       answer(async () => {
-        const { done } = await useCases.edit.execute({ userId, workspaceId, diagramId, changes });
-        return `${cut(done.join("\n"), MAX_EDIT_LENGTH)}\nurl: ${urlOf(diagramId)}`;
+        const { diagram, done, touched } = await useCases.edit.execute({
+          userId,
+          workspaceId,
+          diagramId,
+          changes,
+        });
+        return [
+          `${cut(done.join("\n"), MAX_EDIT_LENGTH)}\nurl: ${urlOf(diagramId)}`,
+          ...describeLayoutProblems(diagram.elements, touched),
+        ].join("\n\n");
       }),
   );
 
@@ -236,6 +249,22 @@ async function answer(
     const text = error instanceof DomainError ? error.message : "Internal server error";
     return { content: [{ type: "text", text }], isError: true };
   }
+}
+
+/** One section for the answer, or none when the board reads well. */
+function describeLayoutProblems(elements: unknown[], among?: ReadonlySet<string>): string[] {
+  const problems = layoutProblems(elements, among);
+  if (problems.length === 0) return [];
+
+  const { nameOf } = describeBoard(elements, { kinds: NODE_KINDS });
+  const lines = problems.slice(0, MAX_LAYOUT_PROBLEMS).map(({ kind, ids }) => {
+    const [first, second] = ids.map(nameOf);
+    if (kind === "overlap") return `- ${first} and ${second} overlap`;
+    if (kind === "crossing") return `- ${first} goes through ${second}`;
+    return `- The text of ${first} does not fit in it`;
+  });
+  if (problems.length > lines.length) lines.push("- There are more like these.");
+  return [`Hard to read:\n${lines.join("\n")}`];
 }
 
 function cut(text: string, limit: number): string {

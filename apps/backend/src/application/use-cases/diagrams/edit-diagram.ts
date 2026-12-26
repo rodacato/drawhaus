@@ -28,16 +28,20 @@ export class EditDiagramUseCase {
   async execute({ userId, workspaceId, diagramId, changes }: EditInput): Promise<{
     diagram: Diagram;
     done: string[];
+    /** The elements that the edit added or changed. */
+    touched: ReadonlySet<string>;
   }> {
     requireEditAccess(await this.diagrams.findAccessRole(diagramId, userId));
     const existing = await this.diagrams.findById(diagramId);
     if (existing?.workspaceId !== workspaceId) throw new NotFoundError("Diagram");
 
     let done: string[] = [];
+    let touched: ReadonlySet<string> = new Set();
     let baseRevision: number | null = null;
     const edit = (current: unknown[], revision: number | null) => {
       const edited = this.drawer.edit(current, changes);
       done = edited.done;
+      touched = new Set([...Object.keys(edited.delta.patches), ...edited.delta.addedIds]);
       baseRevision = revision;
       if (revision !== null) {
         this.recentEdits.record(diagramId, { baseRevision: revision, ...edited.delta });
@@ -55,6 +59,6 @@ export class EditDiagramUseCase {
       throw error;
     });
     purgeOldSnapshots(this.snapshots, diagramId);
-    return { diagram, done };
+    return { diagram, done, touched };
   }
 }

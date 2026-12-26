@@ -8,6 +8,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Added
 
+- **An agent hears when its diagram is hard to read.** The answers of the MCP tools `draw` and `edit` name the shapes that overlap, the text that does not fit and the arrows that go through a shape, so the agent can fix it without looking at a picture first.
 - **You see what the others are doing on a board.** Their cursor has a color of their own, moves smoothly and shows when they are idle. You also see what they have selected and what they point at with the laser. Click on someone at the top right to follow them.
 - **Diagrams drawn by agents have an image.** They show a thumbnail on the dashboard without being opened first. The new MCP tool `image` lets an agent see the board, and `GET /v1/diagrams/:id/image` returns it as a PNG, for example for a README. The server draws it without a browser, in a process of its own that uses about 170 MB while it works and ends after a minute without work. Images pasted on a board appear as empty boxes, and text in some scripts, such as Thai or Hindi, does not appear.
 - **A skill that teaches agents when to draw.** `skills/drawhaus` tells an agent to explain how parts work together, or what a fix changes, with one simple diagram, and not to draw what two sentences explain. The README says how to install it. The MCP server now gives a short version of the same advice to every agent.

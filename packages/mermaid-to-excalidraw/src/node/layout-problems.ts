@@ -1,0 +1,117 @@
+import {
+  boxOf,
+  centerOf,
+  crosses,
+  grow,
+  holds,
+  num,
+  overlaps,
+  pointsOf,
+  type Box,
+  type El,
+  type Point,
+} from "./edit/geometry.js";
+
+export type LayoutProblem =
+  | { kind: "overlap"; ids: [string, string] }
+  | { kind: "text-overflow"; ids: [string] }
+  | { kind: "crossing"; ids: [arrow: string, shape: string] };
+
+const SOLID = new Set(["rectangle", "ellipse", "diamond", "stickynote", "image", "embeddable"]);
+/** Shapes that only touch, or an arrow that brushes a corner, still read well. */
+const SLACK = 6;
+/** The part of the width and the height of a shape where its text fits. */
+const ROOM: Record<string, number> = { ellipse: Math.SQRT1_2, diamond: 0.5 };
+// Anyone who can edit a board decides what it holds, and this runs in the thread of the server.
+const MAX_STEPS = 1_000_000;
+const MAX_PROBLEMS = 100;
+
+type Shape = { id: string; el: El; box: Box };
+
+/**
+ * What makes a drawing hard to read: shapes over each other, text that does not fit, and arrows
+ * that go through a shape that they do not connect. `among` keeps only what involves those ids.
+ */
+export function layoutProblems(
+  elements: readonly unknown[],
+  among?: ReadonlySet<string>,
+): LayoutProblem[] {
+  const live = (elements as El[]).filter((el) => el && !el.isDeleted && typeof el.id === "string");
+  const shapes = live
+    .filter((el) => SOLID.has(String(el.type)) && !num(el.angle))
+    .map((el): Shape => ({ id: String(el.id), el, box: boxOf(el) }));
+  const byId = new Map(shapes.map((shape) => [shape.id, shape]));
+  const matters = (...ids: unknown[]) => !among || ids.some((id) => among.has(String(id)));
+  const problems: LayoutProblem[] = [];
+  let steps = 0;
+
+  for (const [i, a] of shapes.entries()) {
+    for (const b of shapes.slice(i + 1)) {
+      if (++steps > MAX_STEPS || problems.length >= MAX_PROBLEMS) return problems;
+      if (!matters(a.id, b.id) || holds(a.box, b.box) || holds(b.box, a.box)) continue;
+      if (overlaps(core(a), core(b))) problems.push({ kind: "overlap", ids: [a.id, b.id] });
+    }
+  }
+
+  for (const text of live) {
+    const shape = text.type === "text" ? byId.get(String(text.containerId)) : undefined;
+    if (!shape || !matters(shape.id, text.id)) continue;
+    const room = ROOM[String(shape.el.type)] ?? 1;
+    const { width, height } = boxOf(text);
+    if (width > shape.box.width * room + SLACK || height > shape.box.height * room + SLACK) {
+      problems.push({ kind: "text-overflow", ids: [shape.id] });
+    }
+  }
+
+  const holders = new Set(
+    shapes.filter((a) => shapes.some((b) => ++steps <= MAX_STEPS && contains(a, b))),
+  );
+  const obstacles = shapes.filter((shape) => !holders.has(shape) && !isMark(shape));
+  for (const arrow of live) {
+    if (arrow.type !== "arrow" || num(arrow.angle)) continue;
+    const id = String(arrow.id);
+    const path = pointsOf(arrow).map(([x, y]): Point => [num(arrow.x) + x, num(arrow.y) + y]);
+    const ends = [path[0], path[path.length - 1]];
+    const bound = [boundTo(arrow.startBinding), boundTo(arrow.endBinding)];
+    // The messages of a sequence diagram and the marks of a timeline go over shapes on purpose.
+    if (!bound[0] || !bound[1]) continue;
+    for (const shape of obstacles) {
+      if ((steps += path.length) > MAX_STEPS || problems.length >= MAX_PROBLEMS) return problems;
+      if (!matters(id, shape.id) || bound.includes(shape.id)) continue;
+      if (ends.some((end) => isIn(end, grow(shape.box, SLACK)))) continue;
+      const inner = core(shape);
+      if (path.some((point, i) => i > 0 && crosses([path[i - 1], point], inner))) {
+        problems.push({ kind: "crossing", ids: [id, shape.id] });
+      }
+    }
+  }
+  return problems;
+}
+
+/** The part of the box that a shape surely covers: the corners of an ellipse are empty. */
+function core({ el, box }: Shape): Box {
+  const room = ROOM[String(el.type)] ?? 1;
+  const [cx, cy] = centerOf(box);
+  const width = Math.max(box.width * room - SLACK * 2, 1);
+  const height = Math.max(box.height * room - SLACK * 2, 1);
+  return { x: cx - width / 2, y: cy - height / 2, width, height };
+}
+
+/** The converter marks a point of a timeline with a dot, and the arrow is meant to go through it. */
+function isMark({ box }: Shape): boolean {
+  return Math.max(box.width, box.height) < 20;
+}
+
+function contains(outer: Shape, inner: Shape): boolean {
+  const [a, b] = [outer.box, inner.box];
+  return a.width * a.height > b.width * b.height && holds(a, b);
+}
+
+function isIn([x, y]: Point, box: Box): boolean {
+  return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+}
+
+function boundTo(binding: unknown): string | undefined {
+  const id = (binding as El | null | undefined)?.elementId;
+  return typeof id === "string" ? id : undefined;
+}

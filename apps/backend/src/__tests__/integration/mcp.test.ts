@@ -350,6 +350,37 @@ describe("MCP", () => {
     assert.match(text, /not shown.*\nurl: http\S+$/);
   });
 
+  test("an edit names the layout problems around what it touched, and only those", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n web[Web] --> api[API]" });
+    const at = (name: string, x: number) => ({
+      id: name,
+      type: "rectangle",
+      x,
+      y: 5_000,
+      width: 100,
+      height: 60,
+    });
+    const web = (diagrams.store[0].elements as { id: string; x: number; y: number }[]).find(
+      (el) => el.id === "web",
+    )!;
+    const over = { ...at("over", web.x + 10), y: web.y + 10 };
+    await openScene(id, [...diagrams.store[0].elements, at("one", 0), at("two", 50), over]);
+
+    const { text } = await call("edit", {
+      diagramId: id,
+      change: [{ id: "web", label: "Web app" }],
+    });
+
+    assert.match(text, /\n\nHard to read:\n- "Web app" \[web\] and .*\[over\] overlap$/);
+    assert.doesNotMatch(text, /\[one\]|\[two\]/);
+  });
+
+  test("a diagram without layout problems says nothing about them", async () => {
+    const { text } = await call("draw", { title: "x", mermaid: "flowchart LR\n a --> b --> c" });
+
+    assert.match(text, /url: \S+$/);
+  });
+
   test("an edit that does not fit changes nothing", async () => {
     const id = await draw({ title: "Login", mermaid: "flowchart LR\n web --> api" });
     const before = structuredClone(diagrams.store[0].elements);
