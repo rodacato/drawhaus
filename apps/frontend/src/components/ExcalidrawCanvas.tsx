@@ -88,6 +88,18 @@ const SIDEBAR_WIDTH = 56;
 /** Where `CanvasTopBar` ends, with some room: it has two places, by the width of the canvas. */
 const topBarEnd = () => (window.innerWidth - SIDEBAR_WIDTH < 1180 ? 156 : 100);
 
+/**
+ * The tools that the editor puts at the bottom on a phone, with some room. They only show once the
+ * server says that the person can edit, which can be after the first view, so they are not measured.
+ */
+const PHONE_TOOLS = 125;
+
+/** The rule of the editor for a phone, also when it lies on its side. */
+function isPhone(): boolean {
+  const width = window.innerWidth - SIDEBAR_WIDTH;
+  return width < 600 || (window.innerHeight < 500 && width < 1000);
+}
+
 type InitialState = NonNullable<ExcalidrawProps["initialState"]>;
 
 /** A board that nobody has moved yet, such as one that an agent drew, opens with all of it in view. */
@@ -98,7 +110,10 @@ function firstView(
   const drawn = (elements as readonly { isDeleted?: boolean }[]).filter((el) => !el.isDeleted);
   if (typeof appState.scrollX === "number" || drawn.length === 0) return undefined;
   const target = drawn as unknown as NonNullable<InitialState["viewport"]>["target"];
-  const offsets = { ui: true as const, ...(hasTopBar && { top: topBarEnd() }) };
+  const offsets = {
+    ui: true as const,
+    ...(hasTopBar && { top: topBarEnd(), ...(isPhone() && { bottom: PHONE_TOOLS }) }),
+  };
   return { viewport: { target, fit: "scale-down", offsets } };
 }
 

@@ -265,9 +265,38 @@ export function usePresence({
     };
   }, [editorReady, diagramId, socketRef]);
 
-  const onPointerUpdate = useCallback<OnPointerUpdate>(({ pointer, button }) => {
-    batcherRef.current?.push(pointer, button);
+  const lastPointerRef = useRef<Parameters<OnPointerUpdate>[0] | null>(null);
+  const onPointerUpdate = useCallback<OnPointerUpdate>((update) => {
+    lastPointerRef.current = update;
+    batcherRef.current?.push(update.pointer, update.button);
   }, []);
+
+  /* ─── the view can move under a mouse that does not, and the editor says nothing then ─── */
+  useEffect(() => {
+    const api = excalidrawApiRef.current;
+    if (!editorReady || !api) return;
+    let mouse: { x: number; y: number } | null = null;
+    const onPointerMove = (event: PointerEvent) => {
+      const onCanvas = event.target instanceof Element && event.target.closest(".excalidraw");
+      // A finger that moves the view does not point at anything.
+      if (onCanvas)
+        mouse = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY };
+    };
+    const unsubscribe = api.onScrollChange((scrollX, scrollY, zoom) => {
+      const last = lastPointerRef.current;
+      if (!mouse || !last) return;
+      const { offsetLeft, offsetTop } = api.getAppState();
+      const x = (mouse.x - offsetLeft) / zoom.value - scrollX;
+      const y = (mouse.y - offsetTop) / zoom.value - scrollY;
+      batcherRef.current?.push({ ...last.pointer, x, y }, last.button);
+    });
+    // Before the editor, which moves the view when the person drags it.
+    window.addEventListener("pointermove", onPointerMove, { capture: true });
+    return () => {
+      unsubscribe();
+      window.removeEventListener("pointermove", onPointerMove, { capture: true });
+    };
+  }, [editorReady, excalidrawApiRef]);
 
   useEffect(() => {
     const selection = selectionRef.current;

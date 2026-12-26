@@ -57,6 +57,29 @@ test("a board that nobody has moved opens with all of it in view", async ({ page
   }
 });
 
+test("a tall drawing opens above the tools of a phone, however late the role arrives", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  // The tools at the bottom only show once the server says that this person can edit.
+  await page.routeWebSocket(/\/socket\.io\//, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => setTimeout(() => ws.send(message), 700));
+  });
+  const elements = [rectangle("first", 0, 0), rectangle("last", 200, 1700)];
+  const { id } = await createDiagram(request, { title: "Tall", elements, appState: {} });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/board/${id}`);
+
+  const tools = page.locator('[data-viewport-ui="bottom"]');
+  await expect(tools).toBeVisible({ timeout: 30_000 });
+  const { scrollY, zoom } = await viewport(page);
+  const canvas = (await new BoardPage(page).interactiveCanvas.boundingBox())!;
+  const end = canvas.y + (1800 + scrollY) * zoom;
+  expect(end).toBeLessThanOrEqual((await tools.boundingBox())!.y);
+});
+
 test("a small drawing is not made larger", async ({ page, request }) => {
   const elements = [rectangle("first", 0, 0), rectangle("last", 200, 0)];
   const { id } = await createDiagram(request, { title: "Small", elements, appState: {} });
