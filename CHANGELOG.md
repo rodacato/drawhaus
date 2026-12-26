@@ -20,6 +20,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Fixed
 
+- **Your shape library stays.** What you added to the library of the editor was lost on reload. It is now saved with your account, so it is there on every board and browser. Libraries from libraries.excalidraw.com can be added too. Guests of a share link still have one only until they close the page.
 - **The cursor of another person points at the right place.** It was sent as a position on their screen, so with another zoom, scroll or window size it pointed somewhere else. Boards that were open during the deploy must be reloaded to see cursors.
 - **Images placed on a board are saved.** Only their place was saved, so after a reload, or for anyone else, they were an empty box. They now show for everyone who can open the board, also through a share link or an embed, and in a copy, an old version and an imported `.excalidraw` file. An image can have up to 5 MB, and a board up to 50 MB of them, and all the boards of one person up to 1 GB. They are kept in Postgres, so your database backups grow with them. Images placed before this version cannot be recovered, unless a browser still has that board open. Templates, Google Drive and the pictures that the server draws do not have them yet.
 - **Comment markers sit on their element.** They were drawn to the left by the width of the sidebar and of any open panel, and far from arrows that go to the left. A click on one, or on the element of a comment, now centers it in the visible part of the board, at any zoom.

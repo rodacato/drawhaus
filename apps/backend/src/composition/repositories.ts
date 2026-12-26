@@ -7,6 +7,7 @@ import { PgFolderRepository } from "../infrastructure/persistence/pg-folder-repo
 import { PgBoardFileRepository } from "../infrastructure/persistence/pg-board-file-repository";
 import { PgSceneRepository } from "../infrastructure/persistence/pg-scene-repository";
 import { PgCommentRepository } from "../infrastructure/persistence/pg-comment-repository";
+import { PgLibraryRepository } from "../infrastructure/persistence/pg-library-repository";
 import { PgTagRepository } from "../infrastructure/persistence/pg-tag-repository";
 import { PgInvitationRepository } from "../infrastructure/persistence/pg-invitation-repository";
 import { PgPasswordResetRepository } from "../infrastructure/persistence/pg-password-reset-repository";
@@ -32,6 +33,7 @@ export function createRepositories() {
   const sceneRepo = new PgSceneRepository();
   const boardFileRepo = new PgBoardFileRepository();
   const commentRepo = new PgCommentRepository();
+  const libraryRepo = new PgLibraryRepository();
   const tagRepo = new PgTagRepository();
   const invitationRepo = new PgInvitationRepository();
   const passwordResetRepo = new PgPasswordResetRepository();
@@ -58,6 +60,7 @@ export function createRepositories() {
     sceneRepo,
     boardFileRepo,
     commentRepo,
+    libraryRepo,
     tagRepo,
     invitationRepo,
     passwordResetRepo,

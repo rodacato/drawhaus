@@ -81,6 +81,8 @@ import { ListScenesUseCase } from "../application/use-cases/scenes/list-scenes";
 import { GetSceneUseCase } from "../application/use-cases/scenes/get-scene";
 
 // --- Tags ---
+import { GetLibraryUseCase } from "../application/use-cases/library/get-library";
+import { SaveLibraryUseCase } from "../application/use-cases/library/save-library";
 import { CreateTagUseCase } from "../application/use-cases/tags/create-tag";
 import { ListTagsUseCase } from "../application/use-cases/tags/list-tags";
 import { DeleteTagUseCase } from "../application/use-cases/tags/delete-tag";
@@ -351,6 +353,10 @@ export function createUseCases(repos: Repositories, services: Services) {
   const listScenes = new ListScenesUseCase(repos.sceneRepo, repos.diagramRepo);
   const getScene = new GetSceneUseCase(repos.sceneRepo, repos.diagramRepo);
 
+  // Library
+  const getLibrary = new GetLibraryUseCase(repos.libraryRepo);
+  const saveLibrary = new SaveLibraryUseCase(repos.libraryRepo);
+
   // Tags
   const createTag = new CreateTagUseCase(repos.tagRepo);
   const listTags = new ListTagsUseCase(repos.tagRepo);
@@ -553,6 +559,9 @@ export function createUseCases(repos: Repositories, services: Services) {
     // scenes
     listScenes,
     getScene,
+    // library
+    getLibrary,
+    saveLibrary,
     // tags
     createTag,
     listTags,

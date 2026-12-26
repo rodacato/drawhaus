@@ -24,6 +24,7 @@ import { findOrCreateShareUrl } from "@/lib/share-links";
 import { useBoardShortcuts } from "@/lib/hooks/useBoardShortcuts";
 import { diagramsApi } from "@/api/diagrams";
 import type { AppState } from "@excalidraw/excalidraw/types";
+import { personalLibrary } from "@/lib/personal-library";
 import { applyLocalScene, centerOnElement, savedAppState } from "@/lib/excalidraw";
 
 type BoardEditorProps = {
@@ -329,6 +330,7 @@ export default function BoardEditor({
           <ExcalidrawCanvas
             {...collab.editorPresence}
             files={collab.boardFiles}
+            library={personalLibrary}
             onExcalidrawAPI={collab.onExcalidrawApi}
             initialData={collab.initialData}
             hasTopBar
