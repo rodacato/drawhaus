@@ -43,6 +43,17 @@ describe("UpdateDiagramUseCase", () => {
     assert.equal(updated.title, "New");
   });
 
+  it("tells the open boards a new title, and only when there is one", async () => {
+    const { diagrams, notifier, update } = setup();
+    const diagram = await diagrams.create({ ownerId: "user-1", title: "Old" });
+
+    await update.execute(diagram.id, "user-1", { elements: API });
+    assert.deepEqual(notifier.titlesChanged, []);
+
+    await update.execute(diagram.id, "user-1", { title: "New" });
+    assert.deepEqual(notifier.titlesChanged, [{ diagramId: diagram.id, title: "New" }]);
+  });
+
   it("editor can update", async () => {
     const { diagrams, update } = setup();
     const diagram = await diagrams.create({ ownerId: "user-1", title: "D" });

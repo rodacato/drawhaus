@@ -206,6 +206,12 @@ falls back to when the socket is down. `POST /comments/:threadId/like` has no so
 and broadcasts nothing. A `reply` written over MCP is broadcast too; its `agentName` is the name of the API
 key, and `null` when a person wrote it.
 
+### Title
+
+| Direction | Event             | Payload                | Description                                                                                |
+| --------- | ----------------- | ---------------------- | ------------------------------------------------------------------------------------------ |
+| S → Room  | `diagram-renamed` | `{ diagramId, title }` | The title was written through REST, `/v1` or MCP. Also sent to whoever joins or reconnects |
+
 ### Snapshots
 
 | Direction | Event               | Payload                                 | Description                                                                                    |

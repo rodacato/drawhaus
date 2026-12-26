@@ -65,6 +65,7 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
         revision: firstScene?.revision ?? 0,
       });
 
+      socket.emit("diagram-renamed", { diagramId: roomId, title: result.title });
       socket.emit("room-joined", { roomId, role: result.role, userId: result.user.id });
 
       // With concurrent editing, everyone who can edit is always "unlocked"
@@ -118,6 +119,7 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
         revision: firstScene?.revision ?? 0,
       });
 
+      socket.emit("diagram-renamed", { diagramId: roomId, title: result.title });
       socket.emit("room-joined", { roomId, role: result.role, userId: guestId });
 
       // With concurrent editing, everyone who can edit is always "unlocked"

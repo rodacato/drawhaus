@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
 /* A sibling editor in its phone layout, whose menu button sits in the top left corner. */
-@custom-variant phone-editor (:has(> * .excalidraw--mobile) > &);
 
 /* Static export keeps brand roles available to plain CSS integration as well as utilities. */
 @theme static {

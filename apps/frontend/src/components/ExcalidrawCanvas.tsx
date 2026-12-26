@@ -42,15 +42,8 @@ type ExcalidrawCanvasProps = Readonly<
 /** The sidebar of a board, which the canvas does not get. */
 const SIDEBAR_WIDTH = 56;
 
-/**
- * Where the bar of the page ends, with some room. It goes below the toolbar when the editor takes
- * its phone layout, which is by the size of the canvas: up to 599 px wide, or 1000 if it is low.
- */
-function topBarEnd(): number {
-  const width = window.innerWidth - SIDEBAR_WIDTH;
-  const isPhone = width < 600 || (window.innerHeight < 500 && width < 1000);
-  return isPhone ? 148 : 100;
-}
+/** Where `CanvasTopBar` ends, with some room: it has two places, by the width of the canvas. */
+const topBarEnd = () => (window.innerWidth - SIDEBAR_WIDTH < 1180 ? 156 : 100);
 
 type InitialState = NonNullable<ExcalidrawProps["initialState"]>;
 

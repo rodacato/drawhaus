@@ -29,7 +29,7 @@ test.describe("Editor", () => {
     await page.goto(`/board/${diagram.id}`);
 
     await expect(page.locator(".excalidraw canvas").first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTitle("Click to rename")).toHaveText("E2E Editor Test");
+    await expect(page.getByTitle(/click to rename/)).toHaveText("E2E Editor Test");
   });
 
   test("loads the canvas fonts from the app's origin, never from esm.sh", async ({
@@ -71,12 +71,12 @@ test.describe("Editor", () => {
     const diagram = await createDiagram(request, { title: "Before Rename" });
     await page.goto(`/board/${diagram.id}`);
 
-    await page.getByTitle("Click to rename").click();
+    await page.getByTitle(/click to rename/).click();
     const input = page.locator("input:focus");
     await input.fill("After Rename");
     await input.press("Enter");
 
-    await expect(page.getByTitle("Click to rename")).toHaveText("After Rename");
+    await expect(page.getByTitle(/click to rename/)).toHaveText("After Rename");
     await expect
       .poll(async () => (await getDiagram(request, diagram.id)).title)
       .toBe("After Rename");

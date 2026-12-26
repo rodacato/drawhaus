@@ -15,6 +15,7 @@ export class JoinRoomGuestUseCase {
   async execute(shareToken: string): Promise<{
     diagramId: string;
     role: "editor" | "viewer";
+    title: string;
     scenes: Scene[];
     elements: unknown[];
     appState: Record<string, unknown>;
@@ -24,11 +25,11 @@ export class JoinRoomGuestUseCase {
       throw new NotFoundError("Share link");
     }
 
+    const diagram = await this.diagrams.findById(link.diagramId);
     let scenes = await this.scenes.findByDiagram(link.diagramId);
 
     // Lazy migration
     if (scenes.length === 0) {
-      const diagram = await this.diagrams.findById(link.diagramId);
       const scene = await this.scenes.create({
         diagramId: link.diagramId,
         name: "Scene 1",
@@ -43,6 +44,7 @@ export class JoinRoomGuestUseCase {
     return {
       diagramId: link.diagramId,
       role: link.role,
+      title: diagram?.title ?? "",
       scenes,
       elements: firstScene.elements,
       appState: firstScene.appState,

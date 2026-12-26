@@ -44,6 +44,10 @@ export class UpdateDiagramUseCase {
     });
     if (!updated) throw new NotFoundError("Diagram");
 
+    if (data.title !== undefined) {
+      this.notifier?.titleChanged({ diagramId, title: updated.title });
+    }
+
     const [scene] = await this.scenes.findByDiagram(diagramId);
     if (scene && replacesContent(data)) {
       const edits = this.recentEdits?.leadingTo(diagramId, scene.revision);

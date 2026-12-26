@@ -106,6 +106,12 @@ describe("SocketIoRealtimeNotifier", () => {
     });
   });
 
+  it("tells the room the new title of the diagram", async () => {
+    const received = nextEvent(inRoom, "diagram-renamed");
+    notifier.titleChanged({ diagramId: ROOM, title: "New name" });
+    assert.deepEqual(await received, { diagramId: ROOM, title: "New name" });
+  });
+
   it("does not deliver it to a client in another diagram's room", async () => {
     const strayEvents = record(elsewhere, ["scene-from-db"]);
     const delivered = nextEvent(inRoom, "scene-from-db");

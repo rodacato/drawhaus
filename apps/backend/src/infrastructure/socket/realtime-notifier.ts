@@ -6,6 +6,7 @@ import type {
   SceneReplaced,
   SnapshotCreated,
   SnapshotRestored,
+  TitleChanged,
 } from "../../domain/ports/realtime-notifier";
 import { formatReply, formatThread } from "../serializers/comment";
 import { formatSnapshot } from "../serializers/snapshot";
@@ -54,6 +55,10 @@ export class SocketIoRealtimeNotifier implements RealtimeNotifier {
       revision: event.revision,
       ...(event.edits && { edits: event.edits }),
     });
+  }
+
+  titleChanged({ diagramId, title }: TitleChanged): void {
+    this.emit(diagramId, "diagram-renamed", { diagramId, title });
   }
 
   snapshotRestored(event: SnapshotRestored): void {
