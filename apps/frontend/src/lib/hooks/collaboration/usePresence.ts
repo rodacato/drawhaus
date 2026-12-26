@@ -119,6 +119,12 @@ export function usePresence({
     }
   }, [followingUserId, diagramId, socketRef]);
 
+  const selectionRef = useRef<{ sent: string; timer: ReturnType<typeof setTimeout> | null }>({
+    sent: "",
+    timer: null,
+  });
+  const latestSelectionRef = useRef<string[]>([]);
+
   /* ─── Mejora 1: socket event listeners — use socketGeneration as dep ─── */
   useEffect(() => {
     const socket = socketRef.current;
@@ -126,6 +132,11 @@ export function usePresence({
 
     const handlePresence = ({ users }: { users: PresenceUser[] }) => {
       setPresenceUsers(users);
+      // Somebody came or went, maybe this person after a cut. Nobody else keeps the selection.
+      const elementIds = latestSelectionRef.current;
+      if (elementIds.length === 0) return;
+      selectionRef.current.sent = elementIds.join();
+      socket.emit("selection-change", { roomId: diagramId, elementIds });
     };
 
     const handlePointerMoved = ({
@@ -258,11 +269,6 @@ export function usePresence({
     batcherRef.current?.push(pointer, button);
   }, []);
 
-  const selectionRef = useRef<{ sent: string; timer: ReturnType<typeof setTimeout> | null }>({
-    sent: "",
-    timer: null,
-  });
-  const latestSelectionRef = useRef<string[]>([]);
   useEffect(() => {
     const selection = selectionRef.current;
     return () => {

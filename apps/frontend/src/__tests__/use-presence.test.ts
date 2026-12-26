@@ -190,6 +190,19 @@ describe("usePresence", () => {
     ]);
   });
 
+  test("sends the selection again when somebody joins, so that they see it too", () => {
+    const { result } = renderPresence({ socket });
+    act(() => {
+      result.current.onSelectionChange({ selectedElementIds: { a: true } });
+      vi.advanceTimersByTime(100);
+    });
+    act(() => {
+      triggerSocketEvent(socket, "room-presence", { users: [{ userId: "u2", name: "B" }] });
+    });
+    const sent = ["selection-change", { roomId: "diag-1", elementIds: ["a"] }];
+    expect(socket.emit.mock.calls).toEqual([sent, sent]);
+  });
+
   test("setFollowingUserId updates state and emits request-viewport; clearing it nulls followedViewportRef", () => {
     const { result, followedViewportRef } = renderPresence({ socket });
     // Target must be present in room-presence — otherwise the hook resets following to null.

@@ -12,6 +12,11 @@ export class JoinRoomGuestUseCase {
     private readonly scenes: SceneRepository,
   ) {}
 
+  /** The diagram of a link, before joining it. */
+  async diagramOf(shareToken: string): Promise<string | null> {
+    return (await this.shares.findByToken(shareToken))?.diagramId ?? null;
+  }
+
   async execute(shareToken: string): Promise<{
     diagramId: string;
     role: "editor" | "viewer";

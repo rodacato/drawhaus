@@ -203,6 +203,12 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     this.store.push(diagram);
   }
 
+  async deleteTrashed(id: string): Promise<boolean> {
+    const count = this.trashed.length;
+    this.trashed = this.trashed.filter((d) => d.id !== id);
+    return this.trashed.length < count;
+  }
+
   async findTrashed(id: string): Promise<TrashedDiagram | null> {
     return this.trashed.find((d) => d.id === id) ?? null;
   }

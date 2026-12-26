@@ -44,6 +44,10 @@ export class FakeSocket {
     this.rooms.add(room);
   }
 
+  leave(room: string) {
+    this.rooms.delete(room);
+  }
+
   to(room: string) {
     return recordInto(this.broadcasts, room);
   }

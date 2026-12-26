@@ -201,6 +201,28 @@ describe("useDashboardData", () => {
     expect(result.current.displayDiagrams[0].id).toBe("d11");
   });
 
+  test.each(["recent", "starred"] as const)(
+    "a search from '%s' shows every result, in the order of the server",
+    async (sidebarView) => {
+      const diagrams = Array.from({ length: 12 }, (_, i) => ({
+        id: `d${i}`,
+        title: `D${i}`,
+        folderId: null,
+        thumbnail: null,
+        updatedAt: new Date(2026, 0, i + 1).toISOString(),
+      }));
+      stubAllApis({ diagrams });
+      vi.spyOn(diagramsApi, "search").mockResolvedValue({ diagrams } as never);
+
+      const { result } = renderHook(() =>
+        useDashboardData({ sidebarView, folderId: undefined, searchQuery: "d", toast }),
+      );
+
+      await waitFor(() => expect(result.current.displayDiagrams).toEqual(diagrams));
+      expect(result.current.subtitle).toBe("12 results");
+    },
+  );
+
   test("displayDiagrams: 'starred' returns only starred diagrams", async () => {
     const diagrams = [
       { id: "d1", title: "One", folderId: null, thumbnail: null, starred: true },

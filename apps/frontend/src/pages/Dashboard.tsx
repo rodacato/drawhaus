@@ -128,7 +128,7 @@ export function Dashboard() {
       <DashboardSidebar
         user={user}
         workspaces={data.workspaces}
-        activeWorkspaceId={data.activeWorkspaceId}
+        activeWorkspaceId={searchQuery ? null : data.activeWorkspaceId}
         isRecent={data.isRecent}
         isStarred={data.isStarred}
         isTemplates={data.isTemplates}

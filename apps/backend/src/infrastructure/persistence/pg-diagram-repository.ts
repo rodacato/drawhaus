@@ -354,6 +354,14 @@ export class PgDiagramRepository implements DiagramRepository {
     await pool.query("UPDATE diagrams SET deleted_at = NULL WHERE id = $1", [id]);
   }
 
+  async deleteTrashed(id: string): Promise<boolean> {
+    const { rowCount } = await pool.query(
+      "DELETE FROM diagrams WHERE id = $1 AND deleted_at IS NOT NULL",
+      [id],
+    );
+    return rowCount === 1;
+  }
+
   async findTrashed(id: string): Promise<TrashedDiagram | null> {
     const { rows } = await pool.query<TrashedRow>(
       `SELECT ${COLS}, deleted_at FROM diagrams WHERE id = $1 AND deleted_at IS NOT NULL`,

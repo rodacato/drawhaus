@@ -23,7 +23,9 @@ import { ResetPasswordUseCase } from "../../../application/use-cases/auth/reset-
 import { DeleteAccountUseCase } from "../../../application/use-cases/auth/delete-account";
 import { AdminUpdateUserUseCase } from "../../../application/use-cases/admin/update-user";
 import { AdminDeleteUserUseCase } from "../../../application/use-cases/admin/delete-user";
+import { DeleteDiagramUseCase } from "../../../application/use-cases/diagrams/delete-diagram";
 import { DeleteLinkUseCase } from "../../../application/use-cases/share/delete-link";
+import type { Diagram, DiagramRole } from "../../../domain/entities/diagram";
 import type { ShareLink } from "../../../domain/entities/share-link";
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
 import { InMemorySessionRepository } from "../../fakes/in-memory-session-repository";
@@ -68,10 +70,39 @@ class GatedShareRepository extends InMemoryShareRepository {
   }
 }
 
+/** The same for the lookup of a diagram, so a deletion can land while somebody is joining it. */
+class GatedDiagramRepository extends InMemoryDiagramRepository {
+  private gate: { started: () => void; release: Promise<void> } | null = null;
+
+  hold(): { started: Promise<void>; release: () => void } {
+    let started!: () => void;
+    let release!: () => void;
+    const startedPromise = new Promise<void>((resolve) => (started = resolve));
+    this.gate = { started, release: new Promise<void>((resolve) => (release = resolve)) };
+    return { started: startedPromise, release };
+  }
+
+  private async wait<T>(found: T): Promise<T> {
+    const gate = this.gate;
+    this.gate = null;
+    gate?.started();
+    await gate?.release;
+    return found;
+  }
+
+  override async findAccessRole(id: string, userId: string): Promise<DiagramRole | null> {
+    return this.wait(await super.findAccessRole(id, userId));
+  }
+
+  override async findById(id: string): Promise<Diagram | null> {
+    return this.wait(await super.findById(id));
+  }
+}
+
 const users = new InMemoryUserRepository();
 const sessions = new InMemorySessionRepository(() => users.store);
 const shares = new GatedShareRepository();
-const diagrams = new InMemoryDiagramRepository();
+const diagrams = new GatedDiagramRepository();
 const notifier = new SocketIoRealtimeNotifier();
 const audit = new NoopAuditLogger();
 const clients: ClientSocket[] = [];
@@ -357,5 +388,60 @@ describe("closing open sockets — room names", () => {
         [],
       );
     }
+  });
+});
+
+describe("closing open sockets — a diagram that goes to the trash", () => {
+  const trash = (diagramId: string, userId: string) =>
+    new DeleteDiagramUseCase(diagrams, new InMemoryWorkspaceRepository(), notifier).execute(
+      diagramId,
+      userId,
+    );
+  const linkTo = (diagramId: string, createdBy: string) =>
+    shares.create({ diagramId, createdBy, role: "editor", expiresAt: null });
+
+  it("closes everybody who has it open, and nobody on another board", async () => {
+    const { ada, bob, diagram } = await sharedBoard();
+    const other = await sharedBoard();
+    const link = await linkTo(diagram.id, ada.user.id);
+    const member = await joinBoard(await open({ cookie: await bob.signIn() }), diagram.id);
+    const guest = await joinViaLink(await open({ shareToken: link.token }), link.token);
+    const elsewhere = await joinBoard(
+      await open({ cookie: await other.ada.signIn() }),
+      other.diagram.id,
+    );
+
+    await trash(diagram.id, ada.user.id);
+
+    await assertClosedFor(member, "diagram-deleted");
+    await assertClosedFor(guest, "diagram-deleted");
+    await assertOpen(elsewhere, "somebody on another board");
+  });
+
+  it("closes a member and a guest who were still joining when it was deleted", async () => {
+    for (const via of ["member", "guest"]) {
+      const { ada, bob, diagram } = await sharedBoard();
+      const { token } = await linkTo(diagram.id, ada.user.id);
+      const joining = await open({ cookie: await bob.signIn() });
+      const lookup = diagrams.hold();
+
+      if (via === "member") joining.socket.emit("join-room", { roomId: diagram.id });
+      else joining.socket.emit("join-room-guest", { shareToken: token, guestName: "Bob" });
+      await lookup.started;
+      await trash(diagram.id, ada.user.id);
+      lookup.release();
+
+      await assertClosedFor(joining, "diagram-deleted");
+    }
+  });
+
+  it("does not tell a stranger who failed to join when it is deleted", async () => {
+    const { ada, diagram } = await sharedBoard();
+    const stranger = await open({ cookie: await (await person("Eve")).signIn() });
+    await assert.rejects(joinBoard(stranger, diagram.id));
+
+    await trash(diagram.id, ada.user.id);
+
+    await assertOpen(stranger, "somebody without access");
   });
 });

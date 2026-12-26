@@ -30,7 +30,7 @@ the room and role. See [ADR-031](adr/031-socket-handshake-auth.md).
 
 Logout, a password reset, an admin disabling or deleting the user, account deletion and share-link
 revoke close the sockets that credential admitted, after the credential is deleted. Moving a diagram
-to the trash closes the sockets in its room. Each closed socket first receives `access-revoked`, then
+to the trash closes the sockets that have it open or are joining it. Each closed socket first receives `access-revoked`, then
 a server disconnect (`reason` on the client: `io server disconnect`), which Socket.IO does not retry:
 
 | `reason`             | When                                                                     |

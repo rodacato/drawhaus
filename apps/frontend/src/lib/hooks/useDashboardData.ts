@@ -101,11 +101,12 @@ export function useDashboardData({
   }, [loadData]);
 
   // Derived data
-  const isRecent = sidebarView === "recent";
-  const isStarred = sidebarView === "starred";
-  const isTemplates = sidebarView === "templates";
+  // A search looks everywhere, whatever view it starts from.
+  const isRecent = sidebarView === "recent" && !searchQuery;
+  const isStarred = sidebarView === "starred" && !searchQuery;
+  const isTemplates = sidebarView === "templates" && !searchQuery;
   const isTrash = sidebarView === "trash" && !searchQuery;
-  const isWorkspaceView = sidebarView === "all";
+  const isWorkspaceView = sidebarView === "all" && !searchQuery;
 
   const displayDiagrams = (() => {
     if (isRecent) return sortByUpdated(diagrams).slice(0, 10);

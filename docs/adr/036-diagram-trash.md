@@ -12,7 +12,7 @@ Deleting a diagram deleted its row, and with it the scenes, versions, comments, 
 Deleting a diagram sets `deleted_at` on its row. For 30 days it can be restored, whole and in its place, or deleted for good. A job that runs every hour deletes the ones that are older.
 
 - **In the trash, a diagram does not exist.** `DiagramRepository` leaves it out of every method that does not name the trash, and `ShareRepository.findByToken` ignores its links. Every path to a diagram starts in one of those two, so routes, MCP and sockets need no check of their own. **A new query on `diagrams` must leave out the rows with `deleted_at`.**
-- **Its open boards close.** The sockets in its room get `access-revoked` with `diagram-deleted`.
+- **Its open boards close.** The sockets that have it open, or are joining it, get `access-revoked` with `diagram-deleted`.
 - **Whoever could delete it can restore it**: its owner, or an admin of its workspace.
 - **Deleting for good only works from the trash**, so no single request loses a diagram.
 - `DELETE /api/diagrams/:id` and `DELETE /v1/diagrams/:id` keep their contract: afterwards the diagram answers 404.
