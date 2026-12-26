@@ -80,6 +80,7 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
     const cutoff = Date.now() - keepDays * 24 * 60 * 60 * 1000;
     const autos = this.store
       .filter((s) => s.diagramId === diagramId && s.name === null)
+      .filter((s) => s.createdAt.getTime() < cutoff)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const keepIds = new Set(autos.slice(0, keepCount).map((s) => s.id));
     const before = this.store.length;

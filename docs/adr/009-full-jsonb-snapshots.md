@@ -11,7 +11,7 @@ Diagram versioning needed a persistence strategy. Options ranged from storing ev
 
 Store **full JSONB snapshots** of elements + app_state. Auto-trigger on open, close (last editor), and interval (5+ minutes). Content hash deduplication prevents redundant snapshots.
 
-Retention: last 10 auto-snapshots OR last 3 days (whichever keeps more). Named snapshots never purged. Max 20 named snapshots per diagram, max 5MB payload.
+Retention: every auto-snapshot of the last 3 days, and the 10 newest of the older ones, so a run of agent edits does not push out what a person left before it. Named snapshots never purged. Max 20 named snapshots per diagram, max 5MB payload.
 
 ## Alternatives Considered
 

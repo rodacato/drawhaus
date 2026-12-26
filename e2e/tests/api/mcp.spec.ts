@@ -65,3 +65,55 @@ test("a person comments on a shape, and the answer of the agent appears on the o
   await expect(page.getByText("Yes, it is one now.")).toBeVisible();
   await expect(page.getByText(/^Agent of /)).toBeVisible();
 });
+
+test("an edit of an agent leaves what a person moved where it is", async ({ page, request }) => {
+  const call = await mcpWithKey(request);
+  const drawn = await call("draw", { title: "Login", mermaid: "flowchart LR\n web --> api" });
+  const diagramId = /id: (\S+)/.exec(drawn)![1];
+  const board = new BoardPage(page);
+  await board.open(diagramId);
+  await board.waitForEditorRole();
+  await board.drawRectangle(500, 450);
+  await board.waitUntilSaved();
+  const own = (await board.elements()).find(
+    (el) => el.type === "rectangle" && el.id.length === 21,
+  )!;
+
+  await call("edit", {
+    diagramId,
+    nodes: [{ id: "db", label: "Postgres", kind: "database" }],
+    edges: [
+      { from: "api", to: "db", label: "SQL" },
+      { from: own.id, to: "db" },
+    ],
+  });
+
+  await expect.poll(() => board.elementIds()).toEqual(expect.arrayContaining(["db", "api->db"]));
+  const kept = (await board.elements()).find((el) => el.id === own.id)!;
+  expect([kept.x, kept.y, kept.width, kept.height]).toEqual([own.x, own.y, own.width, own.height]);
+});
+
+test("an edit of an agent keeps what the person has not saved yet", async ({ page, request }) => {
+  const call = await mcpWithKey(request);
+  const drawn = await call("draw", { title: "Login", mermaid: "flowchart LR\n web --> api" });
+  const diagramId = /id: (\S+)/.exec(drawn)![1];
+  const board = new BoardPage(page);
+  await board.open(diagramId);
+  await board.waitForEditorRole();
+  const before = await board.elementIds();
+  await board.drawRectangle(500, 450);
+  const own = (await board.elementIds()).find((id) => !before.includes(id))!;
+
+  await Promise.all([
+    call("edit", { diagramId, nodes: [{ id: "db", label: "Postgres" }], remove: ["web"] }),
+    call("edit", { diagramId, nodes: [{ id: "queue", label: "Jobs" }] }),
+  ]);
+
+  await expect.poll(() => board.elementIds()).toEqual(expect.arrayContaining([own, "db", "queue"]));
+  expect(await board.elementIds()).not.toContain("web");
+  await board.waitUntilSaved();
+  await page.reload();
+  await board.waitForCanvas();
+  await expect.poll(() => board.elementIds()).toEqual(expect.arrayContaining([own, "db"]));
+  expect(await board.elementIds()).not.toContain("web");
+});

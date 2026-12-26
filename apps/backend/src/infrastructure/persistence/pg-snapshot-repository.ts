@@ -177,6 +177,7 @@ export class PgSnapshotRepository implements SnapshotRepository {
          AND id NOT IN (
            SELECT id FROM diagram_snapshots
            WHERE diagram_id = $1 AND name IS NULL
+             AND created_at < NOW() - INTERVAL '1 day' * $3
            ORDER BY created_at DESC LIMIT $2
          )
          AND created_at < NOW() - INTERVAL '1 day' * $3`,

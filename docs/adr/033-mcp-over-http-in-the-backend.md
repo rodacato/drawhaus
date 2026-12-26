@@ -19,7 +19,7 @@ Delete the package. Agents remain first-class users, and MCP remains their way i
 
 This ADR records the removal and the direction.
 
-**Update (2026-12-25):** the endpoint is built at `/mcp`, with `draw`, `view` and `find`. It uses the official SDK without sessions, and refuses batches because one would count as a single request for the rate limit. It has no tool to delete or to send raw elements, on purpose. `reply` came next: open comments are part of what `view` answers, so an agent sees them before it redraws, and one more tool is enough to answer.
+**Update (2026-12-25):** the endpoint is built at `/mcp`, with `draw`, `view` and `find`. It uses the official SDK without sessions, and refuses batches because one would count as a single request for the rate limit. It has no tool to delete or to send raw elements, on purpose. `reply` came next: open comments are part of what `view` answers, so an agent sees them before it redraws, and one more tool is enough to answer. `edit` followed, because `draw` replaces the board: it changes elements by id and does not lay the diagram out again. What it adds goes to the closest free place beside what it connects to. It runs inside the transaction that writes the scene, so it always works on what is there at that moment, and it stops after one second or on a board that is too large.
 
 ## Alternatives Considered
 

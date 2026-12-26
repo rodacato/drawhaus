@@ -1,5 +1,5 @@
 // Re-export merge utilities from shared package
-export { mergeElements, mergeDelta, diffElements } from "@drawhaus/helpers";
+export { mergeElements, mergeDelta, mergeSceneEdits, diffElements } from "@drawhaus/helpers";
 
 export function jsonSafe<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;

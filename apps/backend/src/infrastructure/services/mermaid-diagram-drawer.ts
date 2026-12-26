@@ -1,8 +1,11 @@
 import {
   ConverterBusyError,
   DiagramCodeError,
+  editElements,
   graphToElements,
   mermaidToElements,
+  type BoardChanges,
+  type EditedBoard,
 } from "@drawhaus/mermaid-to-excalidraw/node";
 import { BusyError, InvalidInputError } from "../../domain/errors";
 import type { DiagramDrawer, DiagramSource } from "../../domain/ports/diagram-drawer";
@@ -32,6 +35,15 @@ export class MermaidDiagramDrawer implements DiagramDrawer {
       const left = this.drawing.get(userId)! - 1;
       if (left > 0) this.drawing.set(userId, left);
       else this.drawing.delete(userId);
+    }
+  }
+
+  edit(elements: unknown[], changes: BoardChanges): EditedBoard {
+    try {
+      return editElements(elements, changes);
+    } catch (error) {
+      if (error instanceof DiagramCodeError) throw new InvalidInputError(error.message);
+      throw error;
     }
   }
 }

@@ -387,6 +387,7 @@ app.use(
   createMcpRoutes(
     {
       draw: useCases.drawDiagram,
+      edit: useCases.editDiagram,
       get: useCases.getDiagram,
       list: useCases.listDiagrams,
       openComments: useCases.listOpenComments,

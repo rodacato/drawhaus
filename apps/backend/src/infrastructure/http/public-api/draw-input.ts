@@ -8,7 +8,7 @@ const MAX_EDGES = 500;
 
 // The board uses these ids for its elements, and comments point at them.
 // The ones that Mermaid diagrams get are accepted too, so an agent can send back what it reads.
-const nodeId = z
+export const nodeId = z
   .string()
   .min(1)
   .max(200)
@@ -16,7 +16,7 @@ const nodeId = z
   .refine((id) => !id.startsWith("group:") && !id.includes("->") && !id.endsWith(":label"), {
     message: 'Ids with "->", or that start with "group:" or end with ":label", are reserved',
   });
-const label = z.string().trim().min(1).max(300);
+export const label = z.string().trim().min(1).max(300);
 
 /** One flat object, so that an error names the field that is wrong. `/v1/draw` and MCP share it. */
 export const drawSchema = z

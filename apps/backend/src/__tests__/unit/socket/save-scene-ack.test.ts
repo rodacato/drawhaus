@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { Server, type Socket } from "socket.io";
 import { io as connect, type Socket as ClientSocket } from "socket.io-client";
 import msgpackParser from "socket.io-msgpack-parser";
+import { RecentEdits } from "../../../application/helpers/recent-edits";
 import { registerSceneHandlers } from "../../../infrastructure/socket/handlers/scene.handler";
 import { SaveSceneUseCase } from "../../../application/use-cases/realtime/save-scene";
 import { CreateSnapshotUseCase } from "../../../application/use-cases/snapshots/create-snapshot";
@@ -41,7 +42,7 @@ before(async () => {
     socket.data.isGuest = false;
     onConnection(socket);
     registerSceneHandlers(io, socket, {
-      saveScene: new SaveSceneUseCase(scenes, diagrams, shares),
+      saveScene: new SaveSceneUseCase(scenes, diagrams, shares, recentEdits),
       createSnapshot: new CreateSnapshotUseCase(snapshots, scenes, diagrams),
     });
   });
@@ -104,6 +105,8 @@ function received(socket: ClientSocket, event: string, ms = 300): Promise<unknow
     });
   });
 }
+
+const recentEdits = new RecentEdits();
 
 describe("save-scene acknowledgement", () => {
   it("confirms a save that persisted", async () => {
@@ -237,6 +240,19 @@ describe("save-scene acknowledgement", () => {
     assert.deepEqual(response, { ok: false, reason: "stale" });
     assert.equal(((await fromDb) as { revision: number } | null)?.revision, 1);
     assert.deepEqual((await scenes.findById(sceneId))!.elements, [{ id: "restored", version: 1 }]);
+  });
+
+  it("tells a save that an edit overtook what changed, so its work is not lost", async () => {
+    const { roomId, sceneId } = await board("owner");
+    const socket = await client();
+    const edit = { baseRevision: 0, patches: {}, removedIds: ["web"], addedIds: [] };
+    recentEdits.record(roomId, edit);
+    await scenes.updateScene(sceneId, [], {});
+
+    const fromDb = received(socket, "scene-from-db");
+    await save(socket, { roomId, sceneId, elements: [], appState: {}, revision: 0 });
+
+    assert.deepEqual(((await fromDb) as { edits: unknown[] }).edits, [edit]);
   });
 
   it("answers a failed save on the ack instead of room-error", async () => {

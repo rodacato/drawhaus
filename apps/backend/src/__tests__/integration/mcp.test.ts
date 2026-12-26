@@ -12,6 +12,8 @@ import { ListOpenCommentsUseCase } from "../../application/use-cases/comments/li
 import { ReplyCommentUseCase } from "../../application/use-cases/comments/reply-comment";
 import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/create-diagram";
 import { DrawDiagramUseCase } from "../../application/use-cases/diagrams/draw-diagram";
+import { RecentEdits } from "../../application/helpers/recent-edits";
+import { EditDiagramUseCase } from "../../application/use-cases/diagrams/edit-diagram";
 import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diagram";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
@@ -34,6 +36,8 @@ const FRONTEND_URL = "http://localhost:5173";
 let diagrams: InMemoryDiagramRepository;
 let apiKeys: InMemoryApiKeyRepository;
 let comments: InMemoryCommentRepository;
+let snapshots: InMemorySnapshotRepository;
+let scenes: InMemorySceneRepository;
 let notifier: FakeRealtimeNotifier;
 let workspaceId: string;
 let userId: string;
@@ -42,9 +46,9 @@ let server: Server;
 let client: Client;
 
 beforeEach(async () => {
-  const scenes = new InMemorySceneRepository();
+  scenes = new InMemorySceneRepository();
   const workspaces = new InMemoryWorkspaceRepository();
-  const snapshots = new InMemorySnapshotRepository();
+  snapshots = new InMemorySnapshotRepository();
   const users = new InMemoryUserRepository();
   diagrams = new InMemoryDiagramRepository(scenes, workspaces, snapshots);
   apiKeys = new InMemoryApiKeyRepository();
@@ -72,7 +76,8 @@ beforeEach(async () => {
   });
 
   const create = new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository());
-  const update = new UpdateDiagramUseCase(diagrams, scenes, notifier);
+  const recentEdits = new RecentEdits();
+  const update = new UpdateDiagramUseCase(diagrams, scenes, notifier, undefined, recentEdits);
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json());
@@ -87,6 +92,13 @@ beforeEach(async () => {
           create,
           update,
           snapshots,
+        ),
+        edit: new EditDiagramUseCase(
+          new MermaidDiagramDrawer(),
+          diagrams,
+          update,
+          snapshots,
+          recentEdits,
         ),
         get: new GetDiagramUseCase(diagrams, scenes),
         list: new ListDiagramsUseCase(diagrams),
@@ -132,13 +144,18 @@ async function draw(args: Record<string, unknown>): Promise<string> {
   return /id: (\S+)/.exec(text)![1];
 }
 
+/** A diagram gets its scene when somebody opens the board. */
+function openScene(diagramId: string, elements: unknown[]) {
+  return scenes.create({ diagramId, name: "Scene 1", sortOrder: 0, elements, appState: {} });
+}
+
 describe("MCP", () => {
   test("offers its tools, and says what each one takes", async () => {
     const { tools } = await client.listTools();
 
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      ["draw", "view", "reply", "find"],
+      ["draw", "edit", "view", "reply", "find"],
     );
     const { properties } = tools[0].inputSchema;
     assert.deepEqual(Object.keys(properties ?? {}), [
@@ -248,6 +265,85 @@ describe("MCP", () => {
     assert.equal(gone.text, "Open comment thread not found");
   });
 
+  test("an agent changes a part, and the rest and the history stay", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n web[Web] --> api[API]" });
+    const before = structuredClone(diagrams.store[0].elements) as { id: string }[];
+    await openScene(id, before);
+
+    const { text, failed } = await call("edit", {
+      diagramId: id,
+      nodes: [{ id: "queue", label: "Jobs", kind: "queue" }],
+      edges: [{ from: "api", to: "queue", label: "sends" }],
+      change: [{ id: "web", label: "Web app" }],
+    });
+
+    assert.ok(!failed, text);
+    assert.match(
+      text,
+      /^Changed "Web" \[web\]\nAdded \[queue\]\nConnected \[api->queue\]\nurl: http/,
+    );
+    const seen = (await call("view", { diagramId: id })).text;
+    assert.match(seen, /"Web app" \[web\] -> "API" \[api\], id \[web_api\]/);
+    assert.match(seen, /"API" \[api\] -> "Jobs" \[queue\]: "sends"/);
+    const after = diagrams.store[0].elements as { id: string }[];
+    const label = (elements: { id: string }[]) => elements.find((el) => el.id === "api:label");
+    assert.deepEqual(label(after), label(before));
+    assert.deepEqual(
+      snapshots.store.map((snapshot) => snapshot.elements),
+      [before],
+    );
+    const [{ revision, edits: [edit] = [] }] = notifier.scenesReplaced;
+    assert.equal(notifier.scenesReplaced.length, 1);
+    assert.equal(edit.baseRevision, revision - 1);
+    assert.ok(edit.patches["web:label"] && !("queue" in edit.patches));
+  });
+
+  test("each edit tells the open boards about the ones just before it, until a replace", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n web --> api" });
+    await openScene(id, diagrams.store[0].elements);
+
+    await call("edit", { diagramId: id, nodes: [{ id: "a", label: "A" }] });
+    await call("edit", { diagramId: id, remove: ["ghost"] });
+    await call("edit", { diagramId: id, nodes: [{ id: "b", label: "B" }] });
+    await call("draw", { diagramId: id, mermaid: "flowchart LR\n web --> api" });
+    await call("edit", { diagramId: id, nodes: [{ id: "c", label: "C" }] });
+
+    const bases = notifier.scenesReplaced.map(({ edits }) => edits?.map((e) => e.baseRevision));
+    assert.deepEqual(bases, [[0], [0, 1], undefined, [3]]);
+  });
+
+  test("the answer of an edit has a limit, and still ends with the url", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n web --> api" });
+    const name = "\u0001".repeat(190);
+    const hub = { id: name, type: "rectangle", x: 0, y: 0, width: 9, height: 9 };
+    const arrows = Array.from({ length: 300 }, (_, i) => ({
+      id: `${name}${i}`,
+      type: "arrow",
+      startBinding: { elementId: name },
+      endBinding: { elementId: name },
+    }));
+    await openScene(id, [hub, ...arrows]);
+
+    const { text } = await call("edit", { diagramId: id, remove: [name] });
+
+    assert.ok(text.length < 10_500, `${text.length}`);
+    assert.match(text, /not shown.*\nurl: http\S+$/);
+  });
+
+  test("an edit that does not fit changes nothing", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n web --> api" });
+    const before = structuredClone(diagrams.store[0].elements);
+
+    const ghost = await call("edit", { diagramId: id, remove: ["web", "ghost"] });
+    const empty = await call("edit", { diagramId: id });
+
+    assert.ok(ghost.failed && empty.failed);
+    assert.match(ghost.text, /"ghost"/);
+    assert.match(empty.text, /something to add, change or remove/);
+    assert.deepEqual(diagrams.store[0].elements, before);
+    assert.equal(snapshots.store.length, 0);
+  });
+
   test("a wrong input comes back as something the agent can correct", async () => {
     const untitled = await call("draw", { mermaid: "flowchart LR\n a --> b" });
     const broken = await call("draw", { title: "x", mermaid: "flowchart LR\n a[[[ -->" });
@@ -288,7 +384,9 @@ describe("MCP", () => {
       call("reply", { diagramId, threadId: thread.id, message: "x" }),
     );
 
-    assert.ok(view.failed && redraw.failed);
+    const edit = await call("edit", { diagramId: other.id, nodes: [{ id: "a", label: "a" }] });
+
+    assert.ok(view.failed && redraw.failed && edit.failed);
     assert.ok((await Promise.all(replies)).every(({ failed }) => failed));
     assert.deepEqual(comments.replies, []);
     assert.equal(view.text, "Diagram not found");

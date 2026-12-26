@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Socket } from "socket.io-client";
-import { mergeElements, mergeDelta } from "@/lib/collaboration";
+import type { SceneEdit } from "@drawhaus/helpers";
+import { mergeElements, mergeDelta, mergeSceneEdits } from "@/lib/collaboration";
 import { applyRemoteScene, restoreElements, type ExcalidrawApi } from "@/lib/excalidraw";
 import type { SceneSync } from "@/lib/scene-sync";
 
@@ -62,10 +63,13 @@ export function useSceneManager({
       elements,
       activeSceneId: sceneId,
       revision,
+      edits = [],
     }: {
       elements: unknown[];
       activeSceneId?: string | null;
       revision?: Revision;
+      /** The latest writes, when each one only changed a part of the scene, oldest first. */
+      edits?: SceneEdit[];
     }) => {
       if (sceneId) setActiveSceneId(sceneId);
 
@@ -74,6 +78,26 @@ export function useSceneManager({
         const current = api?.getSceneElementsIncludingDeleted() ?? [];
         // A replace (restore, API write) wins over edits made before this client saw it; after a
         // plain reconnect, edits the server has not seen stay on top, still pending a save.
+        // Two edits can be announced out of order, and the later one already has both.
+        if (edits.length > 0 && sync.isStale(revision)) return;
+        const next = edits.findIndex((edit) => edit.baseRevision === sync.revision);
+        if (next >= 0) {
+          const missed = edits.slice(next);
+          const edited = sync.editedIds(current);
+          const removedIds = missed.flatMap((edit) => edit.removedIds);
+          const lostIds = removedIds.filter((id) => edited.has(id));
+          // What was deleted here and is not saved yet must not come back.
+          const present = new Set((current as readonly { id?: string }[]).map((el) => el.id));
+          const kept = (serverElements as { id: string }[]).filter(
+            ({ id }) => present.has(id) || !edited.has(id),
+          );
+          const scene = mergeSceneEdits(current, kept, missed);
+          sync.reset(serverElements, revision ?? null);
+          if (lostIds.length > 0) editsReplaced(lostIds);
+          if (api) applyRemoteScene(api, { elements: scene });
+          else pendingSceneRef.current = { elements: scene };
+          return;
+        }
         const replaced = sync.isReplacedBy(revision);
         const discardedIds = replaced ? sync.editedIds(current) : null;
         const localEdits = replaced ? [] : sync.localEdits(current);

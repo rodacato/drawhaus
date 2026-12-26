@@ -1,5 +1,13 @@
 import type { Diagram, DiagramRole } from "../entities/diagram";
 
+export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
+  /**
+   * As a function, it gets the current elements and the revision of their scene, and nobody can
+   * write between the two. The revision is null when there is no scene yet.
+   */
+  elements?: unknown[] | ((current: unknown[], revision: number | null) => unknown[]);
+};
+
 export interface DiagramRepository {
   findById(id: string): Promise<Diagram | null>;
   findByUser(userId: string, folderId?: string | null, workspaceId?: string): Promise<Diagram[]>;
@@ -19,7 +27,7 @@ export interface DiagramRepository {
   // replaced goes to the version history in that same transaction, unless there is none.
   update(
     id: string,
-    data: Partial<Pick<Diagram, "title" | "elements" | "appState">>,
+    data: ContentUpdate,
     options?: { snapshotBy?: string },
   ): Promise<Diagram | null>;
   moveTo(id: string, folderId: string | null): Promise<void>;

@@ -64,6 +64,31 @@ describe("PgDiagramRepository.update (ADR-025)", () => {
     assert.deepEqual(contents[1]?.appState, { viewBackgroundColor: "#fafafa" });
   });
 
+  it("gives an edit what is on the board, and undoes everything when it fails", async () => {
+    const diagram = await diagramWithRowContent();
+    const append = (id: string) => (current: unknown[]) => [...current, element(id)];
+
+    await Promise.all(
+      ["a", "b", "c"].map((id) => diagrams.update(diagram.id, { elements: append(id) })),
+    );
+    const failed = diagrams.update(
+      diagram.id,
+      {
+        elements: () => {
+          throw new Error("does not fit");
+        },
+      },
+      { snapshotBy: diagram.ownerId },
+    );
+
+    await assert.rejects(failed, /does not fit/);
+    const [scene] = await scenes.findByDiagram(diagram.id);
+    const ids = (scene.elements as { id: string }[]).map(({ id }) => id);
+    assert.equal(ids.length, 4);
+    assert.deepEqual(new Set(ids), new Set(["from-row", "a", "b", "c"]));
+    assert.deepEqual(await snapshots.listByDiagram(diagram.id), []);
+  });
+
   it("does not keep an empty board as a snapshot", async () => {
     const ownerId = await createUser();
     const diagram = await diagrams.create({ title: "D", ownerId });

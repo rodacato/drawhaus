@@ -1,4 +1,4 @@
-import type { DiagramRepository } from "../../domain/ports/diagram-repository";
+import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
 import type { Diagram, DiagramRole } from "../../domain/entities/diagram";
 import type { PoolClient } from "pg";
 import { pool, withTransaction } from "../db";
@@ -80,12 +80,25 @@ async function writeFirstScene(
   return created[0].id;
 }
 
-/** The scene stays locked until the end of the transaction, so no edit lands after its snapshot. */
-async function snapshotContent(client: PoolClient, diagramId: string, userId: string) {
-  await client.query(
-    "SELECT 1 FROM scenes WHERE diagram_id = $1 ORDER BY sort_order, created_at LIMIT 1 FOR UPDATE",
+/** The scene stays locked until the end of the transaction, so no edit lands in between. */
+async function lockElements(
+  client: PoolClient,
+  diagramId: string,
+): Promise<[elements: unknown[], revision: number | null]> {
+  const { rows } = await client.query<{ elements: unknown[]; revision: number }>(
+    "SELECT elements, revision FROM scenes WHERE diagram_id = $1 ORDER BY sort_order, created_at LIMIT 1 FOR UPDATE",
     [diagramId],
   );
+  if (rows[0]) return [rows[0].elements, rows[0].revision];
+  const { rows: seeds } = await client.query<{ elements: unknown[] }>(
+    "SELECT elements FROM diagrams WHERE id = $1",
+    [diagramId],
+  );
+  return [seeds[0].elements, null];
+}
+
+async function snapshotContent(client: PoolClient, diagramId: string, userId: string) {
+  await lockElements(client, diagramId);
   await client.query(
     `INSERT INTO diagram_snapshots (diagram_id, created_by, trigger, elements, app_state)
      SELECT d.id, $2, 'manual', COALESCE(s.elements, d.elements), COALESCE(s.app_state, d.app_state)
@@ -228,7 +241,7 @@ export class PgDiagramRepository implements DiagramRepository {
 
   async update(
     id: string,
-    data: Partial<Pick<Diagram, "title" | "elements" | "appState">>,
+    data: ContentUpdate,
     { snapshotBy }: { snapshotBy?: string } = {},
   ): Promise<Diagram | null> {
     if (data.elements === undefined && data.appState === undefined) {
@@ -240,7 +253,6 @@ export class PgDiagramRepository implements DiagramRepository {
       return rows[0] ? toDomain(rows[0]) : null;
     }
 
-    const elements = data.elements === undefined ? null : JSON.stringify(data.elements);
     const appState = data.appState === undefined ? null : JSON.stringify(data.appState);
 
     return withTransaction(async (client) => {
@@ -249,6 +261,11 @@ export class PgDiagramRepository implements DiagramRepository {
       ]);
       if (locked.rowCount === 0) return null;
 
+      const next =
+        typeof data.elements === "function"
+          ? data.elements(...(await lockElements(client, id)))
+          : data.elements;
+      const elements = next === undefined ? null : JSON.stringify(next);
       if (snapshotBy) await snapshotContent(client, id, snapshotBy);
       const sceneId = await writeFirstScene(client, id, elements, appState);
       const { rows } = await client.query<DiagramRow>(

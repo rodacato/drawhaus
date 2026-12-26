@@ -52,6 +52,7 @@ export class SocketIoRealtimeNotifier implements RealtimeNotifier {
       appState: event.appState,
       activeSceneId: event.sceneId,
       revision: event.revision,
+      ...(event.edits && { edits: event.edits }),
     });
   }
 

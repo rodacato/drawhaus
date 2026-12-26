@@ -177,7 +177,10 @@ export function registerSceneHandlers(
           revision ?? undefined,
         );
         if (saved.status === "stale") {
-          socket.emit("scene-from-db", sceneFromDb(saved.scene));
+          socket.emit("scene-from-db", {
+            ...sceneFromDb(saved.scene),
+            edits: saved.edits,
+          });
           ack?.({ ok: false, reason: "stale" });
           return;
         }

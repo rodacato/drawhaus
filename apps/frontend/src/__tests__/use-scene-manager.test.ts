@@ -186,6 +186,99 @@ describe("useSceneManager", () => {
     expect(sync.editedIds(scene)).toEqual(new Set());
   });
 
+  test("an edit of the server keeps the unsaved work, also on an element that both changed", async () => {
+    const onEditsReplaced = vi.fn<OnEditsReplaced>();
+    const api = createExcalidrawApiStub({
+      elements: [
+        { id: "moved", version: 5, x: 90 },
+        { id: "both", version: 4, x: 70, label: "old" },
+        { id: "same", version: 1, label: "old" },
+        { id: "mine", version: 1 },
+        { id: "gone", version: 1 },
+      ],
+    });
+    const { sync } = renderScene({
+      socket,
+      api,
+      shared: ["moved", "both", "same", "gone", "erased"].map((id) => ({ id, version: 1 })),
+      revision: 1,
+      onEditsReplaced,
+    });
+    sync.takeChanges(api.getSceneElementsIncludingDeleted());
+
+    act(() => {
+      triggerSocketEvent(socket, "scene-from-db", {
+        elements: [
+          { id: "moved", version: 1, x: 0 },
+          { id: "both", version: 2, x: 0, label: "new" },
+          { id: "same", version: 2, label: "new" },
+          { id: "erased", version: 1 },
+          { id: "added", version: 1 },
+        ],
+        revision: 2,
+        edits: [
+          {
+            baseRevision: 1,
+            addedIds: ["added"],
+            patches: {
+              both: { from: 1, patch: { label: "new" } },
+              same: { from: 1, patch: { label: "new" } },
+            },
+            removedIds: ["gone"],
+          },
+        ],
+      });
+    });
+
+    await waitFor(() => expect(api.updateScene).toHaveBeenCalled());
+    const scene = api.getSceneElementsIncludingDeleted() as { id: string }[];
+    const get = (id: string) => scene.find((el) => el.id === id);
+    expect(scene.map((el) => el.id).toSorted()).toEqual(["added", "both", "mine", "moved", "same"]);
+    expect(get("moved")).toMatchObject({ x: 90 });
+    expect(get("both")).toMatchObject({ x: 70, label: "new", version: 5 });
+    expect(get("same")).toMatchObject({ label: "new", version: 2 });
+    expect(sync.revision).toBe(2);
+    expect(sync.editedIds(scene)).toEqual(new Set(["moved", "both", "mine"]));
+    expect(sync.takeChanges(scene).removedIds).toEqual(["erased"]);
+    expect(onEditsReplaced).not.toHaveBeenCalled();
+  });
+
+  test("a late notice of an edit does not bring back an older scene", async () => {
+    const api = createExcalidrawApiStub({ elements: [{ id: "a", version: 1 }] });
+    const { sync } = renderScene({ socket, api, revision: 3 });
+
+    act(() => {
+      triggerSocketEvent(socket, "scene-from-db", {
+        elements: [],
+        revision: 2,
+        edits: [{ baseRevision: 1, patches: {}, removedIds: [], addedIds: [] }],
+      });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(api.getSceneElementsIncludingDeleted()).toHaveLength(1);
+    expect(sync.revision).toBe(3);
+  });
+
+  test("an edit computed on another revision replaces the scene", async () => {
+    const api = createExcalidrawApiStub({ elements: [{ id: "a", version: 3 }] });
+    renderScene({ socket, api, shared: [{ id: "a", version: 1 }], revision: 1 });
+
+    act(() => {
+      triggerSocketEvent(socket, "scene-from-db", {
+        elements: [{ id: "a", version: 1 }],
+        revision: 3,
+        edits: [{ baseRevision: 2, patches: {}, removedIds: [], addedIds: [] }],
+      });
+    });
+
+    await waitFor(() => expect(api.updateScene).toHaveBeenCalled());
+    const [a] = api.getSceneElementsIncludingDeleted() as { version: number }[];
+    expect(a.version).toBe(1);
+  });
+
   test("a replace that throws away unsaved edits says so, and still throws them away", async () => {
     const onEditsReplaced = vi.fn<OnEditsReplaced>();
     const api = createExcalidrawApiStub({ elements: [{ id: "a", version: 3 }] });

@@ -1,0 +1,243 @@
+import { DiagramCodeError } from "../convert.js";
+import { isLinear, isShape, quoteId, type Board } from "./board.js";
+import {
+  boxOf,
+  centerOf,
+  crosses,
+  grow,
+  holds,
+  num,
+  overlaps,
+  pointsOf,
+  union,
+  type Box,
+  type El,
+  type Point,
+} from "./geometry.js";
+import { setBox } from "./resize.js";
+
+type Size = { width: number; height: number };
+export type Flow = "LR" | "TB";
+/** The shape that a new one connects to, and whether the arrow goes to the new one. */
+export type Anchor = { el: El; forward: boolean; labelWidth: number };
+
+const MARGIN = 20;
+const LINE_MARGIN = 10;
+const GAP = 80;
+const STEP = 40;
+const STEPS_ALONG = 16;
+const STEPS_ACROSS = 10;
+const SIDE_COST = 3;
+const GROUP_PADDING = 24;
+const MAX_LEVELS = 50;
+
+/** The direction that most arrows of the board already follow. */
+export function flowOf(board: Board): Flow {
+  let sideways = 0;
+  for (const el of board.all()) {
+    if (el.type !== "arrow") continue;
+    const points = pointsOf(el);
+    const [[x0, y0], [x1, y1]] = [points[0], points[points.length - 1]];
+    sideways += Math.abs(x1 - x0) > Math.abs(y1 - y0) ? 1 : -1;
+  }
+  return sideways > 0 ? "LR" : "TB";
+}
+
+/**
+ * Finds the closest free place to the anchor, in the direction of the board. Nothing that is
+ * already there moves. A group gets larger when the new shape does not fit in it.
+ */
+export function placeNear(
+  board: Board,
+  size: Size,
+  flow: Flow,
+  anchor: Anchor | undefined,
+  group: El | undefined,
+): Box {
+  if (!group) {
+    const spot = anchor && firstFree(board, candidates(size, flow, anchor), [], MARGIN);
+    return spot ?? besideAll(board, size, flow);
+  }
+
+  const chain = chainOf(board, group);
+  const box = boxOf(group);
+  const isInside = anchor && holds(box, boxOf(anchor.el));
+  const from = isInside ? anchor : childOf(board, group);
+  const target = centerOf(anchor ? boxOf(anchor.el) : box);
+  const beside = from ? candidates(size, flow, from) : [];
+  const spot =
+    firstFree(board, beside, chain, MARGIN) ??
+    firstFree(board, spotsIn(box, size, target), chain, MARGIN * 2) ??
+    firstFree(board, spotsIn(box, size, target), chain, MARGIN);
+  if (spot) return spot;
+  throw new DiagramCodeError(
+    `There is no room for another shape in ${quoteId(group.id)}. Add it without a group.`,
+  );
+}
+
+/** Whether a shape can take this box without covering something that it does not cover now. */
+export function fits(board: Board, el: El, box: Box): boolean {
+  return freeSpace(board, chainOf(board, el).slice(1), box, 0, el)(box);
+}
+
+/** Makes these groups, from the closest one out, large enough for what was put in them. */
+export function growGroups(board: Board, groups: El[], added: Box): void {
+  let inner = added;
+  for (const { id } of groups) {
+    const box = boxOf(board.get(String(id)));
+    if (holds(box, inner)) return;
+    inner = union(box, grow(inner, GROUP_PADDING));
+    setBox(board, String(id), inner);
+  }
+}
+
+/** A group and the boxes around it. */
+export function chainOf(board: Board, group: El): El[] {
+  const chain = [group, ...board.around(group)];
+  if (chain.length <= MAX_LEVELS) return chain;
+  throw new DiagramCodeError(`${quoteId(group.id)} is inside too many boxes to change it.`);
+}
+
+function childOf(board: Board, group: El): Anchor | undefined {
+  const child = board.inside(group).filter(isShape).at(-1);
+  return child && { el: child, forward: true, labelWidth: 0 };
+}
+
+function firstFree(board: Board, spots: Box[], chain: El[], margin: number): Box | undefined {
+  if (spots.length === 0) return undefined;
+  return spots.find(freeSpace(board, chain, grow(spots.reduce(union), margin), margin));
+}
+
+/** Places in a group and at its sides. The ones that make it grow less go first. */
+function spotsIn(group: Box, size: Size, [tx, ty]: Point): Box[] {
+  const along = (start: number, length: number, own: number) => {
+    const step = Math.max(STEP, (length + own * 2) / 30);
+    const places: number[] = [];
+    const last = start + length + GAP;
+    for (let at = start + GROUP_PADDING; at <= last; at += step) places.push(at);
+    for (let at = start + GROUP_PADDING - step; at >= start - own - GAP; at -= step)
+      places.push(at);
+    return places;
+  };
+  const ys = along(group.y, group.height, size.height);
+  return along(group.x, group.width, size.width)
+    .flatMap((x) => ys.map((y) => ({ ...size, x, y })))
+    .map((box) => {
+      const grown = union(group, grow(box, GROUP_PADDING));
+      const growth = grown.width - group.width + grown.height - group.height;
+      const [cx, cy] = centerOf(box);
+      return { box, cost: growth * 4 + Math.hypot(cx - tx, cy - ty) };
+    })
+    .sort((a, b) => a.cost - b.cost)
+    .map((spot) => spot.box);
+}
+
+type Spot = { box: Box; cost: number };
+
+/** Ahead of the anchor first, and at its sides when there is no room. */
+function candidates(size: Size, flow: Flow, anchor: Anchor): Box[] {
+  const across: Flow = flow === "LR" ? "TB" : "LR";
+  return [
+    ...spotsAt(size, flow, anchor, 0),
+    ...spotsAt(size, across, { ...anchor, forward: true }, SIDE_COST),
+    ...spotsAt(size, across, { ...anchor, forward: false }, SIDE_COST),
+  ]
+    .sort((a, b) => a.cost - b.cost)
+    .map((spot) => spot.box);
+}
+
+function spotsAt(
+  size: Size,
+  flow: Flow,
+  { el, forward, labelWidth }: Anchor,
+  extraCost: number,
+): Spot[] {
+  const box = boxOf(el);
+  const [cx, cy] = centerOf(box);
+  const gap = flow === "LR" ? Math.max(GAP, labelWidth + 60) : GAP;
+  const spots: Spot[] = [];
+  for (let i = 0; i < STEPS_ALONG; i++) {
+    for (let j = -STEPS_ACROSS; j <= STEPS_ACROSS; j++) {
+      const [along, across] = [gap + i * STEP, j * STEP];
+      const corner =
+        flow === "LR"
+          ? {
+              x: forward ? box.x + box.width + along : box.x - along - size.width,
+              y: cy - size.height / 2 + across,
+            }
+          : {
+              x: cx - size.width / 2 + across,
+              y: forward ? box.y + box.height + along : box.y - along - size.height,
+            };
+      spots.push({ box: { ...corner, ...size }, cost: i + Math.abs(j) + extraCost });
+    }
+  }
+  return spots;
+}
+
+/**
+ * Tells whether a box covers nothing. `area` holds every place that will be asked for, so what is
+ * far from it is not compared. For a shape that is already there, what it touches does not count.
+ */
+function freeSpace(
+  board: Board,
+  chain: El[],
+  area: Box,
+  margin: number,
+  own?: El,
+): (box: Box) => boolean {
+  const ignored = new Set([...chain, own].map((el) => el?.id));
+  const current = own && boxOf(own);
+  const boxes: Box[] = [];
+  const segments: [Point, Point][] = [];
+  for (const el of board.all()) {
+    if (ignored.has(el.id)) continue;
+    if (!isLinear(el)) boxes.push(boxOf(el));
+    else if (!own) segments.push(...segmentsOf(el));
+  }
+  // A group that grows must not cover more of what is outside of it.
+  const levels = chain.map((el) => {
+    const box = boxOf(el);
+    return { box, outside: boxes.filter((other) => !overlaps(box, other)) };
+  });
+
+  const close = boxes.filter((box) => overlaps(area, box) && !(current && overlaps(current, box)));
+  const closeSegments = segments.filter((segment) => crosses(segment, area));
+  return (spot) => {
+    board.checkTime();
+    const near = grow(spot, margin);
+    if (close.some((box) => overlaps(near, box))) return false;
+    if (closeSegments.some((segment) => crosses(segment, grow(spot, LINE_MARGIN)))) return false;
+    let inner = spot;
+    for (const { box, outside } of levels) {
+      if (holds(box, inner)) return true;
+      const grown = union(box, grow(inner, GROUP_PADDING));
+      if (outside.some((other) => overlaps(grown, other))) return false;
+      inner = grown;
+    }
+    return true;
+  };
+}
+
+export function segmentsOf(el: El): [Point, Point][] {
+  const [x, y] = [num(el.x), num(el.y)];
+  const points = pointsOf(el).map(([px, py]): Point => [x + px, y + py]);
+  return points.slice(1).map((point, i) => [points[i], point]);
+}
+
+function besideAll(board: Board, size: Size, flow: Flow): Box {
+  const boxes = board.all().flatMap((el) => {
+    if (!isLinear(el)) return [boxOf(el)];
+    return segmentsOf(el).map(([a, b]) => {
+      return union(
+        { x: a[0], y: a[1], width: 0, height: 0 },
+        { x: b[0], y: b[1], width: 0, height: 0 },
+      );
+    });
+  });
+  if (boxes.length === 0) return { x: 0, y: 0, ...size };
+  const all = boxes.reduce(union);
+  return flow === "LR"
+    ? { ...size, x: all.x, y: all.y + all.height + GAP }
+    : { ...size, x: all.x + all.width + GAP, y: all.y };
+}

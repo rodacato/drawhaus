@@ -1,3 +1,4 @@
+import { RecentEdits } from "../application/helpers/recent-edits";
 import { BcryptHasher } from "../infrastructure/services/bcrypt-hasher";
 import { ResendEmailService } from "../infrastructure/services/email-service";
 import { GoogleDriveServiceImpl } from "../infrastructure/services/google-drive-service";
@@ -33,9 +34,11 @@ export function createServices(repos: Repositories) {
     : undefined;
 
   const diagramDrawer = new MermaidDiagramDrawer();
+  const recentEdits = new RecentEdits();
 
   return {
     diagramDrawer,
+    recentEdits,
     hasher,
     configProvider,
     emailService,

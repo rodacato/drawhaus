@@ -45,7 +45,7 @@ Agents connect over [MCP](#connect-an-agent-mcp), with nothing to install, or th
 
 - **Full Excalidraw editor** — all the drawing tools you know
 - **Diagram as code** — paste Mermaid or PlantUML and get editable shapes
-- **MCP endpoint** — an agent draws, reads what you changed by hand, answers your comments and redraws while you watch
+- **MCP endpoint** — an agent draws, reads what you changed by hand, answers your comments and changes the diagram while you watch
 - **REST API** — create and update diagrams from a script or an agent
 - **Real-time collaboration** — live cursors, presence, viewport follow
 - **Version history** — snapshots you can preview and restore
@@ -488,6 +488,7 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 | Tool    | What it does                                                                                                                                                                                                          |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `draw`  | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history                                                           |
+| `edit`  | Adds, changes or removes shapes and connections by id. Everything else stays where it is, also what a person drew or moved                                                                                            |
 | `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about |
 | `reply` | Answers a comment on the board, signed with the name of the API key. Only a person resolves a comment                                                                                                                 |
 | `find`  | Finds diagrams of the workspace by title                                                                                                                                                                              |
