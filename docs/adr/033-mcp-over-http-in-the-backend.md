@@ -17,7 +17,9 @@ The Mermaid and PlantUML converters and the layout engine were already in the re
 
 Delete the package. Agents remain first-class users, and MCP remains their way in, but the **existing backend serves it over HTTP** with the same workspace-scoped API keys as `/v1/`. The tools take meaning (Mermaid, or nodes and edges) and the server does the layout.
 
-This ADR records the removal and the direction. The endpoint is not built yet; until it is, agents use `/v1/`.
+This ADR records the removal and the direction.
+
+**Update (2026-12-25):** the endpoint is built at `/mcp`, with `draw`, `view` and `find`. It uses the official SDK without sessions, and refuses batches because one would count as a single request for the rate limit. It has no tool to delete or to send raw elements, on purpose.
 
 ## Alternatives Considered
 
@@ -30,4 +32,4 @@ This ADR records the removal and the direction. The endpoint is not built yet; u
 - `packages/mcp`, its release workflow, its docs and the LLM spec in `@drawhaus/helpers` are gone. A `v*` tag no longer publishes anything.
 - Versions already published on GitHub Packages keep working against `/v1/`, without support.
 - `created_via = 'mcp'` stays valid, so existing diagrams keep their badge.
-- Until the endpoint exists there is no MCP support, and the product copy must not claim it.
+- The published package's diagrams are now marked `api`: only the endpoint sets `mcp`.

@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router } from "express";
 import { z } from "zod";
 import type { CreateDiagramUseCase } from "../../../application/use-cases/diagrams/create-diagram";
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
@@ -54,11 +54,6 @@ export function formatDiagram(d: Diagram, frontendUrl: string, includeScene = fa
   return base;
 }
 
-export function createdViaOf(req: Request): "mcp" | "api" {
-  const client = String(req.headers["x-drawhaus-client"] ?? "").toLowerCase();
-  return client.includes("mcp") ? "mcp" : "api";
-}
-
 function ensureWorkspaceScope(diagram: Diagram, apiKeyWorkspaceId: string): void {
   if (diagram.workspaceId !== apiKeyWorkspaceId) {
     throw new ForbiddenError();
@@ -99,7 +94,7 @@ export function createV1DiagramRoutes(
         folderId: req.body.folderId,
         elements: elements && expandLabels(elements),
         appState: req.body.appState,
-        createdVia: createdViaOf(req),
+        createdVia: "api",
       });
 
       return res.status(201).json({ data: formatDiagram(diagram, frontendUrl, true) });

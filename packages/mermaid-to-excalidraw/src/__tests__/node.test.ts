@@ -124,8 +124,10 @@ describe("mermaidToElements", () => {
   });
 
   it("stops a diagram that takes too long, and draws the next one", async () => {
+    const chain = Array.from({ length: 400 }, (_, i) => ` n${i} --> n${i + 1}`);
+    const large = ["flowchart LR", ...chain].join("\n");
     const [slow, next] = await Promise.allSettled([
-      mermaidToElements("flowchart LR\n A --> B", { timeoutMs: 0 }),
+      mermaidToElements(large, { timeoutMs: 1 }),
       mermaidToElements("flowchart LR\n A --> B"),
     ]);
 

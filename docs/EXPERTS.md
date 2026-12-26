@@ -260,7 +260,7 @@ Specific and testable. Avoids vanity metrics — cares about activation (deploye
 
 **What they bring to this project:**
 
-- **MCP endpoint design.** The backend will serve MCP over HTTP ([ADR-033](adr/033-mcp-over-http-in-the-backend.md)). Tomás reviews tool definitions, parameter schemas and error messages: few tools, each taking meaning instead of coordinates.
+- **MCP endpoint design.** The backend serves MCP over HTTP ([ADR-033](adr/033-mcp-over-http-in-the-backend.md)). Tomás reviews tool definitions, parameter schemas and error messages: few tools, each taking meaning instead of coordinates.
 - **Two-way reading.** Agents also read what a person drew. Tomás checks that a sketch with loose arrows and free text still reaches the model as something it can reason about.
 - **Diagram-as-code quality.** PlantUML and Mermaid converters produce Excalidraw elements. Tomás reviews the conversion fidelity, edge cases, and whether the output is useful for AI workflows (e.g., an AI agent generating PlantUML that Drawhaus converts to visual elements).
 - **AI assist roadmap.** The backlog includes "Text → Excalidraw elements via Claude API." Tomás designs the prompt engineering, validation pipeline, and preview/accept UX contract.

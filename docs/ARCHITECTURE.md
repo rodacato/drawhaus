@@ -52,7 +52,7 @@ External dependencies: Google OAuth, GitHub OAuth, Google Drive API, Resend (ema
                          OpenAPI docs (Redocly)
 ```
 
-Two entry points reach the backend: the React SPA (via REST + WebSocket), and external clients and AI agents (via the `/v1/` public API with API key auth). Both share the same use cases and domain layer. An MCP endpoint served by the backend is planned ([ADR-033](adr/033-mcp-over-http-in-the-backend.md)).
+Two entry points reach the backend: the React SPA (via REST + WebSocket), and external clients and AI agents (via the `/v1/` public API or MCP at `/mcp`, both with API key auth). They share the same use cases and domain layer. MCP has no sessions: each request carries its key and nothing stays in memory ([ADR-033](adr/033-mcp-over-http-in-the-backend.md)).
 
 Real-time collaboration uses Socket.IO with msgpack encoding (~30% smaller than JSON) and optional Redis adapter for horizontal scaling. Scene syncing uses element-level deltas — only changed/removed elements are broadcast, reducing payload by ~80%.
 
@@ -420,6 +420,7 @@ Shared by the backend, the frontend and the converters. Core exports:
 | `mergeElements`, `mergeDelta`, `diffElements`  | Version-based conflict resolution                  |
 | `validateElements`, `normalizeElements`        | Zod-based Excalidraw element validation            |
 | `expandLabels`, `skeletonsToElements`          | Labels and converter output → elements to save     |
+| `describeElements`                             | A board in words, for agents                       |
 | `DIAGRAM_STYLES`                               | Bauhaus design system (colors, fonts)              |
 
 ### Diagram-as-Code Converters

@@ -5,6 +5,12 @@ import { ui } from "@/lib/ui";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { getErrorMessage } from "@/lib/api-error";
 
+const API_URL = import.meta.env.VITE_API_URL || window.location.origin;
+
+function connectCommand(key: string): string {
+  return `claude mcp add --transport http drawhaus ${API_URL}/mcp --header "Authorization: Bearer ${key}"`;
+}
+
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString(undefined, {
@@ -38,7 +44,7 @@ export function ApiKeysSettings() {
 
   // Post-create: show the plain key
   const [createdKey, setCreatedKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
 
   const loadKeys = useCallback(async () => {
     try {
@@ -102,14 +108,13 @@ export function ApiKeysSettings() {
     }
   }
 
-  async function handleCopy() {
-    if (!createdKey) return;
+  async function handleCopy(text: string) {
     try {
-      await navigator.clipboard.writeText(createdKey);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopied(text);
+      setTimeout(() => setCopied(null), 2000);
     } catch {
-      setError("Could not copy the key. Select it and copy it manually.");
+      setError("Could not copy. Select the text and copy it manually.");
     }
   }
 
@@ -125,7 +130,7 @@ export function ApiKeysSettings() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className={ui.h2}>API Keys</h2>
-          <p className={`${ui.muted} mt-1`}>Manage keys for programmatic access to the /v1/ API.</p>
+          <p className={`${ui.muted} mt-1`}>Keys for agents (MCP) and scripts (the /v1/ API).</p>
         </div>
         <button
           className={`${ui.btn} ${ui.btnPrimary}`}
@@ -154,8 +159,26 @@ export function ApiKeysSettings() {
             <code className="flex-1 rounded bg-surface px-3 py-2 text-sm font-mono text-text-primary break-all border border-border">
               {createdKey}
             </code>
-            <button className={`${ui.btn} ${ui.btnSecondary}`} onClick={handleCopy}>
-              {copied ? "Copied!" : "Copy"}
+            <button
+              className={`${ui.btn} ${ui.btnSecondary}`}
+              onClick={() => handleCopy(createdKey)}
+            >
+              {copied === createdKey ? "Copied!" : "Copy"}
+            </button>
+          </div>
+          <p className="pt-2 text-sm text-text-primary">
+            To connect Claude Code, run this in a terminal. Other agents need the same URL and key.
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 rounded bg-surface px-3 py-2 text-sm font-mono text-text-primary break-all border border-border">
+              {connectCommand(createdKey)}
+            </code>
+            <button
+              className={`${ui.btn} ${ui.btnSecondary}`}
+              onClick={() => handleCopy(connectCommand(createdKey))}
+              aria-label="Copy command"
+            >
+              {copied === connectCommand(createdKey) ? "Copied!" : "Copy"}
             </button>
           </div>
         </div>
@@ -238,9 +261,7 @@ export function ApiKeysSettings() {
           {keys.length === 0 ? (
             <>
               <p className="font-medium">No API keys yet</p>
-              <p className="mt-1">
-                Create an API key to access diagrams programmatically via the /v1/ API.
-              </p>
+              <p className="mt-1">Create one to connect an agent or a script to your diagrams.</p>
             </>
           ) : (
             <p className="font-medium">No active API keys</p>
