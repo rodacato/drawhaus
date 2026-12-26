@@ -41,7 +41,7 @@ const BOX_TYPES = [
 
 const DANGEROUS_KEYS = ["__proto__", "constructor", "prototype"];
 
-const MAX_ELEMENTS = 5000;
+export const MAX_ELEMENTS = 5000;
 const MAX_TEXT_LENGTH = 2000;
 const COORD_MIN = -50000;
 const COORD_MAX = 50000;

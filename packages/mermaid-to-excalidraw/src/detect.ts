@@ -1,9 +1,23 @@
+/** Drops the front matter, directives and comments that may come before the diagram itself. */
+export function withoutPreamble(definition: string): string {
+  let rest = definition
+    .trimStart()
+    .replace(/^---[ \t]*\r?\n(?:[\s\S]*?\n)?---[ \t]*(?:\r?\n|$)/, "");
+  for (rest = rest.trimStart(); rest.startsWith("%%"); rest = rest.trimStart()) {
+    const close = rest.startsWith("%%{") ? rest.indexOf("}%%") : -1;
+    const newline = rest.indexOf("\n");
+    if (close > 0) rest = rest.slice(close + 3);
+    else rest = newline > 0 ? rest.slice(newline) : "";
+  }
+  return rest;
+}
+
 /**
  * Detect the Mermaid diagram type from the first meaningful line.
  * Returns a normalized type string or "unknown".
  */
 export function detectDiagramType(definition: string): string {
-  const lines = definition.trim().split("\n");
+  const lines = withoutPreamble(definition).split("\n");
 
   for (const raw of lines) {
     const line = raw.trim();

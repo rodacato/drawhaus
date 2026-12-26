@@ -7,6 +7,7 @@ import {
   UnauthorizedError,
   InvalidInputError,
   DriveTokenError,
+  BusyError,
 } from "../../../domain/errors";
 
 export function domainErrorToStatus(error: DomainError): number {
@@ -17,5 +18,6 @@ export function domainErrorToStatus(error: DomainError): number {
   if (error instanceof ConflictError) return 409;
   if (error instanceof ExpiredError) return 410;
   if (error instanceof InvalidInputError) return 400;
+  if (error instanceof BusyError) return 429;
   return 500;
 }

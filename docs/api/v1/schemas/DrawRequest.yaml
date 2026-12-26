@@ -1,0 +1,68 @@
+type: object
+additionalProperties: false
+properties:
+  diagramId:
+    type: string
+    format: uuid
+    description: Diagram to redraw. Omit it to create one
+  title:
+    type: string
+    minLength: 1
+    maxLength: 200
+    description: Required for a new diagram. In a redraw, it renames the diagram
+  mermaid:
+    type: string
+    minLength: 1
+    maxLength: 50000
+    description: Mermaid code
+  direction:
+    type: string
+    enum: [TB, LR]
+    default: TB
+    description: Top to bottom, or left to right. Only with `nodes`
+  nodes:
+    type: array
+    minItems: 1
+    maxItems: 300
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          maxLength: 64
+          pattern: '^[\w./-]+$'
+          description: Keep it the same in every redraw, so comments stay on the node
+        label:
+          type: string
+          minLength: 1
+          maxLength: 300
+        kind:
+          type: string
+          enum: [frontend, backend, database, queue, cache, external, person, decision]
+          description: Sets the color or the shape of the node
+        group:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: Nodes with the same group are drawn inside one box with this title
+  edges:
+    type: array
+    maxItems: 500
+    description: Only with `nodes`
+    items:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          description: Id of a node
+        to:
+          type: string
+          description: Id of a node
+        label:
+          type: string
+          minLength: 1
+          maxLength: 300

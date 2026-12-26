@@ -3,6 +3,7 @@ import type { DiagramRepository } from "../../domain/ports/diagram-repository";
 import type { Diagram, DiagramRole } from "../../domain/entities/diagram";
 import type { WorkspaceRole } from "../../domain/entities/workspace";
 import { InMemorySceneRepository } from "./in-memory-scene-repository";
+import { InMemorySnapshotRepository } from "./in-memory-snapshot-repository";
 import { InMemoryWorkspaceRepository } from "./in-memory-workspace-repository";
 
 export class InMemoryDiagramRepository implements DiagramRepository {
@@ -14,6 +15,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
   constructor(
     readonly scenes: InMemorySceneRepository = new InMemorySceneRepository(),
     readonly workspaces: InMemoryWorkspaceRepository = new InMemoryWorkspaceRepository(),
+    readonly snapshots: InMemorySnapshotRepository = new InMemorySnapshotRepository(),
   ) {}
 
   private diagramRole(diagramId: string, userId: string): "editor" | "viewer" | null {
@@ -96,6 +98,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
   async update(
     id: string,
     data: Partial<Pick<Diagram, "title" | "elements" | "appState">>,
+    { snapshotBy }: { snapshotBy?: string } = {},
   ): Promise<Diagram | null> {
     const diagram = this.store.find((d) => d.id === id);
     if (!diagram) return null;
@@ -104,6 +107,16 @@ export class InMemoryDiagramRepository implements DiagramRepository {
       const [first] = await this.scenes.findByDiagram(id);
       const elements = data.elements ?? first?.elements ?? diagram.elements;
       const appState = data.appState ?? first?.appState ?? diagram.appState;
+      const previous = first ?? diagram;
+      if (snapshotBy && previous.elements.length > 0) {
+        await this.snapshots.create({
+          diagramId: id,
+          createdBy: snapshotBy,
+          trigger: "manual",
+          elements: previous.elements,
+          appState: previous.appState,
+        });
+      }
       if (first) {
         await this.scenes.updateScene(first.id, elements, appState);
       } else {

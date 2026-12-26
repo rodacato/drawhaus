@@ -456,14 +456,15 @@ server-side and returned only by the create and regenerate endpoints — it is n
 
 All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and `X-Drawhaus-Client` headers. Operations are scoped to the API key's workspace.
 
-| Method   | Endpoint           | Auth    | Description                    |
-| -------- | ------------------ | ------- | ------------------------------ |
-| `GET`    | `/v1/health`       | None    | Health check (DB connectivity) |
-| `POST`   | `/v1/diagrams`     | API Key | Create a diagram               |
-| `GET`    | `/v1/diagrams`     | API Key | List diagrams (paginated)      |
-| `GET`    | `/v1/diagrams/:id` | API Key | Get diagram with scene data    |
-| `PATCH`  | `/v1/diagrams/:id` | API Key | Update diagram                 |
-| `DELETE` | `/v1/diagrams/:id` | API Key | Delete diagram                 |
+| Method   | Endpoint           | Auth    | Description                                |
+| -------- | ------------------ | ------- | ------------------------------------------ |
+| `GET`    | `/v1/health`       | None    | Health check (DB connectivity)             |
+| `POST`   | `/v1/draw`         | API Key | Draw from Mermaid, or from nodes and edges |
+| `POST`   | `/v1/diagrams`     | API Key | Create a diagram                           |
+| `GET`    | `/v1/diagrams`     | API Key | List diagrams (paginated)                  |
+| `GET`    | `/v1/diagrams/:id` | API Key | Get diagram with scene data                |
+| `PATCH`  | `/v1/diagrams/:id` | API Key | Update diagram                             |
+| `DELETE` | `/v1/diagrams/:id` | API Key | Delete diagram                             |
 
 ---
 

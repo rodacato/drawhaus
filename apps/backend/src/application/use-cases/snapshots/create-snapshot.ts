@@ -19,6 +19,13 @@ function hashElements(elements: unknown[]): string {
   return createHash("sha256").update(JSON.stringify(elements)).digest("hex");
 }
 
+/** Runs after the snapshot is saved, and a failure must not undo that. */
+export function purgeOldSnapshots(snapshots: SnapshotRepository, diagramId: string): void {
+  snapshots.purgeAuto(diagramId, KEEP_COUNT, KEEP_DAYS).catch((err) => {
+    logger.error({ err }, "Failed to purge auto-snapshots");
+  });
+}
+
 export class CreateSnapshotUseCase {
   constructor(
     private readonly snapshots: SnapshotRepository,
@@ -90,9 +97,7 @@ export class CreateSnapshotUseCase {
       appState: scene.appState,
     });
 
-    this.snapshots.purgeAuto(scene.diagramId, KEEP_COUNT, KEEP_DAYS).catch((err) => {
-      logger.error({ err }, "Failed to purge auto-snapshots");
-    });
+    purgeOldSnapshots(this.snapshots, scene.diagramId);
 
     return snapshot;
   }

@@ -1,0 +1,7 @@
+description: Too many requests, or too many diagrams being drawn. Try again in a few seconds
+content:
+  application/json:
+    schema:
+      $ref: "../schemas/Error.yaml"
+    example:
+      error: "Only 3 diagrams can be drawn at a time. Try again soon."

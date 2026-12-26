@@ -27,6 +27,7 @@ export { DIAGRAM_STYLES, type DiagramType } from "./defaults.js";
 
 // Validator
 export {
+  MAX_ELEMENTS,
   validateElements,
   normalizeElements,
   type ValidationError,
@@ -34,7 +35,10 @@ export {
 } from "./validator.js";
 
 // Labels
-export { expandLabels } from "./labels.js";
+export { expandLabels, measure as measureLine } from "./labels.js";
+
+// Converter output
+export { skeletonsToElements } from "./skeletons.js";
 
 // Merge utilities
 export { mergeElements, mergeDelta, diffElements, type ElementDelta } from "./merge.js";

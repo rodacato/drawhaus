@@ -6,6 +6,7 @@ import { config } from "../../infrastructure/config";
 import { pool } from "../../infrastructure/db";
 import { PgDiagramRepository } from "../../infrastructure/persistence/pg-diagram-repository";
 import { PgFolderRepository } from "../../infrastructure/persistence/pg-folder-repository";
+import { PgSnapshotRepository } from "../../infrastructure/persistence/pg-snapshot-repository";
 import { PgSceneRepository } from "../../infrastructure/persistence/pg-scene-repository";
 import { addDiagramMember, countRows, createUser, waitForLockWaiter } from "./fixtures";
 import { useTestDatabase } from "./test-database";
@@ -14,6 +15,7 @@ useTestDatabase();
 
 const diagrams = new PgDiagramRepository();
 const scenes = new PgSceneRepository();
+const snapshots = new PgSnapshotRepository();
 const folders = new PgFolderRepository();
 
 const element = (id: string) => ({ id, version: 1 });
@@ -43,6 +45,32 @@ describe("PgDiagramRepository.update (ADR-025)", () => {
     assert.deepEqual(row?.elements, scene.elements);
     assert.deepEqual(row?.appState, scene.appState);
     assert.deepEqual(updated?.elements, scene.elements);
+  });
+
+  it("keeps the replaced content as a snapshot, from the scene or from the row without one", async () => {
+    const diagram = await diagramWithRowContent();
+    const options = { snapshotBy: diagram.ownerId };
+
+    await diagrams.update(diagram.id, { elements: [element("second")] }, options);
+    await diagrams.update(diagram.id, { elements: [element("third")] }, options);
+    await diagrams.update(diagram.id, { title: "Only the title" }, options);
+
+    const kept = await snapshots.listByDiagram(diagram.id);
+    const contents = await Promise.all(kept.map(({ id }) => snapshots.findById(id)));
+    assert.deepEqual(
+      contents.map((snapshot) => snapshot?.elements),
+      [[element("second")], [element("from-row")]],
+    );
+    assert.deepEqual(contents[1]?.appState, { viewBackgroundColor: "#fafafa" });
+  });
+
+  it("does not keep an empty board as a snapshot", async () => {
+    const ownerId = await createUser();
+    const diagram = await diagrams.create({ title: "D", ownerId });
+
+    await diagrams.update(diagram.id, { elements: [element("a")] }, { snapshotBy: ownerId });
+
+    assert.deepEqual(await snapshots.listByDiagram(diagram.id), []);
   });
 
   it("moves the scene to a new revision on a content update, but not on a title-only one", async () => {

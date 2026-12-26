@@ -44,7 +44,7 @@ export function ExcalidrawCanvas({ elements, files }: ExcalidrawCanvasProps) {
       }
       // Small delay to let elements render before scrolling
       setTimeout(() => {
-        api.scrollToContent(excalidrawElements, { fitToContent: true, animate: true });
+        api.setViewport({ target: excalidrawElements, fit: "scale-down", animation: true });
       }, 50);
     } catch {
       // Conversion error — ignore, elements may be partial

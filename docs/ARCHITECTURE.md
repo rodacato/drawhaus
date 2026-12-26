@@ -419,6 +419,7 @@ Shared by the backend, the frontend and the converters. Core exports:
 | `layoutGraph({ nodes, edges, direction })`     | Dagre-based automatic layout                       |
 | `mergeElements`, `mergeDelta`, `diffElements`  | Version-based conflict resolution                  |
 | `validateElements`, `normalizeElements`        | Zod-based Excalidraw element validation            |
+| `expandLabels`, `skeletonsToElements`          | Labels and converter output → elements to save     |
 | `DIAGRAM_STYLES`                               | Bauhaus design system (colors, fonts)              |
 
 ### Diagram-as-Code Converters
@@ -426,7 +427,9 @@ Shared by the backend, the frontend and the converters. Core exports:
 - **@drawhaus/plantuml-to-excalidraw**: 14+ diagram types → editable elements
 - **@drawhaus/mermaid-to-excalidraw**: wraps the converter from Excalidraw and adds an editable mindmap. A type gets its own converter only when upstream returns it as an image
 
-Both used by the frontend's Live Import feature and available as standalone packages.
+Both are used by the frontend's Live Import feature.
+
+The backend uses the Mermaid one through `@drawhaus/mermaid-to-excalidraw/node` for `POST /v1/draw`. The upstream converter needs a DOM, so it runs in a worker thread: the DOM stays out of the server's globals, and a diagram that takes too long is stopped without blocking requests. A list of nodes and edges becomes a flowchart first, so both inputs share one layout.
 
 ---
 
