@@ -34,7 +34,7 @@
     "@drawhaus/helpers": "*",
     "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
     "jsdom": "^31.3.0",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "pele": "1.13.0"
   },
   "devDependencies": {
