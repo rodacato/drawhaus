@@ -2,17 +2,23 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { conversion } = vi.hoisted(() => ({ conversion: { elements: [] as unknown[] } }));
+const { conversion } = vi.hoisted(() => ({
+  conversion: { elements: [] as unknown[], diagramType: "class" },
+}));
 
 vi.mock("@/lib/diagram-code/convert-to-excalidraw", () => ({
   mermaidToElements: async () => conversion.elements,
-  plantumlToElements: async () => ({ elements: conversion.elements, diagramType: "class" }),
+  plantumlToElements: async () => {
+    if (conversion.diagramType === "activity") throw new PlantUMLUnsupportedError("activity");
+    return conversion;
+  },
 }));
 
 vi.mock("@/lib/diagram-code/mermaid-renderer", () => ({
   renderMermaid: async () => ({ svg: "<svg />", isFallback: false }),
 }));
 
+import { PlantUMLUnsupportedError } from "@drawhaus/plantuml-to-excalidraw";
 import { CodeImportPanel } from "@/components/board-sidebar/CodeImportPanel";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
 
@@ -45,6 +51,34 @@ async function typeAndImport(code: string) {
 describe("CodeImportPanel", () => {
   beforeEach(() => {
     conversion.elements = [];
+    conversion.diagramType = "class";
+  });
+
+  test("the message names the kind of PlantUML diagram", async () => {
+    conversion.diagramType = "sequence";
+    renderPanel();
+
+    await userEvent.click(screen.getByRole("textbox"));
+    await userEvent.paste("@startuml\nA -> B: hi\n@enduml");
+
+    expect(await screen.findByText("Valid sequence diagram")).toBeTruthy();
+  });
+
+  test("a kind without converter says which ones have it, until the code changes", async () => {
+    conversion.diagramType = "activity";
+    renderPanel();
+    const code = screen.getByRole("textbox");
+    await userEvent.click(code);
+    await userEvent.paste("@startuml\nstart\nstop\n@enduml");
+
+    expect(await screen.findByText("PlantUML activity diagrams cannot be imported.")).toBeTruthy();
+    expect(screen.getByText(/^Supported PlantUML diagrams: class, .*mind map\.$/)).toBeTruthy();
+
+    await userEvent.clear(code);
+    await userEvent.paste(FLOWCHART);
+    const add = screen.getByRole<HTMLButtonElement>("button", { name: "Add to Canvas" });
+    await waitFor(() => expect(add.disabled).toBe(false));
+    expect(screen.queryByText(/not supported/)).toBeNull();
   });
 
   test("a conversion that yields no elements reports it instead of importing nothing", async () => {

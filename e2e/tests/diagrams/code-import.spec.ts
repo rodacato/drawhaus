@@ -45,6 +45,21 @@ test.describe("Code Import Panel", () => {
     await expect(page.getByRole("button", { name: "Add to Canvas" })).toBeEnabled();
   });
 
+  test("a PlantUML mind map is recognized and lands on the board", async ({ page, request }) => {
+    const { id } = await openCodeImport(page, request);
+    const board = new BoardPage(page);
+    await board.waitForCanvas();
+    await board.waitForEditorRole();
+
+    await page.getByRole("textbox").fill("@startmindmap\n* Plan\n** Build\n** Test\n@endmindmap");
+    await expect(page.getByText("Valid mind map diagram")).toBeVisible();
+    await page.getByRole("button", { name: "Add to Canvas" }).click();
+
+    await expect.poll(async () => (await liveElementIds(request, id)).length).toBeGreaterThan(0);
+    const texts = (await board.elements()).map((e) => e.text);
+    expect(texts).toEqual(expect.arrayContaining(["Plan", "Build", "Test"]));
+  });
+
   test("invalid Mermaid code shows a syntax error and blocks the import", async ({
     page,
     request,
