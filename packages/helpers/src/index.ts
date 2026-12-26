@@ -47,4 +47,10 @@ export { mergeElements, mergeDelta, diffElements, type ElementDelta } from "./me
 export type { ExcalidrawElement, Box } from "./types.js";
 
 // Description in words
-export { describeElements, type DescribeOptions } from "./describe.js";
+export {
+  describeBoard,
+  describeElements,
+  type BoardDescription,
+  type DescribeOptions,
+} from "./describe.js";
+export { quoteText } from "./quote.js";

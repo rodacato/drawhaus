@@ -24,6 +24,7 @@ type ReplyRow = {
   thread_id: string;
   author_id: string;
   author_name: string;
+  agent_name: string | null;
   body: string;
   created_at: string;
 };
@@ -54,6 +55,7 @@ function replyToDomain(row: ReplyRow): CommentReply {
     threadId: row.thread_id,
     authorId: row.author_id,
     authorName: row.author_name,
+    agentName: row.agent_name,
     body: row.body,
     createdAt: new Date(row.created_at),
   };
@@ -66,7 +68,7 @@ const THREAD_SELECT = `
   JOIN users u ON u.id = ct.author_id`;
 
 const REPLY_SELECT = `
-  SELECT cr.id, cr.thread_id, cr.author_id, u.name AS author_name, cr.body, cr.created_at
+  SELECT cr.id, cr.thread_id, cr.author_id, u.name AS author_name, cr.agent_name, cr.body, cr.created_at
   FROM comment_replies cr
   JOIN users u ON u.id = cr.author_id`;
 
@@ -179,12 +181,12 @@ export class PgCommentRepository implements CommentRepository {
     threadId: string;
     authorId: string;
     body: string;
+    agentName?: string;
   }): Promise<CommentReply> {
-    const { rows } = await pool.query<ReplyRow>(
-      `INSERT INTO comment_replies (thread_id, author_id, body)
-       VALUES ($1, $2, $3)
-       RETURNING id, thread_id, author_id, body, created_at`,
-      [data.threadId, data.authorId, data.body],
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO comment_replies (thread_id, author_id, body, agent_name)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [data.threadId, data.authorId, data.body, data.agentName ?? null],
     );
     // Fetch with author name
     const { rows: full } = await pool.query<ReplyRow>(`${REPLY_SELECT} WHERE cr.id = $1`, [

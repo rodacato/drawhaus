@@ -1,3 +1,4 @@
+import { quoteText } from "./quote.js";
 import { MAX_ELEMENTS } from "./validator.js";
 
 type RawElement = Record<string, unknown>;
@@ -21,6 +22,7 @@ interface Label {
 }
 
 interface Link {
+  id: string;
   from: Shape;
   to: Shape;
   heads: "->" | "<->" | "--";
@@ -67,16 +69,27 @@ const NEAR_LINE = 12;
 const SLACK = 4;
 const TITLE_BAND = 40;
 
+export interface BoardDescription {
+  text: string;
+  /** What an element is, for a comment that points at it. */
+  nameOf(elementId: string): string;
+}
+
+/** The description of `describeBoard`, alone. */
+export function describeElements(elements: readonly unknown[], options?: DescribeOptions): string {
+  return describeBoard(elements, options).text;
+}
+
 /**
  * Says in words what a board shows: its shapes, what is inside what, and what connects to what.
  *
  * A person leaves arrows that touch nothing and text beside a box. Those relations are taken from
  * what is near, and the description says that they are a guess.
  */
-export function describeElements(
+export function describeBoard(
   elements: readonly unknown[],
   { kinds = [] }: DescribeOptions = {},
-): string {
+): BoardDescription {
   const all = (elements as RawElement[]).filter(
     (el) => el && !el.isDeleted && typeof el.type === "string",
   );
@@ -98,15 +111,23 @@ export function describeElements(
   );
   const labels = new Map<unknown, Label>();
   const loose: RawElement[] = [];
+  // A comment can point at a text, but it is about the shape or the arrow that shows it.
+  const ownerOf = new Map<string, string>();
   const linearIds = new Set(linear.map((el) => el.id));
   for (const text of texts) {
     const owner = byId.get(text.containerId as string);
+    if (owner || linearIds.has(text.containerId)) {
+      ownerOf.set(idOf(text), String(text.containerId));
+    }
     if (owner) owner.texts.unshift(textOf(text));
     else if (linearIds.has(text.containerId)) {
       labels.set(text.containerId, { text: textOf(text), guessed: false });
     } else loose.push(text);
   }
-  for (const title of titles) title.parent!.texts.unshift(...title.texts);
+  for (const title of titles) {
+    title.parent!.texts.unshift(...title.texts);
+    ownerOf.set(title.id, title.parent!.id);
+  }
   shapes = shapes.filter((shape) => !titles.has(shape));
 
   const attached = new Set(
@@ -141,13 +162,27 @@ export function describeElements(
   const isSequence = links.some((link) => link.viaLifeline);
   const shown = isSequence ? links.filter((link) => !link.isLine) : links;
 
-  return write([...shapes, ...asNodes], shown, free, {
+  const { text, names } = write([...shapes, ...asNodes], shown, free, {
     "Arrows that connect nothing": looseArrows,
     "Lines that connect nothing": looseLines + links.length - shown.length,
     "Freehand drawings": live.filter((el) => el.type === "freedraw").length,
     "Elements of another type": live.filter((el) => !KNOWN.has(String(el.type))).length,
     "Elements left out, because the board is too large": all.length - live.length,
   });
+
+  const elementOf = new Map(all.map((el) => [idOf(el), el]));
+  const nameOf = (id: string): string => {
+    // The title of a group has its own text, so this can take two steps.
+    const inner = ownerOf.get(id) ?? id;
+    const target = ownerOf.get(inner) ?? inner;
+    const el = elementOf.get(target);
+    if (!el) return "something that is no longer on the board";
+    const type = KNOWN.has(String(el.type)) ? String(el.type) : "element";
+    return (
+      names.get(target) ?? (el.type === "text" ? `the text ${quote(textOf(el))}` : `one ${type}`)
+    );
+  };
+  return { text, nameOf };
 }
 
 function titled(id: string): string | undefined {
@@ -279,7 +314,7 @@ function toLink(
   // An arrow that was sent without heads gets one at its end when the board opens it.
   const pointsToEnd = head || (el.type === "arrow" && el.endArrowhead === undefined);
   const isLine = el.type === "line";
-  const base = { label, guessed, viaLifeline, isLine };
+  const base = { id: idOf(el), label, guessed, viaLifeline, isLine };
   const cardinality = cardinalityOf(el);
   if (cardinality) return { from: start, to: end, heads: "--", cardinality, ...base };
   if (pointsToEnd && tail) return { from: start, to: end, heads: "<->", ...base };
@@ -319,7 +354,7 @@ function write(
   links: Link[],
   free: { text: string; inside?: Shape }[],
   skipped: Record<string, number>,
-): string {
+): { text: string; names: Map<string, string> } {
   const parents = new Set(shapes.map((shape) => shape.parent));
   const describe = (shape: Shape, limit: number) => {
     const text = shape.texts.join("\n");
@@ -357,19 +392,22 @@ function write(
     ["Not described", skippedLines],
   ] as const;
   const written = sections.filter(([, lines]) => lines.length > 0);
-  if (written.length === 0) return "The board is empty.";
-  return written.map(([title, lines]) => `${title}:\n${lines.join("\n")}`).join("\n\n");
+  const text = written.map(([title, lines]) => `${title}:\n${lines.join("\n")}`).join("\n\n");
+  const byId = new Map(shapes.map((shape) => [shape.id, name(shape)]));
+  for (const { id, from, to, heads } of links) {
+    byId.set(id, `the connection ${name(from)} ${heads} ${name(to)}`);
+  }
+  return { text: text || "The board is empty.", names: byId };
 }
 
-/** Quoted as JSON, so text on the board cannot look like a line of the description. */
 function quote(text: string, limit = MAX_TEXT): string {
-  return JSON.stringify(text.length > limit ? `${text.slice(0, limit)}…` : text);
+  return quoteText(text.length > limit ? `${text.slice(0, limit)}…` : text);
 }
 
 /** An id that could read as a sentence is quoted too, because it also comes from the board. */
 function shownId(id: string): string {
   if (/^[\w./:~-]{1,64}$/.test(id)) return id;
-  return id.length > MAX_ID ? "id too long" : JSON.stringify(id);
+  return id.length > MAX_ID ? "id too long" : quoteText(id);
 }
 
 function idOf(el: RawElement): string {

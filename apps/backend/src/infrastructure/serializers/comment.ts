@@ -6,6 +6,7 @@ export function formatReply(r: CommentReply) {
     threadId: r.threadId,
     authorId: r.authorId,
     authorName: r.authorName,
+    agentName: r.agentName,
     body: r.body,
     createdAt: r.createdAt.toISOString(),
   };

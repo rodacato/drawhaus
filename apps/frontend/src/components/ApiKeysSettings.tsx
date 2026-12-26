@@ -198,8 +198,12 @@ export function ApiKeysSettings() {
                 placeholder="e.g. Claude Code, CI/CD"
                 required
                 maxLength={100}
+                aria-describedby="api-key-name-hint"
               />
             </label>
+            <p id="api-key-name-hint" className={ui.muted}>
+              Agents sign their comments with this name, and everyone on the board sees it.
+            </p>
             <label className={ui.label}>
               <span>Workspace</span>
               <select

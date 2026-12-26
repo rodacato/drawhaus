@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { describeElements } from "../describe.js";
+import { describeBoard, describeElements } from "../describe.js";
 
 const box = (id: string, x: number, y: number, rest = {}) => ({
   id,
@@ -277,5 +277,34 @@ describe("describeElements", () => {
   it("leaves out what was deleted, and says when nothing is left", () => {
     assert.equal(describeElements([box("a", 0, 0, { isDeleted: true })]), "The board is empty.");
     assert.equal(describeElements([null]), "The board is empty.");
+  });
+});
+
+describe("describeBoard", () => {
+  it("names the element that a comment points at, also through its text", () => {
+    const { nameOf } = describeBoard([
+      box("S", 0, 0, { width: 300, height: 300 }),
+      box("S__title", 10, 5, { width: 80, height: 20 }),
+      bound("st", "Server", "S__title"),
+      box("api", 40, 100),
+      bound("api:label", "API", "api"),
+      box("db", 600, 100),
+      arrow("x", [160, 130], [600, 130], {
+        startBinding: { elementId: "api" },
+        endBinding: { elementId: "db" },
+      }),
+      bound("xt", "reads", "x"),
+      text("note", "TODO", 900, 900),
+      { id: "f", type: "freedraw", x: 0, y: 900 },
+    ]);
+
+    for (const id of ["api", "api:label"]) assert.equal(nameOf(id), '"API" [api]');
+    for (const id of ["S", "S__title", "st"]) assert.equal(nameOf(id), '"Server" [S]');
+    for (const id of ["x", "xt"]) {
+      assert.equal(nameOf(id), 'the connection "API" [api] -> (no text) [db]');
+    }
+    assert.equal(nameOf("note"), 'the text "TODO"');
+    assert.equal(nameOf("f"), "one freedraw");
+    assert.equal(nameOf("gone"), "something that is no longer on the board");
   });
 });

@@ -385,8 +385,18 @@ app.use("/v1/draw", createV1DrawRoutes({ draw: useCases.drawDiagram }, config.fr
 app.use(
   "/mcp",
   createMcpRoutes(
-    { draw: useCases.drawDiagram, get: useCases.getDiagram, list: useCases.listDiagrams },
-    { frontendUrl: config.frontendUrl, version: config.appVersion },
+    {
+      draw: useCases.drawDiagram,
+      get: useCases.getDiagram,
+      list: useCases.listDiagrams,
+      openComments: useCases.listOpenComments,
+      reply: useCases.replyComment,
+    },
+    {
+      frontendUrl: config.frontendUrl,
+      version: config.appVersion,
+      notifier: services.realtimeNotifier,
+    },
     [apiIpRateLimiter, requireApiKey, apiKeyRateLimiter, logApiRequest],
   ),
 );

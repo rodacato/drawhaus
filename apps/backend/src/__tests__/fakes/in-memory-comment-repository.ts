@@ -19,6 +19,7 @@ type ThreadRecord = {
 
 type ReplyRecord = {
   id: string;
+  agentName: string | null;
   threadId: string;
   authorId: string;
   body: string;
@@ -48,6 +49,7 @@ export class InMemoryCommentRepository implements CommentRepository {
         threadId: r.threadId,
         authorId: r.authorId,
         authorName: this.authorName(r.authorId),
+        agentName: r.agentName,
         body: r.body,
         createdAt: r.createdAt,
       }));
@@ -122,12 +124,14 @@ export class InMemoryCommentRepository implements CommentRepository {
     threadId: string;
     authorId: string;
     body: string;
+    agentName?: string;
   }): Promise<CommentReply> {
     const thread = this.threads.find((t) => t.id === data.threadId);
     if (!thread) throw new Error("Thread not found");
     const reply: ReplyRecord = {
       id: crypto.randomUUID(),
       threadId: data.threadId,
+      agentName: data.agentName ?? null,
       authorId: data.authorId,
       body: data.body,
       createdAt: new Date(),
@@ -139,6 +143,7 @@ export class InMemoryCommentRepository implements CommentRepository {
       threadId: reply.threadId,
       authorId: reply.authorId,
       authorName: this.authorName(reply.authorId),
+      agentName: reply.agentName,
       body: reply.body,
       createdAt: reply.createdAt,
     };
