@@ -1,8 +1,8 @@
-import { lazy, Suspense, useCallback } from "react";
+import { lazy, Suspense, useCallback, useMemo } from "react";
 import type { ExcalidrawInitialDataState, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import { useTheme } from "@/contexts/ThemeContext";
-import { loadExcalidraw, type ExcalidrawApi } from "@/lib/excalidraw";
+import { loadExcalidraw, savedAppState, type ExcalidrawApi } from "@/lib/excalidraw";
 
 const ExcalidrawLazy = lazy(async () => {
   const { Excalidraw } = await loadExcalidraw();
@@ -27,6 +27,10 @@ export function ExcalidrawCanvas({
   ...props
 }: ExcalidrawCanvasProps) {
   const { theme } = useTheme();
+  const loaded = useMemo(
+    () => ({ ...initialData, appState: savedAppState(initialData.appState) }),
+    [initialData],
+  );
 
   const handleApi = useCallback(
     (api: ExcalidrawApi | null) => {
@@ -48,7 +52,7 @@ export function ExcalidrawCanvas({
       <ExcalidrawLazy
         {...props}
         onExcalidrawAPI={handleApi}
-        initialData={initialData as ExcalidrawInitialDataState}
+        initialData={loaded as ExcalidrawInitialDataState}
         onChange={onChange as ExcalidrawProps["onChange"]}
         theme={theme}
         UIOptions={{
