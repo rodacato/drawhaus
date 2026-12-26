@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mergeElements, mergeDelta, diffElements } from "../merge.js";
+import { mergeElements, mergeDelta, mergeSceneEdits, diffElements } from "../merge.js";
 
 describe("mergeElements", () => {
   it("keeps higher-version local element", () => {
@@ -515,5 +515,112 @@ describe("a delete wins over a concurrent edit", () => {
 
     assert.equal(deleted(elements), undefined);
     assert.equal(versionOf(elements), 9);
+  });
+});
+
+describe("mergeSceneEdits", () => {
+  type El = Record<string, unknown> & { id: string };
+  const box = (id: string, x: number, version = 1, more = {}): El => ({
+    id,
+    type: "rectangle",
+    x,
+    y: 0,
+    width: 100,
+    height: 60,
+    version,
+    ...more,
+  });
+  const edit = (more: object) => ({
+    baseRevision: 1,
+    patches: {},
+    removedIds: [],
+    addedIds: [],
+    ...more,
+  });
+  const merge = (local: El[], server: El[], ...edits: ReturnType<typeof edit>[]) => {
+    const merged = mergeSceneEdits(local, server, edits) as El[];
+    return (id: string) => merged.find((el) => el.id === id);
+  };
+
+  it("joins the bindings that both sides added to a shape", () => {
+    const [own, theirs] = [
+      { type: "arrow", id: "mine" },
+      { type: "arrow", id: "a->b" },
+    ];
+    const get = merge(
+      [box("a", 0, 2, { boundElements: [own] })],
+      [box("a", 0, 2, { boundElements: [theirs] })],
+      edit({ patches: { a: { from: 1, patch: { boundElements: [theirs] } } } }),
+    );
+
+    assert.deepEqual(get("a")?.boundElements, [own, theirs]);
+  });
+
+  it("puts a new or changed text in its shape, where this client moved it", () => {
+    const text = (id: string, containerId: string, x: number, version: number, value: string) => ({
+      ...box(id, x, version, { containerId, text: value }),
+      type: "text",
+    });
+    const get = merge(
+      [box("a", 500, 3), text("ta", "a", 520, 3, "Old"), box("b", 0, 1), box("c", 700, 3)],
+      [
+        box("a", 0),
+        text("ta", "a", 31, 2, "New"),
+        box("b", 0),
+        text("tb", "b", 20, 1, "B"),
+        box("c", 200),
+        text("tc", "c", 220, 1, "C"),
+      ],
+      edit({ patches: { ta: { from: 1, patch: { text: "New", x: 31, y: 0 } } }, addedIds: ["tc"] }),
+    );
+
+    assert.deepEqual([get("ta")?.text, get("ta")?.x], ["New", 531]);
+    assert.deepEqual([get("tb")?.x, get("tc")?.x], [20, 720]);
+  });
+
+  it("shows an element that takes the id of one that was deleted here", () => {
+    const deleted = box("a", 0, 6, { isDeleted: true });
+    const get = merge([deleted], [box("a", 40)], edit({ addedIds: ["a"] }));
+
+    assert.deepEqual([get("a")?.x, get("a")?.isDeleted], [40, undefined]);
+  });
+
+  it("keeps the unsaved work on a removed element, without the attachment", () => {
+    const get = merge(
+      [
+        box("web", 0),
+        box("mine", 300, 1, { boundElements: [{ type: "arrow", id: "old" }] }),
+        box("arrow", 100, 1, {
+          startBinding: { elementId: "web" },
+          endBinding: { elementId: "mine" },
+        }),
+        box("text", 10, 1, { type: "text", containerId: "web" }),
+        box("old", 50),
+      ],
+      [],
+      edit({ removedIds: ["web", "old"] }),
+    );
+
+    assert.equal(get("web"), undefined);
+    assert.deepEqual(get("arrow")?.startBinding, undefined);
+    assert.deepEqual(get("arrow")?.endBinding, { elementId: "mine" });
+    assert.equal(get("text")?.containerId, null);
+    assert.deepEqual(get("mine")?.boundElements, []);
+  });
+
+  it("applies several edits as one", () => {
+    const get = merge(
+      [box("a", 90, 5), box("b", 0)],
+      [box("a", 0, 3, { label: "two", kind: "db" }), box("b", 7)],
+      edit({ patches: { a: { from: 1, patch: { label: "one", kind: "db" } } }, removedIds: ["b"] }),
+      edit({
+        baseRevision: 2,
+        patches: { a: { from: 2, patch: { label: "two" } } },
+        addedIds: ["b"],
+      }),
+    );
+
+    assert.deepEqual([get("a")?.x, get("a")?.label, get("a")?.kind], [90, "two", "db"]);
+    assert.equal(get("b")?.x, 7);
   });
 });

@@ -80,6 +80,116 @@ export function mergeElements(
   return inFractionalOrder(merged);
 }
 
+/** A change that the server made to some elements of a scene. */
+export interface SceneEdit {
+  /** The revision of the scene that it changed. */
+  baseRevision: number;
+  /** By element id. `from` is the version that the patch was computed on. */
+  patches: Record<string, { from: number; patch: Record<string, unknown> }>;
+  removedIds: readonly string[];
+  addedIds: readonly string[];
+}
+
+/**
+ * Takes the scene after some edits of the server, and keeps what this client changed and the
+ * server does not have yet. When both changed one element, an edit only sets the fields that it
+ * touched. What is attached to a removed element stays, without the attachment.
+ */
+export function mergeSceneEdits(
+  localElements: readonly unknown[],
+  serverElements: unknown[],
+  edits: readonly SceneEdit[],
+): unknown[] {
+  const { patches, removed, added } = combine(edits);
+  const server = byId(serverElements);
+  const local = (localElements as ExcalidrawElement[]).flatMap((el) => {
+    // An id can come back, and then the deleted copy of this client must not win.
+    if (removed.has(el.id) || (added.has(el.id) && isTombstone(el))) return [];
+    const change = patches.get(el.id);
+    if (!change) return [el];
+    if (versionOf(el) <= change.from) return [];
+    const last = server.get(el.id);
+    const version = Math.max(versionOf(el), last ? versionOf(last) : 0) + 1;
+    const patched: ExcalidrawElement = { ...el, ...change.patch, version };
+    if (Array.isArray(change.patch.boundElements)) {
+      patched.boundElements = joinRefs(refsOf(el), change.patch.boundElements as Ref[]);
+    }
+    return [patched];
+  });
+
+  const merged = mergeElements(local, serverElements) as ExcalidrawElement[];
+  const result = byId(merged);
+  const isGone = (id: unknown) => typeof id === "string" && removed.has(id) && !result.has(id);
+  return merged.map((el) => {
+    const last = server.get(el.id);
+    const patch = {
+      ...(el !== last && detachedFrom(el, isGone)),
+      ...(el.type === "text" && last && followContainer(el, last, result, server)),
+    };
+    return Object.keys(patch).length > 0 ? { ...el, ...patch, version: versionOf(el) + 1 } : el;
+  });
+}
+
+function combine(edits: readonly SceneEdit[]) {
+  const patches = new Map<string, { from: number; patch: Record<string, unknown> }>();
+  const [removed, added] = [new Set<string>(), new Set<string>()];
+  for (const edit of edits) {
+    for (const id of edit.removedIds) {
+      removed.add(id);
+      patches.delete(id);
+    }
+    for (const id of edit.addedIds) added.add(id);
+    for (const [id, { from, patch }] of Object.entries(edit.patches)) {
+      const before = patches.get(id);
+      patches.set(id, { from: before?.from ?? from, patch: { ...before?.patch, ...patch } });
+    }
+  }
+  return { patches, removed, added };
+}
+
+type Ref = { id?: unknown; type?: unknown };
+
+function refsOf(el: ExcalidrawElement): Ref[] {
+  return Array.isArray(el.boundElements) ? (el.boundElements as Ref[]).filter(Boolean) : [];
+}
+
+function joinRefs(own: Ref[], others: Ref[]): Ref[] {
+  const ids = new Set(own.map((ref) => ref.id));
+  return [...own, ...others.filter((ref) => ref && !ids.has(ref.id))];
+}
+
+function detachedFrom(
+  el: ExcalidrawElement,
+  isGone: (id: unknown) => boolean,
+): Partial<ExcalidrawElement> {
+  const refs = refsOf(el);
+  const kept = refs.filter((ref) => !isGone(ref.id));
+  return {
+    ...(isGone(el.startBinding?.elementId) && { startBinding: undefined }),
+    ...(isGone(el.endBinding?.elementId) && { endBinding: undefined }),
+    ...(isGone(el.containerId) && { containerId: null }),
+    ...(isGone(el.frameId) && { frameId: null }),
+    ...(kept.length < refs.length && { boundElements: kept }),
+  };
+}
+
+/** The server placed the text in the shape as it had it, and this client moved the shape. */
+function followContainer(
+  text: ExcalidrawElement,
+  onServer: ExcalidrawElement,
+  result: Map<string, ExcalidrawElement>,
+  server: Map<string, ExcalidrawElement>,
+): Partial<ExcalidrawElement> {
+  const id = text.containerId as string;
+  const [here, there] = [result.get(id), server.get(id)];
+  if (!here || !there || here === there) return {};
+  if (text.x !== onServer.x || text.y !== onServer.y) return {};
+  const half = here.points ? 0 : 0.5;
+  const dx = here.x - there.x + (here.width - there.width) * half;
+  const dy = here.y - there.y + (here.height - there.height) * half;
+  return dx || dy ? { x: text.x + dx, y: text.y + dy } : {};
+}
+
 /**
  * Delta result from diffElements.
  */

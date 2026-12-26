@@ -1,0 +1,319 @@
+import { expandLabels, MAX_ELEMENTS, shownId } from "@drawhaus/helpers";
+import { DiagramCodeError } from "../convert.js";
+import { colorOf, type NodeKind } from "../kinds.js";
+import {
+  Board,
+  endsOf,
+  isFrame,
+  isLinear,
+  isLooseText,
+  isShape,
+  quoteId,
+  refsOf,
+  type BoardDelta,
+} from "./board.js";
+import {
+  borderPoint,
+  boxOf,
+  centerOf,
+  crosses,
+  holds,
+  middleOf,
+  num,
+  pointsOf,
+  type El,
+  type Point,
+} from "./geometry.js";
+import { chainOf, flowOf, growGroups, placeNear, type Anchor, type Flow } from "./placement.js";
+import { pathOf, setBox } from "./resize.js";
+import { FONT_SIZE, MAX_LINE, sizeFor, widthOf } from "./size.js";
+import { setText } from "./text.js";
+
+export interface NewNode {
+  id: string;
+  label: string;
+  kind?: NodeKind;
+  /** Id of the box that holds the new node, or the name that `draw` got for the group. */
+  group?: string;
+}
+
+export interface NewEdge {
+  from: string;
+  to: string;
+  label?: string;
+}
+
+export interface BoardChanges {
+  remove?: string[];
+  change?: { id: string; label?: string; kind?: NodeKind }[];
+  nodes?: NewNode[];
+  edges?: NewEdge[];
+}
+
+export interface EditedBoard {
+  elements: unknown[];
+  /** What was done, one line each. */
+  done: string[];
+  /** The same change for a board that is open, where there can be work that is not saved yet. */
+  delta: BoardDelta;
+}
+
+const MAX_LISTED = 50;
+const MAX_BENDS = 200;
+const BENDS = [0, 60, -60, 120, -120, 200, -200, 300, -300, 400, -400];
+
+/**
+ * Changes only what is asked. Everything else keeps its place, size and style, also what a person
+ * drew by hand. Removes first, then changes, and adds last.
+ */
+export function editElements(elements: readonly unknown[], changes: BoardChanges): EditedBoard {
+  const { remove = [], change = [], nodes = [], edges = [] } = changes;
+  const board = new Board(elements);
+  const { nameOf } = board.seen;
+  const done: string[] = [];
+
+  if (remove.length > 0) done.push(...removeAll(board, remove));
+  for (const { id, label, kind } of change) {
+    board.checkTime();
+    const el = board.get(id);
+    if (kind) setKind(board, el, kind);
+    if (label) setText(board, board.get(id), label);
+    done.push(`Changed ${nameOf(id)}`);
+  }
+  addNodes(board, nodes, edges);
+  const connected = edges.map((edge) => addEdge(board, edge));
+  if (nodes.length > 0) done.push(`Added ${nodes.map(({ id }) => `[${shownId(id)}]`).join(", ")}`);
+  if (edges.length > 0)
+    done.push(`Connected ${connected.map((id) => `[${shownId(id)}]`).join(", ")}`);
+
+  if (board.all().length > MAX_ELEMENTS) {
+    throw new DiagramCodeError(`The board would have more than ${MAX_ELEMENTS} elements.`);
+  }
+  return { elements: [...board.all()], done, delta: board.delta() };
+}
+
+function removeAll(board: Board, ids: string[]): string[] {
+  const { nameOf, linksOf, looseTextsOf } = board.seen;
+  const asked = new Set(ids);
+  const doomed = new Set<string>();
+  const attached = new Set<string>();
+  const left = new Set<string>();
+  for (const id of asked) {
+    board.checkTime();
+    const el = board.get(id);
+    doomed.add(id);
+    for (const part of board.partsOf(id)) doomed.add(String(part.id));
+    // Text and lines inside a box are part of it. Other shapes are not: they stay.
+    if (isShape(el) && !board.holdsShapes(el)) {
+      for (const part of board.inside(el)) {
+        const isDivider = part.type === "line" && !endsOf(part).some(Boolean);
+        if (isLooseText(part) || isDivider) doomed.add(String(part.id));
+      }
+    }
+    // The name of a group is a loose text in it. A text beside a shape can be a note of a person.
+    for (const textId of isShape(el) ? looseTextsOf(id) : []) {
+      if (holds(boxOf(el), boxOf(board.get(textId)))) doomed.add(textId);
+      else left.add(textId);
+    }
+    // What `view` shows as connected goes too, also when it only is near.
+    for (const link of linksOf(id)) attached.add(link);
+  }
+  for (const el of board.all()) {
+    if (isLinear(el) && endsOf(el).some((end) => doomed.has(String(end)))) {
+      attached.add(String(el.id));
+    }
+  }
+  for (const id of doomed) attached.delete(id);
+  for (const id of [...attached, ...asked]) {
+    doomed.add(id);
+    const el = board.find(id);
+    if (el && isLinear(el)) for (const text of looseTextsOf(id)) doomed.add(text);
+  }
+  for (const el of board.all()) {
+    if (el.type === "text" && doomed.has(String(el.containerId))) doomed.add(String(el.id));
+  }
+  board.remove(doomed);
+
+  const listed = [...attached].slice(0, MAX_LISTED);
+  const more = attached.size - listed.length;
+  return [
+    ...[...asked].map((id) => `Removed ${nameOf(id)}`),
+    ...listed.map((id) => `Removed ${nameOf(id)}, because it was attached`),
+    ...[...left]
+      .filter((id) => !doomed.has(id))
+      .slice(0, MAX_LISTED)
+      .map((id) => `Left ${nameOf(id)} [${shownId(id)}], because it was only near`),
+    ...(more > 0 ? [`Removed ${more} more that were attached`] : []),
+  ];
+}
+
+function setKind(board: Board, el: El, kind: NodeKind): void {
+  if (!isShape(el))
+    throw new DiagramCodeError(`${quoteId(el.id)} is not a shape, so it has no kind.`);
+  if ((kind === "decision") !== (el.type === "diamond")) {
+    throw new DiagramCodeError(
+      `${quoteId(el.id)} cannot change its shape. Remove it and add another to go from or to a decision.`,
+    );
+  }
+  board.update(String(el.id), {
+    backgroundColor: colorOf(kind),
+    fillStyle: "solid",
+    ...(kind === "person" && { roundness: { type: 3 } }),
+    customData: { ...(isPlainObject(el.customData) && el.customData), kind },
+  });
+}
+
+/** Spreading a text gives one field for each of its characters. */
+function isPlainObject(value: unknown): value is El {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function addNodes(board: Board, nodes: NewNode[], edges: NewEdge[]): void {
+  const waiting = new Map<string, NewNode>();
+  for (const node of nodes) {
+    if (board.has(node.id) || waiting.has(node.id)) {
+      throw new DiagramCodeError(
+        `${quoteId(node.id)} is already on the board. Use change, or another id.`,
+      );
+    }
+    waiting.set(node.id, node);
+  }
+  const flow = flowOf(board);
+
+  // The ones that connect to something already placed go first, so each can go beside it.
+  while (waiting.size > 0) {
+    let next: { node: NewNode; anchor?: Anchor } | undefined;
+    for (const node of waiting.values()) {
+      const anchor = anchorOf(board, node.id, edges);
+      if (anchor) {
+        next = { node, anchor };
+        break;
+      }
+    }
+    next ??= { node: [...waiting.values()][0] };
+    addNode(board, next.node, flow, next.anchor);
+    waiting.delete(next.node.id);
+  }
+}
+
+function anchorOf(board: Board, id: string, edges: NewEdge[]): Anchor | undefined {
+  for (const { from, to, label } of edges) {
+    const other = from === id ? to : to === id ? from : undefined;
+    if (other === undefined || other === id || !board.has(other)) continue;
+    const labelWidth = label ? Math.min(widthOf(label, FONT_SIZE), MAX_LINE) : 0;
+    return { el: board.get(other), forward: to === id, labelWidth };
+  }
+  return undefined;
+}
+
+function addNode(board: Board, node: NewNode, flow: Flow, anchor?: Anchor): void {
+  const group = node.group === undefined ? undefined : findGroup(board, node.group);
+  if (group && !isShape(group)) {
+    throw new DiagramCodeError(`${quoteId(node.group)} is not a box, so nothing can go in it.`);
+  }
+  if (group) titleOnTop(board, group);
+  const type = node.kind === "decision" ? "diamond" : "rectangle";
+  const box = placeNear(board, sizeFor(node.label, type), flow, anchor, group);
+  if (group) growGroups(board, chainOf(board, group), box);
+
+  const shape = {
+    id: node.id,
+    type,
+    ...box,
+    strokeWidth: 2,
+    backgroundColor: colorOf(node.kind),
+    fillStyle: "solid",
+    groupIds: [],
+    frameId: group ? (isFrame(group) ? group.id : (group.frameId ?? null)) : null,
+    ...(node.kind === "person" && { roundness: { type: 3 } }),
+    ...(node.kind && { customData: { kind: node.kind } }),
+    label: { text: node.label },
+  };
+  board.add(...(expandLabels([shape], () => board.labelIdFor(node.id)) as El[]));
+}
+
+/** The text of a box that will hold shapes leaves them the middle. */
+function titleOnTop(board: Board, group: El): void {
+  const text = board.textIn(String(group.id));
+  if (!text || ["top", "bottom"].includes(String(text.verticalAlign))) return;
+  board.update(String(text.id), { verticalAlign: "top" });
+  setBox(board, String(group.id), boxOf(group));
+}
+
+function findGroup(board: Board, name: string): El {
+  return board.find(name) ?? board.find(`group:${name}`) ?? board.get(name);
+}
+
+function addEdge(board: Board, { from, to, label }: NewEdge): string {
+  board.checkTime();
+  const [source, target] = [from, to].map((id) => {
+    const el = board.get(id);
+    if (isShape(el) || isLooseText(el)) return el;
+    throw new DiagramCodeError(`${quoteId(id)} is not a shape, so an arrow cannot connect it.`);
+  });
+  if (from === to)
+    throw new DiagramCodeError(`An arrow cannot go from ${quoteId(from)} to itself.`);
+
+  let id = `${from}->${to}`;
+  for (let n = 2; board.has(id); n++) id = `${from}->${to}~${n}`;
+  const path = route(board, source, target);
+  const arrow = {
+    id,
+    type: "arrow",
+    ...pathOf(path),
+    strokeWidth: 2,
+    roundness: { type: 2 },
+    groupIds: [],
+    startArrowhead: null,
+    endArrowhead: "arrow",
+    startBinding: { elementId: from, focus: 0, gap: 1 },
+    endBinding: { elementId: to, focus: 0, gap: 1 },
+    ...(label && { label: { text: label } }),
+  };
+  board.add(...(expandLabels([arrow], () => board.labelIdFor(id)) as El[]));
+  for (const end of [from, to]) {
+    board.update(end, { boundElements: [...refsOf(board.get(end)), { type: "arrow", id }] });
+  }
+  return id;
+}
+
+/** A straight arrow, or one with a bend when something is in the way. */
+function route(board: Board, source: El, target: El): Point[] {
+  const [a, b] = [centerOf(boxOf(source)), centerOf(boxOf(target))];
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const [nx, ny] = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+  const ends = [source.id, target.id];
+  const inTheWay = board
+    .all()
+    .filter((el) => (isShape(el) || isLooseText(el)) && !ends.includes(el.id))
+    .map(boxOf)
+    .filter(
+      (box) => ![source, target].some((end) => holds(box, boxOf(end)) || holds(boxOf(end), box)),
+    );
+  // How far each arrow that already joins the two goes from the straight line between them.
+  const used = board
+    .all()
+    .filter((el) => isLinear(el) && ends.every((end) => endsOf(el).includes(end)))
+    .map((el) => {
+      const [mx, my] = middleOf(pointsOf(el));
+      const [x, y] = [num(el.x) + mx, num(el.y) + my];
+      return (x - (a[0] + b[0]) / 2) * nx + (y - (a[1] + b[1]) / 2) * ny;
+    });
+  const isFree = (bend: number) => used.every((other) => Math.abs(other - bend) >= 50);
+  const bends = BENDS.filter(isFree);
+  // The first ones can all be taken, and two arrows in one place look like one.
+  for (let i = 0; bends.length === 0; i++) {
+    const bend = 500 + i * 60;
+    if (isFree(bend) || i === MAX_BENDS) bends.push(bend);
+  }
+
+  const paths = bends.map((bend): Point[] => {
+    if (bend === 0) return [borderPoint(source, b), borderPoint(target, a)];
+    const middle: Point = [(a[0] + b[0]) / 2 + nx * bend, (a[1] + b[1]) / 2 + ny * bend];
+    return [borderPoint(source, middle), middle, borderPoint(target, middle)];
+  });
+  const clear = paths.find((path) =>
+    path.slice(1).every((point, i) => !inTheWay.some((box) => crosses([path[i], point], box))),
+  );
+  return clear ?? paths[0];
+}

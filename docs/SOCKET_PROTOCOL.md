@@ -95,7 +95,7 @@ wrapper, so a client that acks them waits for its own timeout. See
 
 | Direction | Event                  | Payload                                                                        | Description                                               |
 | --------- | ---------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| S → C     | `scene-from-db`        | `{ elements, appState, scenes?, activeSceneId, revision }`                     | Scene data (see below)                                    |
+| S → C     | `scene-from-db`        | `{ elements, appState, scenes?, activeSceneId, revision, edits? }`             | Scene data (see below)                                    |
 | C → S     | `scene-update`         | `{ roomId, sceneId?, elements, revision? }`                                    | Broadcast full element state (fallback for large changes) |
 | S → Room  | `scene-updated`        | `{ roomId, sceneId, fromUserId, fromSocketId, elements, revision }`            | Relayed full element state                                |
 | C → S     | `scene-delta`          | `{ roomId, sceneId?, changed, removedIds, revision? }`                         | Incremental element changes (preferred)                   |
@@ -141,6 +141,12 @@ on, the one they last received in `scene-from-db`:
   than its own.
 - On `scene-from-db` with a different revision, a client replaces its canvas and drops its unsaved
   edits; on the same revision (a reconnect) it keeps them.
+- `scene-from-db` carries `edits: [{ baseRevision, patches, removedIds, addedIds }]` when the latest
+  writes each changed only a part of the scene (the MCP tool `edit`). It goes to the room, and to a
+  client whose save was refused because of one. The client applies the ones from its own revision
+  on and keeps its unsaved work: a patch goes over its own copy of an element that it also changed.
+  A client that finds no edit on its revision, or does not know the field, replaces its canvas. A
+  notice with `edits` for a revision older than the client's own is ignored.
 - A payload with no revision is accepted unchecked, so a tab that predates this contract keeps
   working until it reloads.
 

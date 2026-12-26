@@ -41,7 +41,14 @@ export { expandLabels, measure as measureLine } from "./labels.js";
 export { skeletonsToElements } from "./skeletons.js";
 
 // Merge utilities
-export { mergeElements, mergeDelta, diffElements, type ElementDelta } from "./merge.js";
+export {
+  mergeElements,
+  mergeDelta,
+  mergeSceneEdits,
+  diffElements,
+  type ElementDelta,
+  type SceneEdit,
+} from "./merge.js";
 
 // Types
 export type { ExcalidrawElement, Box } from "./types.js";
@@ -50,6 +57,7 @@ export type { ExcalidrawElement, Box } from "./types.js";
 export {
   describeBoard,
   describeElements,
+  shownId,
   type BoardDescription,
   type DescribeOptions,
 } from "./describe.js";

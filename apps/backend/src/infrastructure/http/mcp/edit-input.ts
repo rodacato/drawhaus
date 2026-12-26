@@ -1,0 +1,57 @@
+import { z } from "zod";
+import { NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
+import { label, nodeId } from "../public-api/draw-input";
+
+const boardId = z.string().min(1).max(200);
+const kind = z.enum(NODE_KINDS).optional().describe("Sets the color or the shape.");
+
+export const editSchema = z
+  .strictObject({
+    diagramId: z.uuid().describe("The last part of the URL of the board."),
+    nodes: z
+      .array(
+        z.strictObject({
+          id: nodeId.describe("A new id."),
+          label,
+          kind,
+          group: boardId.optional().describe("Id of the box on the board that will hold it."),
+        }),
+      )
+      .max(50)
+      .optional()
+      .describe("Shapes to add. Each goes beside the one that it connects to."),
+    edges: z
+      .array(
+        z.strictObject({
+          from: boardId.describe("Id of a shape, new or already on the board."),
+          to: boardId.describe("Id of a shape, new or already on the board."),
+          label: label.optional(),
+        }),
+      )
+      .max(100)
+      .optional()
+      .describe("Arrows to add."),
+    change: z
+      .array(
+        z
+          .strictObject({
+            id: boardId.describe("Id of a shape or of a connection."),
+            label: label.optional().describe("Its new text."),
+            kind,
+          })
+          .refine((item) => item.label || item.kind, "Send a label or a kind"),
+      )
+      .max(100)
+      .optional(),
+    remove: z
+      .array(boardId)
+      .max(100)
+      .optional()
+      .describe("Ids of shapes or connections. The arrows attached to a shape go with it."),
+  })
+  .refine(
+    ({ nodes, edges, change, remove }) => [nodes, edges, change, remove].some((l) => l?.length),
+    {
+      message: "Send something to add, change or remove",
+    },
+  );

@@ -30,6 +30,9 @@ export interface SnapshotRepository {
   /** Batch count named snapshots for multiple diagrams. */
   countNamedBatch(diagramIds: string[]): Promise<Map<string, number>>;
 
-  /** Purge auto-snapshots beyond retention limits. */
+  /**
+   * Keeps every snapshot of the last `keepDays`, and the `keepCount` newest of the older ones, so
+   * a burst of new snapshots does not push out the older ones.
+   */
   purgeAuto(diagramId: string, keepCount: number, keepDays: number): Promise<number>;
 }

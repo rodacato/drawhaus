@@ -19,6 +19,7 @@ import { GetDiagramUseCase } from "../application/use-cases/diagrams/get-diagram
 import { ListDiagramsUseCase } from "../application/use-cases/diagrams/list-diagrams";
 import { SearchDiagramsUseCase } from "../application/use-cases/diagrams/search-diagrams";
 import { DrawDiagramUseCase } from "../application/use-cases/diagrams/draw-diagram";
+import { EditDiagramUseCase } from "../application/use-cases/diagrams/edit-diagram";
 import { UpdateDiagramUseCase } from "../application/use-cases/diagrams/update-diagram";
 import { DeleteDiagramUseCase } from "../application/use-cases/diagrams/delete-diagram";
 import { UpdateThumbnailUseCase } from "../application/use-cases/diagrams/update-thumbnail";
@@ -221,6 +222,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.sceneRepo,
     services.realtimeNotifier,
     services.webhookDispatcher,
+    services.recentEdits,
   );
   const deleteDiagram = new DeleteDiagramUseCase(
     repos.diagramRepo,
@@ -368,7 +370,12 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.diagramRepo,
     repos.sceneRepo,
   );
-  const saveScene = new SaveSceneUseCase(repos.sceneRepo, repos.diagramRepo, repos.shareRepo);
+  const saveScene = new SaveSceneUseCase(
+    repos.sceneRepo,
+    repos.diagramRepo,
+    repos.shareRepo,
+    services.recentEdits,
+  );
 
   // Drive
   const syncToDrive = new SyncToDriveUseCase(
@@ -427,6 +434,13 @@ export function createUseCases(repos: Repositories, services: Services) {
     updateDiagram,
     repos.snapshotRepo,
   );
+  const editDiagram = new EditDiagramUseCase(
+    services.diagramDrawer,
+    repos.diagramRepo,
+    updateDiagram,
+    repos.snapshotRepo,
+    services.recentEdits,
+  );
   const listSnapshots = new ListSnapshotsUseCase(repos.snapshotRepo, repos.diagramRepo);
   const getSnapshot = new GetSnapshotUseCase(repos.snapshotRepo, repos.diagramRepo);
   const restoreSnapshot = new RestoreSnapshotUseCase(
@@ -484,6 +498,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     searchDiagrams,
     updateDiagram,
     drawDiagram,
+    editDiagram,
     deleteDiagram,
     updateThumbnail,
     toggleStar,

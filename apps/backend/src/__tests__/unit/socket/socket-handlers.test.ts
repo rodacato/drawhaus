@@ -340,6 +340,7 @@ describe("socket handlers — scene revisions (ADR-026)", () => {
           appState: {},
           activeSceneId: scene.id,
           revision: seen + 1,
+          edits: [],
         },
       },
     ]);

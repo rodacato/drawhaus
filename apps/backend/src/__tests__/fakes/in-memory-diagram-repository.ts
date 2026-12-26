@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import type { DiagramRepository } from "../../domain/ports/diagram-repository";
+import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
 import type { Diagram, DiagramRole } from "../../domain/entities/diagram";
 import type { WorkspaceRole } from "../../domain/entities/workspace";
 import { InMemorySceneRepository } from "./in-memory-scene-repository";
@@ -97,7 +97,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
 
   async update(
     id: string,
-    data: Partial<Pick<Diagram, "title" | "elements" | "appState">>,
+    data: ContentUpdate,
     { snapshotBy }: { snapshotBy?: string } = {},
   ): Promise<Diagram | null> {
     const diagram = this.store.find((d) => d.id === id);
@@ -105,7 +105,11 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     if (data.title !== undefined) diagram.title = data.title;
     if (data.elements !== undefined || data.appState !== undefined) {
       const [first] = await this.scenes.findByDiagram(id);
-      const elements = data.elements ?? first?.elements ?? diagram.elements;
+      const current = first?.elements ?? diagram.elements;
+      const elements =
+        typeof data.elements === "function"
+          ? data.elements(current, first?.revision ?? null)
+          : (data.elements ?? current);
       const appState = data.appState ?? first?.appState ?? diagram.appState;
       const previous = first ?? diagram;
       if (snapshotBy && previous.elements.length > 0) {

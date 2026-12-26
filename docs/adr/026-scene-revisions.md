@@ -70,3 +70,7 @@ could not tell a current save from a stale one.
   rather than discarding its work.
 - One migration adds a column with a default; nothing needs backfilling, because 0 is a correct
   starting revision for every existing scene.
+- Amended on 2026-12-25: a write that changes a part of the scene (the MCP tool `edit`) also bumps
+  the revision, so an older save cannot bring back what it removed. The
+  server keeps such edits in memory for 30 seconds and sends the latest ones with the scene, so a
+  client that is some edits behind keeps its unsaved work instead of dropping it.

@@ -61,7 +61,7 @@ describe("describeElements", () => {
         '- "Postgres" [db]: rectangle',
         "",
         "Connections:",
-        '- "Web app" [web] -> "Postgres" [db]: "reads"',
+        '- "Web app" [web] -> "Postgres" [db]: "reads", id [a]',
       ].join("\n"),
     );
   });
@@ -103,10 +103,10 @@ describe("describeElements", () => {
         .split("\n- ")
         .at(-1);
 
-    assert.equal(heads(null, "arrow"), "(no text) [a] -> (no text) [b]");
-    assert.equal(heads("arrow", null), "(no text) [b] -> (no text) [a]");
-    assert.equal(heads("arrow", "arrow"), "(no text) [a] <-> (no text) [b]");
-    assert.equal(heads(null, null), "(no text) [a] -- (no text) [b]");
+    assert.equal(heads(null, "arrow"), "(no text) [a] -> (no text) [b], id [x]");
+    assert.equal(heads("arrow", null), "(no text) [b] -> (no text) [a], id [x]");
+    assert.equal(heads("arrow", "arrow"), "(no text) [a] <-> (no text) [b], id [x]");
+    assert.equal(heads(null, null), "(no text) [a] -- (no text) [b], id [x]");
   });
 
   it("does not take the lines that divide a box as connections", () => {
@@ -253,7 +253,7 @@ describe("describeElements", () => {
       text("t", "TODO", 240, 50),
     ]);
 
-    assert.match(result, /-> "B" \[b\]: "TODO" \(text guessed: it is near the arrow\)$/);
+    assert.match(result, /-> "B" \[b\]: "TODO" \(text guessed: it is near the arrow\), id \[x\]$/);
   });
 
   it("stays small and quick on a board made to be expensive", () => {

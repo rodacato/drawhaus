@@ -1,12 +1,23 @@
 import type { CommentReply, CommentThread } from "../entities/comment";
 import type { DiagramSnapshot } from "../entities/diagram-snapshot";
 
+/** A change of some elements, for a board that has work of its own on the others. */
+export type SceneEdit = {
+  baseRevision: number;
+  /** By element id. `from` is the version that the patch was computed on. */
+  patches: Record<string, { from: number; patch: Record<string, unknown> }>;
+  removedIds: string[];
+  addedIds: string[];
+};
+
 export type SceneReplaced = {
   diagramId: string;
   sceneId: string;
   revision: number;
   elements: unknown[];
   appState: Record<string, unknown>;
+  /** The latest writes, oldest first, when each one only changed a part of the scene. */
+  edits?: SceneEdit[];
 };
 
 export type SnapshotRestored = {

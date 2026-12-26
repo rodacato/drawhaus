@@ -80,7 +80,7 @@ describe("PgSnapshotRepository", () => {
     );
   });
 
-  it("purgeAuto keeps the newest keepCount automatic snapshots and any younger than keepDays", async () => {
+  it("purgeAuto keeps those younger than keepDays, and the newest keepCount of the older ones", async () => {
     const diagramId = await newDiagram();
     const otherId = await newDiagram();
     const kept = [
@@ -89,8 +89,9 @@ describe("PgSnapshotRepository", () => {
       await snapshotAged(diagramId, 3),
       await snapshotAged(diagramId, 60, "Release"),
     ];
-    await snapshotAged(diagramId, 10);
-    await snapshotAged(diagramId, 20);
+    kept.push(await snapshotAged(diagramId, 10), await snapshotAged(diagramId, 20));
+    await snapshotAged(diagramId, 30);
+    await snapshotAged(diagramId, 40);
     const otherDiagrams = await snapshotAged(otherId, 40);
 
     kept.sort(byId);

@@ -1,32 +1,11 @@
 import { DiagramCodeError, mermaidToElements } from "./convert.js";
-
-export const NODE_KINDS = [
-  "frontend",
-  "backend",
-  "database",
-  "queue",
-  "cache",
-  "external",
-  "person",
-  "decision",
-] as const;
-
-export type NodeKind = (typeof NODE_KINDS)[number];
+import { colorOf, type NodeKind } from "./kinds.js";
 
 export interface Graph {
   direction?: "TB" | "LR";
   nodes: { id: string; label: string; kind?: NodeKind; group?: string }[];
   edges: { from: string; to: string; label?: string }[];
 }
-
-const COLORS: Partial<Record<NodeKind, string>> = {
-  frontend: "#d3f9d8",
-  backend: "#a5d8ff",
-  database: "#ffec99",
-  queue: "#eebefa",
-  cache: "#ffc9c9",
-  external: "#ffd8a8",
-};
 
 /** Lays a graph out as a flowchart, so it gets the same shapes, groups and arrows as Mermaid code. */
 export async function graphToElements(graph: Graph): Promise<unknown[]> {
@@ -77,8 +56,7 @@ export function flowchartOf({ direction = "TB", nodes, edges }: Graph) {
     ids.set(`${source}_${target}`, `${from}->${to}`);
   }
   for (const { id, kind } of nodes) {
-    const color = kind && COLORS[kind];
-    if (color) lines.push(`style ${names.get(id)} fill:${color}`);
+    if (kind) lines.push(`style ${names.get(id)} fill:${colorOf(kind)}`);
   }
   return { code: lines.join("\n"), ids };
 }

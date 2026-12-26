@@ -73,6 +73,10 @@ export interface BoardDescription {
   text: string;
   /** What an element is, for a comment that points at it. */
   nameOf(elementId: string): string;
+  /** Ids of the loose texts that were taken as the text of an element, from top to bottom. */
+  looseTextsOf(elementId: string): readonly string[];
+  /** Ids of the lines and arrows that were taken as connected to a shape. */
+  linksOf(elementId: string): readonly string[];
 }
 
 /** The description of `describeBoard`, alone. */
@@ -111,6 +115,7 @@ export function describeBoard(
   );
   const labels = new Map<unknown, Label>();
   const loose: RawElement[] = [];
+  const looseTexts = new Map<string, string[]>();
   // A comment can point at a text, but it is about the shape or the arrow that shows it.
   const ownerOf = new Map<string, string>();
   const linearIds = new Set(linear.map((el) => el.id));
@@ -138,6 +143,7 @@ export function describeBoard(
     shapes,
     linear,
     labels,
+    (ownerId, textId) => addTo(looseTexts, ownerId, textId),
   );
   const asNodes = [...standalone.values()].filter((shape) => attached.has(shape.id));
   for (const shape of asNodes) byId.set(shape.id, shape);
@@ -170,6 +176,12 @@ export function describeBoard(
     "Elements left out, because the board is too large": all.length - live.length,
   });
 
+  const linksOf = new Map<string, string[]>();
+  for (const { id, from, to } of shown) {
+    for (const end of new Set([from.id, to.id])) addTo(linksOf, end, id);
+  }
+  for (const { id, owner } of lifelines) addTo(linksOf, owner.id, id);
+
   const elementOf = new Map(all.map((el) => [idOf(el), el]));
   const nameOf = (id: string): string => {
     // The title of a group has its own text, so this can take two steps.
@@ -182,7 +194,18 @@ export function describeBoard(
       names.get(target) ?? (el.type === "text" ? `the text ${quote(textOf(el))}` : `one ${type}`)
     );
   };
-  return { text, nameOf };
+  return {
+    text,
+    nameOf,
+    looseTextsOf: (id) => looseTexts.get(id) ?? [],
+    linksOf: (id) => linksOf.get(id) ?? [],
+  };
+}
+
+function addTo(lists: Map<string, string[]>, key: string, value: string): void {
+  const list = lists.get(key);
+  if (list) list.push(value);
+  else lists.set(key, [value]);
 }
 
 function titled(id: string): string | undefined {
@@ -217,6 +240,7 @@ function placeTexts(
   shapes: Shape[],
   linear: RawElement[],
   labels: Map<unknown, Label>,
+  onPlaced: (ownerId: string, textId: string) => void,
 ): { text: string; inside?: Shape }[] {
   const parents = new Set(shapes.map((shape) => shape.parent));
   const free: { text: string; inside?: Shape }[] = [];
@@ -230,10 +254,12 @@ function placeTexts(
 
     if (inside && !parents.has(inside)) {
       inside.texts.push(text);
+      onPlaced(inside.id, idOf(el));
       continue;
     }
     if (inside && inside.texts.length === 0 && box.y - inside.box.y < TITLE_BAND) {
       inside.texts.push(text);
+      onPlaced(inside.id, idOf(el));
       continue;
     }
 
@@ -247,8 +273,10 @@ function placeTexts(
     );
     if (arrow && arrow.distance <= (shape?.distance ?? Infinity)) {
       labels.set(arrow.item.id, { text, guessed: true });
+      onPlaced(idOf(arrow.item), idOf(el));
     } else if (shape) {
       shape.item.texts.push(text);
+      onPlaced(shape.item.id, idOf(el));
       shape.item.guessedText = true;
     } else {
       free.push({ text, inside });
@@ -257,7 +285,7 @@ function placeTexts(
   return free;
 }
 
-type Lifeline = { line: [Point, Point]; owner: Shape };
+type Lifeline = { id: string; line: [Point, Point]; owner: Shape };
 
 /** In a sequence diagram the arrows end at the line under a participant, not at its box. */
 function findLifelines(linear: RawElement[], shapes: Shape[]): Lifeline[] {
@@ -274,7 +302,7 @@ function findLifelines(linear: RawElement[], shapes: Shape[]): Lifeline[] {
       (shape) => Math.min(distance(start, shape.box), distance(end, shape.box)),
       NEAR_LINE,
     );
-    if (owner) lifelines.push({ line, owner: owner.item });
+    if (owner) lifelines.push({ id: idOf(el), line, owner: owner.item });
   }
   return lifelines;
 }
@@ -371,12 +399,12 @@ function write(
     if (shape.guessedText) facts.push("text guessed: it is beside the shape");
     return `- ${describe(shape, MAX_TEXT)}: ${facts.join(", ")}`;
   });
-  const linkLines = links.map(({ from, to, heads, label, cardinality, guessed }) => {
+  const linkLines = links.map(({ id, from, to, heads, label, cardinality, guessed }) => {
     const many = cardinality ? ` (${cardinality})` : "";
     const text = (label ? `: ${quote(label.text)}` : "") + many;
     const unsure = label?.guessed ? " (text guessed: it is near the arrow)" : "";
     const doubt = guessed ? " (connection guessed: near them, not attached)" : "";
-    return `- ${name(from)} ${heads} ${name(to)}${text}${unsure}${doubt}`;
+    return `- ${name(from)} ${heads} ${name(to)}${text}${unsure}${doubt}, id [${shownId(id)}]`;
   });
   const textLines = free.map(({ text, inside }) => {
     return `- ${quote(text)}${inside ? ` inside ${name(inside)}` : ""}`;
@@ -405,8 +433,8 @@ function quote(text: string, limit = MAX_TEXT): string {
 }
 
 /** An id that could read as a sentence is quoted too, because it also comes from the board. */
-function shownId(id: string): string {
-  if (/^[\w./:~-]{1,64}$/.test(id)) return id;
+export function shownId(id: string): string {
+  if (/^[\w./:~>-]{1,64}$/.test(id)) return id;
   return id.length > MAX_ID ? "id too long" : quoteText(id);
 }
 
