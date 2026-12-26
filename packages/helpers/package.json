@@ -23,11 +23,10 @@
     "lint": "echo 'no lint configured'"
   },
   "dependencies": {
-    "dagre": "^0.8.5",
+    "@dagrejs/dagre": "^3.1.5",
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@types/dagre": "^0.7.52",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.16"
   },

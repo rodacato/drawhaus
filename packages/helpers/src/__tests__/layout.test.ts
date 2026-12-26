@@ -117,4 +117,38 @@ describe("layoutGraph", () => {
       }
     }
   });
+
+  for (const direction of ["TB", "LR"] as const) {
+    it(`keeps siblings in the order they were declared, in ${direction}`, () => {
+      const names = ["first", "second", "third"];
+      const nodes = ["root", ...names, "end"].map((id) => ({ id, width: 100, height: 50 }));
+      const edges = names.flatMap((id) => [
+        { source: "root", target: id },
+        { source: id, target: "end" },
+      ]);
+
+      const { nodes: placed } = layoutGraph(nodes, edges, direction);
+
+      const side = direction === "TB" ? "x" : "y";
+      const sides = names.map((id) => placed.get(id)![side]);
+      assert.deepEqual(
+        sides,
+        [...sides].sort((a, b) => a - b),
+      );
+    });
+  }
+
+  it("does not let a long edge swap the siblings beside it", () => {
+    const nodes = ["n0", "n1", "n2", "n3"].map((id) => ({ id, width: 100, height: 50 }));
+    const edges = [
+      { source: "n0", target: "n1" },
+      { source: "n1", target: "n2" },
+      { source: "n1", target: "n3" },
+      { source: "n0", target: "n2" },
+    ];
+
+    const { nodes: placed } = layoutGraph(nodes, edges);
+
+    assert.ok(placed.get("n2")!.x < placed.get("n3")!.x);
+  });
 });
