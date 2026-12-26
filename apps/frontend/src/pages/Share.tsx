@@ -364,6 +364,7 @@ function ShareCanvas({
           files={collab.boardFiles}
           onExcalidrawAPI={collab.onExcalidrawApi}
           initialData={collab.initialData}
+          hasTopBar
           onChange={collab.onChange}
           viewModeEnabled={collab.viewModeEnabled}
         />

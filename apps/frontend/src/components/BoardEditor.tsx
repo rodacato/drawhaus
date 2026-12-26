@@ -326,6 +326,7 @@ export default function BoardEditor({
             files={collab.boardFiles}
             onExcalidrawAPI={collab.onExcalidrawApi}
             initialData={collab.initialData}
+            hasTopBar
             onChange={handleChange}
             objectsSnapModeEnabled={canvasPrefs.objectsSnapModeEnabled}
             viewModeEnabled={collab.viewModeEnabled}
