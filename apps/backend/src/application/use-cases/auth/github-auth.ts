@@ -5,6 +5,7 @@ import type { OAuthTokenRepository } from "../../../domain/ports/oauth-token-rep
 import type { SiteSettingsRepository } from "../../../domain/ports/site-settings-repository";
 import type { OAuthProviderPort, OAuthProfile } from "../../../domain/ports/oauth-provider";
 import { ConflictError, ForbiddenError } from "../../../domain/errors";
+import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
 import { config } from "../../../infrastructure/config";
 
 export class GitHubAuthUseCase {
@@ -16,15 +17,15 @@ export class GitHubAuthUseCase {
     private readonly provider: OAuthProviderPort,
   ) {}
 
-  get isEnabled(): boolean {
-    return this.provider.isEnabled;
+  isEnabled(): Promise<boolean> {
+    return this.provider.isEnabled();
   }
 
   generateStateToken(): string {
     return crypto.randomBytes(32).toString("hex");
   }
 
-  getAuthorizationUrl(state: string): string {
+  getAuthorizationUrl(state: string): Promise<string> {
     return this.provider.getAuthorizationUrl(state);
   }
 
@@ -99,8 +100,7 @@ export class GitHubAuthUseCase {
     });
 
     if (isFirstUser) {
-      await this.users.adminUpdate(created.id, { role: "admin" });
-      created.role = "admin";
+      await makeFirstUserAdmin(this.users, this.siteSettings, created);
     }
 
     return created;

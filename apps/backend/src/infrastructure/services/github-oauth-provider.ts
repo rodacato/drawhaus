@@ -3,7 +3,7 @@ import type {
   OAuthTokens,
   OAuthProfile,
 } from "../../domain/ports/oauth-provider";
-import { config } from "../config";
+import type { ConfigProvider } from "./config-provider";
 
 type GitHubTokenResponse = {
   access_token: string;
@@ -26,14 +26,18 @@ type GitHubEmail = {
 };
 
 export class GitHubOAuthProvider implements OAuthProviderPort {
-  get isEnabled(): boolean {
-    return !!(config.githubClientId && config.githubClientSecret && config.githubRedirectUri);
+  constructor(private readonly configProvider: ConfigProvider) {}
+
+  async isEnabled(): Promise<boolean> {
+    const { clientId, clientSecret, redirectUri } = await this.credentials();
+    return !!(clientId && clientSecret && redirectUri);
   }
 
-  getAuthorizationUrl(state: string): string {
+  async getAuthorizationUrl(state: string): Promise<string> {
+    const { clientId, redirectUri } = await this.credentials();
     const params = new URLSearchParams({
-      client_id: config.githubClientId,
-      redirect_uri: config.githubRedirectUri,
+      client_id: clientId,
+      redirect_uri: redirectUri,
       scope: "read:user user:email",
       state,
     });
@@ -41,6 +45,7 @@ export class GitHubOAuthProvider implements OAuthProviderPort {
   }
 
   async exchangeCode(code: string): Promise<OAuthTokens> {
+    const { clientId, clientSecret, redirectUri } = await this.credentials();
     const response = await fetch("https://github.com/login/oauth/access_token", {
       method: "POST",
       headers: {
@@ -48,10 +53,10 @@ export class GitHubOAuthProvider implements OAuthProviderPort {
         Accept: "application/json",
       },
       body: JSON.stringify({
-        client_id: config.githubClientId,
-        client_secret: config.githubClientSecret,
+        client_id: clientId,
+        client_secret: clientSecret,
         code,
-        redirect_uri: config.githubRedirectUri,
+        redirect_uri: redirectUri,
       }),
     });
 
@@ -90,6 +95,15 @@ export class GitHubOAuthProvider implements OAuthProviderPort {
       avatarUrl: user.avatar_url,
       username: user.login,
     };
+  }
+
+  private async credentials() {
+    const [clientId, clientSecret, redirectUri] = await Promise.all([
+      this.configProvider.get("GH_CLIENT_ID"),
+      this.configProvider.get("GH_CLIENT_SECRET"),
+      this.configProvider.get("GH_REDIRECT_URI"),
+    ]);
+    return { clientId, clientSecret, redirectUri };
   }
 
   private async fetchPrimaryEmail(accessToken: string): Promise<string | null> {

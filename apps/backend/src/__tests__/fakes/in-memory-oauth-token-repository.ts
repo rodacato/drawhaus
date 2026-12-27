@@ -46,4 +46,25 @@ export class InMemoryOAuthTokenRepository implements OAuthTokenRepository {
   async deleteByUserAndProvider(userId: string, provider: string): Promise<void> {
     this.store = this.store.filter((t) => !(t.userId === userId && t.provider === provider));
   }
+
+  async updateRefreshed(
+    refreshed: { userId: string; provider: string; refreshToken: string },
+    data: { accessToken: string; refreshToken: string; tokenExpiresAt: Date },
+  ): Promise<boolean> {
+    const stored = await this.findByUserAndProvider(refreshed.userId, refreshed.provider);
+    if (stored?.refreshToken !== refreshed.refreshToken) return false;
+    Object.assign(stored, data, { updatedAt: new Date() });
+    return true;
+  }
+
+  async deleteRefused(refused: {
+    userId: string;
+    provider: string;
+    refreshToken: string;
+  }): Promise<void> {
+    const stored = await this.findByUserAndProvider(refused.userId, refused.provider);
+    if (stored?.refreshToken === refused.refreshToken) {
+      await this.deleteByUserAndProvider(refused.userId, refused.provider);
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
 import { setupApi } from "@/api/setup";
 import { SetupProgress } from "@/components/setup/SetupProgress";
 import { SetupStep1 } from "@/components/setup/SetupStep1";
@@ -12,6 +13,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 
 export function Setup() {
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
   const [step, setStep] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [completeError, setCompleteError] = useState<string | null>(null);
@@ -33,6 +35,7 @@ export function Setup() {
   }, [navigate]);
 
   async function handleComplete() {
+    setCompleteError(null);
     try {
       await setupApi.complete();
       navigate("/dashboard", { replace: true });
@@ -49,23 +52,23 @@ export function Setup() {
         navigate("/dashboard", { replace: true });
         return;
       }
-      setStep(typeof status.step === "number" ? status.step : step + 1);
+      // The server tells step 2 from step 3 by the instance name, so a kept default name reads as 2.
+      setStep(typeof status.step === "number" ? Math.max(status.step, step + 1) : step + 1);
     } catch {
-      if (step < 3) {
-        setStep(step + 1);
-      } else {
-        handleComplete();
-      }
+      setStep(step + 1);
     }
   }
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface">
         <div className="text-sm text-text-muted">Loading...</div>
       </div>
     );
   }
+
+  // Past step 1 there are users, and only an admin who signs in can go on.
+  if (step > 1 && !user) return <Navigate to="/login" replace />;
 
   return (
     <AuthShell narrow>
@@ -77,7 +80,7 @@ export function Setup() {
 
       {step === 1 && <SetupStep1 onComplete={handleStepComplete} />}
       {step === 2 && <SetupStep2 onComplete={handleStepComplete} />}
-      {step === 3 && <SetupStep3 onComplete={handleStepComplete} />}
+      {step === 3 && <SetupStep3 onComplete={handleComplete} />}
       {completeError && (
         <p role="alert" className={ui.alertError}>
           {completeError}

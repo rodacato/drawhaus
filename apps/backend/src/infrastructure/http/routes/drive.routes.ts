@@ -11,6 +11,8 @@ import { asyncRoute } from "../middleware/async-handler";
 import { validate } from "../middleware/validate";
 
 const driveId = z.string().regex(/^[A-Za-z0-9_-]{10,128}$/, "Invalid Google Drive ID");
+// Drive's own alias for the top folder of the account; it names a folder, never a file.
+const driveFolderId = z.union([z.literal("root"), driveId]);
 
 const toggleSchema = z.object({
   enabled: z.boolean(),
@@ -24,13 +26,13 @@ const importSchema = z.object({
 
 const exportSchema = z.object({
   format: z.enum(["excalidraw", "png", "svg"]),
-  targetFolderId: driveId,
+  targetFolderId: driveFolderId,
   content: z.string().min(1),
   fileName: z.string().min(1),
 });
 
 const filesQuerySchema = z.object({
-  folderId: driveId.optional(),
+  folderId: driveFolderId.optional(),
 });
 
 export function createDriveRoutes(

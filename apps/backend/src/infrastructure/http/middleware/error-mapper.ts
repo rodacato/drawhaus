@@ -12,7 +12,8 @@ import {
 
 export function domainErrorToStatus(error: DomainError): number {
   if (error instanceof UnauthorizedError) return 401;
-  if (error instanceof DriveTokenError) return 401;
+  // Not 401: the frontend reads that as an ended session and leaves the page for /login.
+  if (error instanceof DriveTokenError) return 409;
   if (error instanceof ForbiddenError) return 403;
   if (error instanceof NotFoundError) return 404;
   if (error instanceof ConflictError) return 409;

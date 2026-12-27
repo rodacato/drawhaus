@@ -9,3 +9,9 @@ export type OAuthToken = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
+export function grantsDrive(scopes: string): boolean {
+  return scopes.includes("drive.file");
+}

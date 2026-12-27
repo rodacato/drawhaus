@@ -2,6 +2,7 @@ import type { LostAccess } from "../../domain/entities/workspace";
 import crypto from "crypto";
 import type { UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
+import { LastAdminError } from "../../domain/errors";
 
 export class InMemoryUserRepository implements UserRepository {
   store: User[] = [];
@@ -83,13 +84,21 @@ export class InMemoryUserRepository implements UserRepository {
   ): Promise<User | null> {
     const user = this.store.find((u) => u.id === id);
     if (!user) return null;
+    if (data.role === "user" || data.disabled === true) this.assertAdminRemains(id, true);
     if (data.role !== undefined) user.role = data.role;
     if (data.disabled !== undefined) user.disabled = data.disabled;
     return user;
   }
 
+  private assertAdminRemains(id: string, staysAsUser: boolean): void {
+    const admins = this.store.filter((u) => u.role === "admin" && !u.disabled);
+    if (admins.length !== 1 || admins[0].id !== id) return;
+    if (staysAsUser || this.store.length > 1) throw new LastAdminError();
+  }
+
   /** It does not know the workspaces, so it reports nobody. */
   async delete(id: string): Promise<LostAccess[]> {
+    this.assertAdminRemains(id, false);
     this.store = this.store.filter((u) => u.id !== id);
     return [];
   }

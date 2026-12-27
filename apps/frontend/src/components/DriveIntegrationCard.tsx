@@ -19,6 +19,11 @@ export function DriveIntegrationCard() {
     const driveParam = searchParams.get("drive");
     if (driveParam === "connected") {
       setMessage({ type: "success", text: "Google Drive connected successfully!" });
+    } else if (driveParam === "denied") {
+      setMessage({
+        type: "error",
+        text: "Nothing changed: Google did not give access to Drive. Try again and allow it on Google's page.",
+      });
     } else if (driveParam === "error") {
       setMessage({ type: "error", text: "Failed to connect Google Drive. Please try again." });
     }

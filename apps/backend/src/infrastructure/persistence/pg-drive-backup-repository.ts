@@ -68,6 +68,14 @@ export class PgDriveBackupRepository implements DriveBackupRepository {
     return toSettings(rows[0]);
   }
 
+  async setRootFolder(userId: string, rootFolderId: string | null): Promise<boolean> {
+    const { rowCount } = await pool.query(
+      `UPDATE drive_backup_settings SET root_folder_id = $2, updated_at = now() WHERE user_id = $1`,
+      [userId, rootFolderId],
+    );
+    return !!rowCount;
+  }
+
   async deleteSettings(userId: string): Promise<void> {
     await pool.query(`DELETE FROM drive_backup_settings WHERE user_id = $1`, [userId]);
   }

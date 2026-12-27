@@ -1,4 +1,8 @@
-import type { GoogleDriveService } from "../../../domain/ports/google-drive-service";
+import {
+  DRIVE_BACKUP_FOLDER,
+  DriveFileMissingError,
+  type GoogleDriveService,
+} from "../../../domain/ports/google-drive-service";
 import type { DriveBackupRepository } from "../../../domain/ports/drive-backup-repository";
 import type { DiagramRepository } from "../../../domain/ports/diagram-repository";
 import type { FolderRepository } from "../../../domain/ports/folder-repository";
@@ -27,18 +31,6 @@ export class SyncToDriveUseCase {
 
       const accessToken = await this.tokenRefresher.getValidAccessToken(ownerId);
 
-      // Ensure root folder
-      let rootFolderId = settings.rootFolderId;
-      if (!rootFolderId) {
-        const rootFolder = await this.driveService.ensureFolder(
-          accessToken,
-          "Drawhaus Backups",
-          null,
-        );
-        rootFolderId = rootFolder.id;
-        await this.driveBackupRepo.upsertSettings(ownerId, { enabled: true, rootFolderId });
-      }
-
       // Get diagram info
       const diagram = await this.diagrams.findById(diagramId);
       if (!diagram) return { synced: false, error: "Diagram not found" };
@@ -50,11 +42,10 @@ export class SyncToDriveUseCase {
         if (folder) subfolderName = folder.name;
       }
 
-      const subfolder = await this.driveService.ensureFolder(
-        accessToken,
-        subfolderName,
-        rootFolderId,
-      );
+      const subfolder =
+        (await this.ensureInStoredRoot(accessToken, subfolderName, settings.rootFolderId)) ??
+        (await this.ensureInNewRoot(accessToken, subfolderName, ownerId));
+      if (!subfolder) return { synced: false };
 
       // Build .excalidraw JSON
       const excalidrawData = JSON.stringify(
@@ -95,5 +86,24 @@ export class SyncToDriveUseCase {
       logger.warn({ err, ownerId, diagramId }, "Drive sync failed");
       return { synced: false, error: err instanceof Error ? err.message : "Unknown error" };
     }
+  }
+
+  /** Null when there is no stored root, or Drive no longer has it. */
+  private async ensureInStoredRoot(accessToken: string, name: string, rootFolderId: string | null) {
+    if (!rootFolderId) return null;
+    try {
+      return await this.driveService.ensureFolder(accessToken, name, rootFolderId);
+    } catch (err) {
+      if (err instanceof DriveFileMissingError) return null;
+      throw err;
+    }
+  }
+
+  /** Null when Drive was disconnected in the meantime. */
+  private async ensureInNewRoot(accessToken: string, name: string, ownerId: string) {
+    const root = await this.driveService.ensureFolder(accessToken, DRIVE_BACKUP_FOLDER, null);
+    const stillConnected = await this.driveBackupRepo.setRootFolder(ownerId, root.id);
+    if (!stillConnected) return null;
+    return this.driveService.ensureFolder(accessToken, name, root.id);
   }
 }

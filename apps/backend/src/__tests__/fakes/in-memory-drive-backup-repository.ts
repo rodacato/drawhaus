@@ -30,6 +30,13 @@ export class InMemoryDriveBackupRepository implements DriveBackupRepository {
     return next;
   }
 
+  async setRootFolder(userId: string, rootFolderId: string | null): Promise<boolean> {
+    const existing = await this.getSettings(userId);
+    if (!existing) return false;
+    this.settings.set(userId, { ...existing, rootFolderId, updatedAt: new Date() });
+    return true;
+  }
+
   async deleteSettings(userId: string): Promise<void> {
     assertUuidColumn(userId);
     this.settings.delete(userId);

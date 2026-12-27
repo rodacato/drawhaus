@@ -3,7 +3,8 @@ import type {
   OAuthTokens,
   OAuthProfile,
 } from "../../domain/ports/oauth-provider";
-import { config } from "../config";
+import { GOOGLE_DRIVE_SCOPE } from "../../domain/entities/oauth-token";
+import type { ConfigProvider } from "./config-provider";
 
 type GoogleTokenResponse = {
   access_token: string;
@@ -21,32 +22,42 @@ type GoogleUserInfo = {
 };
 
 export class GoogleOAuthProvider implements OAuthProviderPort {
-  get isEnabled(): boolean {
-    return !!(config.googleClientId && config.googleClientSecret && config.googleRedirectUri);
+  constructor(private readonly configProvider: ConfigProvider) {}
+
+  async isEnabled(): Promise<boolean> {
+    const { clientId, clientSecret, redirectUri } = await this.credentials();
+    return !!(clientId && clientSecret && redirectUri);
   }
 
-  getAuthorizationUrl(state: string, scopes: string[] = ["openid", "email", "profile"]): string {
+  async getAuthorizationUrl(
+    state: string,
+    scopes: string[] = ["openid", "email", "profile"],
+  ): Promise<string> {
+    const { clientId, redirectUri } = await this.credentials();
     const params = new URLSearchParams({
-      client_id: config.googleClientId,
-      redirect_uri: config.googleRedirectUri,
+      client_id: clientId,
+      redirect_uri: redirectUri,
       response_type: "code",
       scope: scopes.join(" "),
       state,
       access_type: "offline",
       prompt: "consent",
     });
+    // Not on a plain sign-in: Google would hand back Drive to someone who disconnected it here.
+    if (scopes.includes(GOOGLE_DRIVE_SCOPE)) params.set("include_granted_scopes", "true");
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
 
   async exchangeCode(code: string): Promise<OAuthTokens> {
+    const { clientId, clientSecret, redirectUri } = await this.credentials();
     const response = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code,
-        client_id: config.googleClientId,
-        client_secret: config.googleClientSecret,
-        redirect_uri: config.googleRedirectUri,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
         grant_type: "authorization_code",
       }),
     });
@@ -81,5 +92,14 @@ export class GoogleOAuthProvider implements OAuthProviderPort {
       name: user.name,
       avatarUrl: user.picture ?? null,
     };
+  }
+
+  private async credentials() {
+    const [clientId, clientSecret, redirectUri] = await Promise.all([
+      this.configProvider.get("GOOGLE_CLIENT_ID"),
+      this.configProvider.get("GOOGLE_CLIENT_SECRET"),
+      this.configProvider.get("GOOGLE_REDIRECT_URI"),
+    ]);
+    return { clientId, clientSecret, redirectUri };
   }
 }

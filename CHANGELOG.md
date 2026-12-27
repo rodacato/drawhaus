@@ -16,6 +16,11 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **The dashboard shows the right boards.** A slow or failed load no longer leaves the boards of another workspace on screen. Recent, Starred and search offer to move a board to the folders of its own workspace, and a failed move says so.
 - **Leaving a workspace takes it off the dashboard**, and "New Workspace" is always there. At the limit of the server, a message says so.
 - **Webhooks report every new board.** `diagram.created` is also sent for templates, duplicates and Drive imports.
+- **Integration keys saved in the admin panel work.** Google and GitHub sign-in and Google Drive use them right away, without a restart. Before, only the environment variables counted.
+- **Google Drive exports again, and stays connected.** The export of a board was refused before it reached Drive. Signing in with Google no longer disconnects Drive, and "Disconnect" now forgets its token. A lost connection asks to connect again, instead of failing or sending you to the sign-in page, and connecting without allowing access no longer says "connected". After connecting another Google account, or when the backup folder was deleted in Drive, the backup finds or creates its folder again.
+- **Changes to integration keys are in the audit log**, with the name of the key and never its value.
+- **An instance always keeps an admin.** The only active admin cannot delete their account while other users exist, and the page says why.
+- **The setup always finishes.** The first account completes it with email, Google or GitHub, the wizard no longer gets stuck on its last steps, and a seeded database starts ready to use.
 - **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password. A request to reset a password answers before the email is sent, and a failure to send it is in the server log.
 
 ---

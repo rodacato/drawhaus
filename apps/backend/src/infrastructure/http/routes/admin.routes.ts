@@ -16,6 +16,7 @@ import type { DeleteWebhookUseCase } from "../../../application/use-cases/webhoo
 import type { RegenerateWebhookSecretUseCase } from "../../../application/use-cases/webhooks/regenerate-webhook-secret";
 import type { ListWebhookDeliveriesUseCase } from "../../../application/use-cases/webhooks/list-webhook-deliveries";
 import type { SendTestWebhookEventUseCase } from "../../../application/use-cases/webhooks/send-test-webhook-event";
+import type { AuditLogger } from "../../../domain/ports/audit-logger";
 import type { ConfigProvider } from "../../services/config-provider";
 import { INTEGRATION_KEYS } from "../../../domain/entities/integration-secret";
 import { WEBHOOK_EVENTS } from "../../../domain/entities/webhook";
@@ -112,7 +113,11 @@ export function createAdminRoutes(
   },
   requireAuth: ReturnType<typeof import("../middleware/require-auth").createRequireAuth>,
   invitationRepo: InvitationRepository,
-  integrationSecrets?: { repo: IntegrationSecretsRepository; configProvider: ConfigProvider },
+  integrationSecrets?: {
+    repo: IntegrationSecretsRepository;
+    configProvider: ConfigProvider;
+    audit: AuditLogger;
+  },
   webhooks?: AdminWebhookUseCases,
 ) {
   const router = Router();
@@ -259,6 +264,11 @@ export function createAdminRoutes(
         await integrationSecrets.repo.set(req.body.key, req.body.value);
       }
       integrationSecrets.configProvider.invalidate(req.body.key);
+      integrationSecrets.audit.log({
+        actor: req.authUser.id,
+        action: req.body.value === "" ? "admin.clear_integration" : "admin.set_integration",
+        target: req.body.key,
+      });
 
       return res.json({ success: true });
     }),

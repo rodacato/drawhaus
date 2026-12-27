@@ -63,12 +63,14 @@ Open **`http://localhost:5173`** (backend on `:4000`). If your Postgres isn't at
 ## First run
 
 Press **Get Started**. With no users yet, it takes you to `/setup` to create the first admin
-account. After that you can sign in with that account; Google/GitHub login appear only if you set their OAuth keys.
+account. After that you can sign in with that account; Google/GitHub login work only if you set their OAuth keys.
 
 ## Enabling social login (optional)
 
 Login works with the local admin account out of the box. To add Google or GitHub sign-in, set
-the matching keys in `.env` (see the commented blocks in `.env.example`):
+the matching keys in `.env` (see the commented blocks in `.env.example`), or in Settings → Site
+Settings if the instance has an `ENCRYPTION_KEY`. Each one also needs its redirect URI
+(`GOOGLE_REDIRECT_URI`, `GH_REDIRECT_URI`):
 
 - **Google:** `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials)
 - **GitHub:** `GH_CLIENT_ID` / `GH_CLIENT_SECRET` — [github.com/settings/developers](https://github.com/settings/developers) (the `GH_` prefix is deliberate — GitHub reserves `GITHUB_`)

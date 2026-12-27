@@ -26,10 +26,12 @@ export interface UserRepository {
   ): Promise<User | null>;
   count(): Promise<number>;
   listAll(): Promise<Omit<User, "passwordHash">[]>;
+  /** Throws LastAdminError rather than demote or disable the only active admin. */
   adminUpdate(id: string, data: { role?: UserRole; disabled?: boolean }): Promise<User | null>;
   /**
    * With all that is theirs. With `moveContent`, what other people have in the workspaces of this
-   * user goes to the personal workspace of each of them.
+   * user goes to the personal workspace of each of them. Throws LastAdminError for the only
+   * active admin while other users exist.
    */
   delete(id: string, options?: { moveContent: boolean }): Promise<LostAccess[]>;
 }

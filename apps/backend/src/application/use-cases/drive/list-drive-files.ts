@@ -1,6 +1,8 @@
-import type {
-  GoogleDriveService,
-  DriveFileListItem,
+import {
+  DRIVE_BACKUP_FOLDER,
+  DriveFileMissingError,
+  type GoogleDriveService,
+  type DriveFileListItem,
 } from "../../../domain/ports/google-drive-service";
 import type { DriveBackupRepository } from "../../../domain/ports/drive-backup-repository";
 import type { TokenRefresherPort } from "../../../domain/ports/token-refresher";
@@ -20,24 +22,9 @@ export class ListDriveFilesUseCase {
   ): Promise<{ files: DriveFileBrowseItem[]; currentFolderId: string }> {
     const accessToken = await this.tokenRefresher.getValidAccessToken(userId);
 
-    // Default to the Drawhaus Backups root folder
-    let targetFolderId = folderId;
-    if (!targetFolderId) {
-      const settings = await this.driveBackupRepo.getSettings(userId);
-      if (settings?.rootFolderId) {
-        targetFolderId = settings.rootFolderId;
-      } else {
-        // Try to find the folder
-        const folder = await this.driveService.findFolder(accessToken, "Drawhaus Backups", null);
-        if (folder) {
-          targetFolderId = folder.id;
-        } else {
-          return { files: [], currentFolderId: "" };
-        }
-      }
-    }
-
-    const files = await this.driveService.listFiles(accessToken, targetFolderId);
+    const { files, currentFolderId } = folderId
+      ? await this.listFolder(accessToken, folderId)
+      : await this.listBackupFolder(accessToken, userId);
 
     const result: DriveFileBrowseItem[] = files.map((f) => ({
       ...f,
@@ -51,6 +38,26 @@ export class ListDriveFilesUseCase {
       return 0;
     });
 
-    return { files: result, currentFolderId: targetFolderId };
+    return { files: result, currentFolderId };
+  }
+
+  private async listFolder(accessToken: string, folderId: string) {
+    const files = await this.driveService.listFiles(accessToken, folderId);
+    return { files, currentFolderId: folderId };
+  }
+
+  /** The stored backup folder, else the one with its name, else the top folder of Drive. */
+  private async listBackupFolder(accessToken: string, userId: string) {
+    const settings = await this.driveBackupRepo.getSettings(userId);
+    if (settings?.rootFolderId) {
+      try {
+        return await this.listFolder(accessToken, settings.rootFolderId);
+      } catch (err) {
+        if (!(err instanceof DriveFileMissingError)) throw err;
+      }
+    }
+
+    const found = await this.driveService.findFolder(accessToken, DRIVE_BACKUP_FOLDER, null);
+    return this.listFolder(accessToken, found?.id ?? "root");
   }
 }

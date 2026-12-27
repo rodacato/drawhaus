@@ -21,10 +21,10 @@ export function createServices(repos: Repositories) {
   const configProvider = new ConfigProvider(repos.integrationSecretsRepo);
   const emailService = new ResendEmailService(configProvider);
   const driveService = new GoogleDriveServiceImpl();
-  const tokenRefresher = new GoogleTokenRefresher(repos.oauthTokenRepo);
+  const tokenRefresher = new GoogleTokenRefresher(repos.oauthTokenRepo, configProvider);
   const auditLogger = new StructuredAuditLogger();
-  const googleOAuthProvider = new GoogleOAuthProvider();
-  const githubOAuthProvider = new GitHubOAuthProvider();
+  const googleOAuthProvider = new GoogleOAuthProvider(configProvider);
+  const githubOAuthProvider = new GitHubOAuthProvider(configProvider);
   const realtimeNotifier = new SocketIoRealtimeNotifier();
   // Without an encryption key there is nowhere to keep a webhook secret, so the feature is off.
   const webhookDispatcher = repos.webhookRepo

@@ -1,6 +1,8 @@
 import type { UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
+import type { PoolClient } from "pg";
 import type { LostAccess } from "../../domain/entities/workspace";
+import { LastAdminError } from "../../domain/errors";
 import { pool, withTransaction } from "../db";
 import { moveContentToPersonal } from "./personal-workspaces";
 
@@ -35,6 +37,18 @@ function toDomain(row: UserRow): User {
     avatarUrl: row.avatar_url,
     createdAt: new Date(row.created_at),
   };
+}
+
+/** Locks the active admins, so two of them who leave at the same time cannot both be let go. */
+async function assertAdminRemains(client: PoolClient, id: string, staysAsUser: boolean) {
+  const { rows: admins } = await client.query<{ id: string }>(
+    "SELECT id FROM users WHERE role = 'admin' AND disabled = false ORDER BY id FOR UPDATE",
+  );
+  if (admins.length !== 1 || admins[0].id !== id) return;
+  if (staysAsUser) throw new LastAdminError();
+
+  const { rowCount } = await client.query("SELECT 1 FROM users WHERE id <> $1 LIMIT 1", [id]);
+  if (rowCount) throw new LastAdminError();
 }
 
 export class PgUserRepository implements UserRepository {
@@ -193,16 +207,22 @@ export class PgUserRepository implements UserRepository {
     if (updates.length === 0) return this.findById(id);
 
     values.push(id);
-    const { rows } = await pool.query<UserRow>(
-      `UPDATE users SET ${updates.join(", ")} WHERE id = $${index}
-       RETURNING ${SELECT_COLS}`,
-      values,
-    );
-    return rows[0] ? toDomain(rows[0]) : null;
+    return withTransaction(async (client) => {
+      if (data.role === "user" || data.disabled === true) {
+        await assertAdminRemains(client, id, true);
+      }
+      const { rows } = await client.query<UserRow>(
+        `UPDATE users SET ${updates.join(", ")} WHERE id = $${index}
+         RETURNING ${SELECT_COLS}`,
+        values,
+      );
+      return rows[0] ? toDomain(rows[0]) : null;
+    });
   }
 
   async delete(id: string, { moveContent } = { moveContent: false }): Promise<LostAccess[]> {
     return withTransaction(async (client) => {
+      await assertAdminRemains(client, id, false);
       let lost: LostAccess[] = [];
       if (moveContent) {
         // Locked, so the user gets no new workspace meanwhile, and none is given to somebody else.

@@ -52,15 +52,7 @@ export const config = {
   sentryRelease: process.env.SENTRY_RELEASE ?? process.env.GIT_COMMIT ?? undefined,
   resendApiKey: process.env.RESEND_API_KEY ?? "",
   fromEmail: process.env.FROM_EMAIL || `noreply@${new URL(frontendUrl).hostname}`,
-  // Google OAuth (optional — feature disabled when not set)
-  googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
-  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI ?? "",
-  // GitHub OAuth (optional — feature disabled when not set)
-  // Prefixed with GH_ instead of GITHUB_ because GitHub reserves that prefix
-  githubClientId: process.env.GH_CLIENT_ID ?? "",
-  githubClientSecret: process.env.GH_CLIENT_SECRET ?? "",
-  githubRedirectUri: process.env.GH_REDIRECT_URI ?? "",
+  // The Google and GitHub OAuth keys are not here: ConfigProvider reads them, so the admin panel can change them.
   redisUrl: process.env.REDIS_URL,
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",
   backupPath: process.env.BACKUP_PATH ?? "/data/backups",

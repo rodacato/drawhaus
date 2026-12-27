@@ -53,6 +53,7 @@ describe("LoginUseCase", () => {
 
   it("says that an account is disabled only to who knows its password", async () => {
     const { users, register, login } = setup();
+    await register.execute({ email: "admin@b.com", name: "Admin", password: "pass1234" });
     const { user } = await register.execute({ email: "a@b.com", name: "A", password: "pass1234" });
     await users.adminUpdate(user.id, { disabled: true });
 

@@ -44,6 +44,7 @@ import { FakeHasher } from "../fakes/fake-hasher";
 import { NoopAuditLogger } from "../fakes/noop-audit-logger";
 import { InMemoryDriveBackupRepository } from "../fakes/in-memory-drive-backup-repository";
 import { FakeOAuthProvider } from "../fakes/fake-oauth-provider";
+import type { AuditEvent } from "../../domain/ports/audit-logger";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 
 interface MetricsStub {
@@ -60,8 +61,10 @@ let settings: InMemorySiteSettingsRepository;
 let invitations: InMemoryInvitationRepository;
 let secrets: InMemoryIntegrationSecretsRepository;
 let metricsPayload: MetricsStub;
+let auditEvents: AuditEvent[];
 
 function buildBaseApp(opts?: { withSecrets?: boolean }) {
+  auditEvents = [];
   users = new InMemoryUserRepository();
   sessions = new InMemorySessionRepository(() => users.store);
   settings = new InMemorySiteSettingsRepository();
@@ -127,6 +130,7 @@ function buildBaseApp(opts?: { withSecrets?: boolean }) {
           new InMemoryOAuthTokenRepository(),
           new InMemorySiteSettingsRepository(),
           new FakeOAuthProvider(),
+          new InMemoryDriveBackupRepository(),
         ),
         githubAuth: new GitHubAuthUseCase(
           users,
@@ -174,7 +178,11 @@ function buildBaseApp(opts?: { withSecrets?: boolean }) {
   };
 
   const integrationSecrets = opts?.withSecrets
-    ? { repo: secrets, configProvider: new ConfigProvider(secrets) }
+    ? {
+        repo: secrets,
+        configProvider: new ConfigProvider(secrets),
+        audit: { log: (event: AuditEvent) => auditEvents.push(event) },
+      }
     : undefined;
 
   app.use("/api/admin", createAdminRoutes(adminDeps, requireAuth, invitations, integrationSecrets));
@@ -642,6 +650,21 @@ test("PATCH /api/admin/integrations with empty value deletes the secret", async 
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
   assert.equal(await secrets.get("GH_CLIENT_SECRET"), null);
+});
+
+test("PATCH /api/admin/integrations records who changed which key, never its value", async () => {
+  const app = buildBaseApp({ withSecrets: true });
+  const { cookie, userId } = await registerAdmin(app, "admin-pi5@example.com");
+  const key = "GOOGLE_REDIRECT_URI";
+
+  for (const value of ["https://api.test/callback", ""]) {
+    await request(app).patch("/api/admin/integrations").set("Cookie", cookie).send({ key, value });
+  }
+
+  assert.deepEqual(auditEvents, [
+    { actor: userId, action: "admin.set_integration", target: key },
+    { actor: userId, action: "admin.clear_integration", target: key },
+  ]);
 });
 
 test("PATCH /api/admin/integrations returns 400 for unknown key", async () => {

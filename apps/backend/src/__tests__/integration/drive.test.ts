@@ -112,6 +112,7 @@ function createApp() {
           new InMemoryOAuthTokenRepository(),
           new InMemorySiteSettingsRepository(),
           new FakeOAuthProvider(),
+          new InMemoryDriveBackupRepository(),
         ),
         githubAuth: new GitHubAuthUseCase(
           users,
@@ -136,7 +137,7 @@ function createApp() {
       {
         getDriveStatus: new GetDriveStatusUseCase(oauth, driveBackup),
         toggleDriveBackup: new ToggleDriveBackupUseCase(driveBackup, oauth),
-        disconnectDrive: new DisconnectDriveUseCase(driveBackup),
+        disconnectDrive: new DisconnectDriveUseCase(driveBackup, oauth),
         exportToDrive: new ExportToDriveUseCase(driveService, tokenRefresher),
         listDriveFiles: new ListDriveFilesUseCase(driveService, driveBackup, tokenRefresher),
         importFromDrive: new ImportFromDriveUseCase(
@@ -224,7 +225,7 @@ test("POST /api/drive/backup/toggle enables backup when scope is granted", async
   assert.equal(res.body.enabled, true);
 });
 
-test("POST /api/drive/backup/toggle returns 401 when drive scope not granted", async () => {
+test("POST /api/drive/backup/toggle returns 409 when drive scope not granted", async () => {
   const app = createApp();
   const { cookie } = await registerAndGetUser(app, "dr4@example.com");
 
@@ -233,7 +234,7 @@ test("POST /api/drive/backup/toggle returns 401 when drive scope not granted", a
     .set("Cookie", cookie)
     .send({ enabled: true });
 
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 409);
 });
 
 test("POST /api/drive/backup/toggle rejects non-boolean payload with 400", async () => {
@@ -258,6 +259,48 @@ test("POST /api/drive/disconnect deletes drive settings", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
   assert.equal(driveBackup.settings.has(userId), false);
+
+  const status = await request(app).get("/api/drive/status").set("Cookie", cookie);
+  assert.equal(status.body.connected, false);
+});
+
+test("POST /api/drive/export accepts the top folder of Drive, which the board sends", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "dr6b@example.com");
+  await connectDrive(userId);
+
+  const res = await request(app).post("/api/drive/export").set("Cookie", cookie).send({
+    format: "excalidraw",
+    targetFolderId: "root",
+    content: "{}",
+    fileName: "diagram.excalidraw",
+  });
+
+  assert.equal(res.status, 200);
+  assert.equal(driveService.uploads[0].folderId, "root");
+});
+
+test("GET /api/drive/files accepts the top folder of Drive", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "dr6c@example.com");
+  await connectDrive(userId);
+
+  const res = await request(app).get("/api/drive/files?folderId=root").set("Cookie", cookie);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.currentFolderId, "root");
+});
+
+test("POST /api/drive/import rejects 'root', which names a folder and not a file", async () => {
+  const app = createApp();
+  const { cookie } = await registerAndGetUser(app, "dr6d@example.com");
+
+  const res = await request(app)
+    .post("/api/drive/import")
+    .set("Cookie", cookie)
+    .send({ fileId: "root", fileName: "x.excalidraw" });
+
+  assert.equal(res.status, 400);
 });
 
 test("POST /api/drive/export uploads to drive and returns metadata", async () => {
@@ -318,12 +361,12 @@ test("GET /api/drive/picker-token returns access token", async () => {
   assert.equal(res.body.accessToken, "access-tok");
 });
 
-test("GET /api/drive/picker-token returns 401 when drive not connected", async () => {
+test("GET /api/drive/picker-token returns 409 when drive not connected, as 401 ends the session", async () => {
   const app = createApp();
   const { cookie } = await registerAndGetUser(app, "dr11@example.com");
 
   const res = await request(app).get("/api/drive/picker-token").set("Cookie", cookie);
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 409);
 });
 
 test("GET /api/drive/files lists files in given folder", async () => {

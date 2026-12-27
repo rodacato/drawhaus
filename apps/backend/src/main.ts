@@ -339,7 +339,11 @@ app.use(
     requireAuth,
     repos.invitationRepo,
     repos.integrationSecretsRepo
-      ? { repo: repos.integrationSecretsRepo, configProvider: services.configProvider }
+      ? {
+          repo: repos.integrationSecretsRepo,
+          configProvider: services.configProvider,
+          audit: services.auditLogger,
+        }
       : undefined,
     useCases.adminWebhooks,
   ),

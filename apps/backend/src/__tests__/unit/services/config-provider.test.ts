@@ -1,4 +1,4 @@
-import { describe, it, beforeEach, afterEach, mock } from "node:test";
+import { describe, it, beforeEach, afterEach, mock, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { ConfigProvider } from "../../../infrastructure/services/config-provider";
 import { logger } from "../../../infrastructure/logger";
@@ -138,6 +138,50 @@ describe("ConfigProvider — cache TTL", () => {
     assert.deepEqual(repo.getCalls, ["CFG_TEST_A", "CFG_TEST_A"]);
 
     nowMock.mock.restore();
+  });
+});
+
+describe("ConfigProvider — while the database read fails", () => {
+  function setupExpiredCache(t: TestContext, initial: Record<string, string>) {
+    process.env.CFG_TEST_A = "env-value";
+    const repo = makeRepo(initial);
+    let now = 1_000_000;
+    t.mock.method(Date, "now", () => now);
+    t.mock.method(logger, "warn", () => {});
+    return { repo, provider: new ConfigProvider(repo), expire: () => (now += 61_000) };
+  }
+
+  it("asks the database again at the next read instead of keeping the environment value", async (t) => {
+    const { repo, provider } = setupExpiredCache(t, { CFG_TEST_A: "db-value" });
+    repo.throwOnGet = true;
+    assert.equal(await provider.get("CFG_TEST_A"), "env-value");
+
+    repo.throwOnGet = false;
+
+    assert.equal(await provider.get("CFG_TEST_A"), "db-value");
+  });
+
+  it("serves the last known database value, not the environment", async (t) => {
+    const { repo, provider, expire } = setupExpiredCache(t, { CFG_TEST_A: "db-value" });
+    await provider.get("CFG_TEST_A");
+    expire();
+    repo.throwOnGet = true;
+
+    assert.equal(await provider.get("CFG_TEST_A"), "db-value");
+
+    repo.store.set("CFG_TEST_A", "db-value-2");
+    repo.throwOnGet = false;
+    assert.equal(await provider.get("CFG_TEST_A"), "db-value-2");
+  });
+
+  it("forgets a database value that the admin cleared", async (t) => {
+    const { repo, provider } = setupExpiredCache(t, { CFG_TEST_A: "db-value" });
+    await provider.get("CFG_TEST_A");
+    await repo.delete("CFG_TEST_A");
+    provider.invalidate("CFG_TEST_A");
+    repo.throwOnGet = true;
+
+    assert.equal(await provider.get("CFG_TEST_A"), "env-value");
   });
 });
 

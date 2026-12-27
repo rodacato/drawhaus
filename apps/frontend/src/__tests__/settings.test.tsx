@@ -395,6 +395,21 @@ describe("Settings page", () => {
     expect(await screen.findByText("Team B")).toBeTruthy();
   });
 
+  test("Danger Zone: a 409 without shared workspaces shows the reason of the server", async () => {
+    const reason = "This is the only active admin. Make somebody else an admin first.";
+    vi.mocked(authApi.deleteAccount).mockRejectedValue({
+      response: { status: 409, data: { error: reason } },
+    });
+    vi.mocked(workspacesApi.listOwnedShared).mockResolvedValue({ workspaces: [] });
+    const user = userEvent.setup();
+    renderSettings(["/settings?tab=security"]);
+    await user.click(screen.getByRole("button", { name: "Delete Account" }));
+    await user.type(screen.getByPlaceholderText("Your password"), "pw");
+    await user.click(screen.getByRole("button", { name: "Permanently Delete" }));
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(screen.queryByText(/transfer ownership of your shared workspaces/)).toBeNull();
+  });
+
   test("Danger Zone: 401 Unauthorized => 'Password is incorrect'", async () => {
     vi.mocked(authApi.deleteAccount).mockRejectedValue({
       response: { status: 401, data: { error: "Unauthorized" } },

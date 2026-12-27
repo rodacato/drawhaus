@@ -73,4 +73,35 @@ export class PgOAuthTokenRepository implements OAuthTokenRepository {
       provider,
     ]);
   }
+
+  async updateRefreshed(
+    refreshed: { userId: string; provider: string; refreshToken: string },
+    data: { accessToken: string; refreshToken: string; tokenExpiresAt: Date },
+  ): Promise<boolean> {
+    const { rowCount } = await pool.query(
+      `UPDATE oauth_tokens
+       SET access_token = $4, refresh_token = $5, token_expires_at = $6, updated_at = now()
+       WHERE user_id = $1 AND provider = $2 AND refresh_token = $3`,
+      [
+        refreshed.userId,
+        refreshed.provider,
+        refreshed.refreshToken,
+        data.accessToken,
+        data.refreshToken,
+        data.tokenExpiresAt.toISOString(),
+      ],
+    );
+    return !!rowCount;
+  }
+
+  async deleteRefused(refused: {
+    userId: string;
+    provider: string;
+    refreshToken: string;
+  }): Promise<void> {
+    await pool.query(
+      `DELETE FROM oauth_tokens WHERE user_id = $1 AND provider = $2 AND refresh_token = $3`,
+      [refused.userId, refused.provider, refused.refreshToken],
+    );
+  }
 }
