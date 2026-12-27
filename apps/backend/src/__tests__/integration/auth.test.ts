@@ -23,6 +23,7 @@ import { InMemorySessionRepository } from "../fakes/in-memory-session-repository
 import { InMemoryInvitationRepository } from "../fakes/in-memory-invitation-repository";
 import { InMemoryPasswordResetRepository } from "../fakes/in-memory-password-reset-repository";
 import { InMemoryOAuthTokenRepository } from "../fakes/in-memory-oauth-token-repository";
+import type { EmailService } from "../../domain/ports/email-service";
 import { NoopEmailService } from "../fakes/noop-email-service";
 import { FakeHasher } from "../fakes/fake-hasher";
 import { NoopAuditLogger } from "../fakes/noop-audit-logger";
@@ -35,7 +36,7 @@ let users: InMemoryUserRepository;
 let sessions: InMemorySessionRepository;
 let oauthTokens: InMemoryOAuthTokenRepository;
 
-function createApp() {
+function createApp(emailService: EmailService = new NoopEmailService()) {
   users = new InMemoryUserRepository();
   sessions = new InMemorySessionRepository(() => users.store);
   const hasher = new FakeHasher();
@@ -59,7 +60,6 @@ function createApp() {
   );
   const invitations = new InMemoryInvitationRepository();
   const passwordResets = new InMemoryPasswordResetRepository();
-  const emailService = new NoopEmailService();
   const acceptInvite = new AcceptInviteUseCase(users, sessions, invitations, hasher);
   const forgotPassword = new ForgotPasswordUseCase(users, passwordResets, emailService);
   const resetPassword = new ResetPasswordUseCase(
@@ -301,6 +301,41 @@ test("forgot password with existing user returns 200", async () => {
     .send({ email: "forgot@example.com" });
 
   assert.equal(res.status, 200);
+});
+
+for (const [problem, send] of [
+  ["takes forever", () => new Promise<void>(() => {})],
+  ["fails", () => Promise.reject(new Error("provider down"))],
+] as const) {
+  test(`forgot password answers an existing user the same when the email ${problem}`, async (t) => {
+    const emailService = new NoopEmailService();
+    const sent = t.mock.method(emailService, "sendPasswordResetEmail", send);
+    const app = createApp(emailService);
+    await registerUser(app, "forgot@example.com");
+
+    const known = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: "forgot@example.com" })
+      .timeout(2_000);
+    const unknown = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: "nonexistent@example.com" });
+
+    assert.equal(known.status, 200);
+    assert.deepEqual(known.body, unknown.body);
+    assert.equal(sent.mock.callCount(), 1);
+  });
+}
+
+test("forgot password says that it failed when no account can be looked up", async (t) => {
+  const app = createApp();
+  t.mock.method(users, "findByEmail", () => Promise.reject(new Error("database down")));
+
+  const res = await request(app)
+    .post("/api/auth/forgot-password")
+    .send({ email: "nonexistent@example.com" });
+
+  assert.equal(res.status, 500);
 });
 
 test("invite resolve with invalid token returns 404", async () => {

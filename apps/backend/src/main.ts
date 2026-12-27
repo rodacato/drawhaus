@@ -492,6 +492,7 @@ async function startServer(): Promise<void> {
   // Kamal stops the old container with Docker's default 10s before SIGKILL (proxy roles pass no -t).
   const SHUTDOWN_TIMEOUT_MS = 8_000;
   const { createShutdown, onShutdownSignals } = await import("./infrastructure/shutdown");
+  const { finishBackgroundWork } = await import("./infrastructure/background-work");
   const { disconnectRedisAdapter } = await import("./infrastructure/socket/redis-adapter");
   onShutdownSignals(
     createShutdown({
@@ -504,6 +505,7 @@ async function startServer(): Promise<void> {
         { name: "backup scheduler", run: stopBackupScheduler },
         { name: "webhook scheduler", run: stopWebhookScheduler },
         { name: "trash scheduler", run: stopTrashScheduler },
+        { name: "background work", run: finishBackgroundWork },
         { name: "postgres", run: () => pool.end() },
         { name: "redis", run: () => Promise.all([disconnectRedis(), disconnectRedisAdapter()]) },
       ],

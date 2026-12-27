@@ -14,8 +14,9 @@ import type { DeleteAccountUseCase } from "../../../application/use-cases/auth/d
 import type { GoogleAuthUseCase } from "../../../application/use-cases/auth/google-auth";
 import type { GitHubAuthUseCase } from "../../../application/use-cases/auth/github-auth";
 import type { UnlinkOAuthUseCase } from "../../../application/use-cases/auth/unlink-oauth";
-import { asyncPublicRoute, asyncRoute } from "../middleware/async-handler";
+import { asyncPublicRoute, asyncRoute, reportRouteError } from "../middleware/async-handler";
 import { validate } from "../middleware/validate";
+import { runInBackground } from "../../background-work";
 import { config } from "../../config";
 import { ForbiddenError } from "../../../domain/errors";
 
@@ -215,7 +216,9 @@ export function createAuthRoutes(
     "/forgot-password",
     validate(forgotPasswordSchema),
     asyncPublicRoute(async (req, res) => {
-      await useCases.forgotPassword.execute(req.body.email);
+      // Not awaited, so neither the time nor a failure to send says if the email has an account.
+      const { delivery } = await useCases.forgotPassword.execute(req.body.email);
+      runInBackground(delivery.catch((error: unknown) => reportRouteError(req, error)));
       return res.status(200).json({ success: true });
     }),
   );

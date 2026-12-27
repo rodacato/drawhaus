@@ -10,10 +10,13 @@ export class ForgotPasswordUseCase {
     private readonly emailService: EmailService,
   ) {}
 
-  async execute(email: string): Promise<void> {
+  /** Whoever answers the request must not wait for `delivery`: only a real account has one. */
+  async execute(email: string): Promise<{ delivery: Promise<void> }> {
     const user = await this.users.findByEmail(email.toLowerCase());
-    if (!user) return; // Don't leak user existence
+    return { delivery: user ? this.deliver(user) : Promise.resolve() };
+  }
 
+  private async deliver(user: { id: string; email: string }): Promise<void> {
     const token = crypto.randomBytes(32).toString("base64url");
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
