@@ -15,15 +15,12 @@ export class LoginUseCase {
   async execute(input: { email: string; password: string }) {
     const email = input.email.toLowerCase();
     const user = await this.users.findByEmail(email);
-    if (!user) throw new UnauthorizedError();
+
+    // Before anything else about the account, so every refusal looks the same and takes the same time.
+    const valid = await this.hasher.verify(input.password, user?.passwordHash ?? null);
+    if (!user || !valid) throw new UnauthorizedError();
 
     if (user.disabled) throw new ForbiddenError();
-
-    // Google-only accounts have no password
-    if (!user.passwordHash) throw new UnauthorizedError();
-
-    const valid = await this.hasher.verify(input.password, user.passwordHash);
-    if (!valid) throw new UnauthorizedError();
 
     const session = await this.sessions.create(user.id);
     this.audit.log({ actor: user.id, action: "user.login" });

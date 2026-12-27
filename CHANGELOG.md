@@ -9,6 +9,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 ### Fixed
 
 - **A new install starts with the steps of the guide.** `docker compose up` failed to build, and without Docker the apps did not find the packages of the repository or the database. In development, everything is now at `http://localhost:5173`, also `/mcp` for agents. PostgreSQL and Redis from Compose are only reachable from your own machine. CI now starts a clean copy both ways and draws a diagram over MCP.
+- **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password.
 
 ---
 
