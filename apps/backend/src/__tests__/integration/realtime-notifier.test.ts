@@ -106,6 +106,27 @@ describe("SocketIoRealtimeNotifier", () => {
     });
   });
 
+  it("delivers a merged save to the room as an update that no socket sent", async () => {
+    const received = nextEvent(inRoom, "scene-updated");
+
+    notifier.sceneMerged({
+      diagramId: ROOM,
+      sceneId: "scene-1",
+      savedBy: "user-1",
+      revision: 7,
+      elements: ELEMENTS,
+    });
+
+    assert.deepEqual(await received, {
+      roomId: ROOM,
+      sceneId: "scene-1",
+      fromUserId: "user-1",
+      fromSocketId: null,
+      elements: ELEMENTS,
+      revision: 7,
+    });
+  });
+
   it("tells the room the new title of the diagram", async () => {
     const received = nextEvent(inRoom, "diagram-renamed");
     notifier.titleChanged({ diagramId: ROOM, title: "New name" });

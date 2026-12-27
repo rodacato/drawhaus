@@ -216,10 +216,12 @@ describe("socket handshake auth — admitted", () => {
     const socket = open({ cookie });
     await connected(socket);
 
+    const scene = next(socket, "scene-from-db");
     const joined = next(socket, "room-joined");
     socket.emit("join-room", { roomId: diagram.id });
 
     assert.deepEqual(await joined, { roomId: diagram.id, role: "owner", userId: user.id });
+    assert.equal(((await scene) as { userId: string }).userId, user.id);
   });
 
   it("admits a signed-in socket that joins a board it has no access to, then refuses the join", async () => {

@@ -9,9 +9,10 @@ export function createSocket(auth?: HandshakeAuth): Socket {
     path: "/socket.io",
     parser: msgpackParser,
     transports: ["websocket", "polling"],
+    // Without it only the first one is tried, and some networks block WebSocket.
+    tryAllTransports: true,
     withCredentials: true,
     reconnection: true,
-    reconnectionAttempts: 5,
     reconnectionDelay: 500,
     reconnectionDelayMax: 5000,
     ...(auth ? { auth } : {}),

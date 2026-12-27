@@ -24,6 +24,16 @@ describe("snapshotsApi", () => {
     assert.deepEqual(stub.mock.calls[0], ["/api/diagrams/d1/snapshots", { name: "named" }]);
   });
 
+  test("create posts the content that only this browser has", async () => {
+    const stub = vi.spyOn(api, "post").mockResolvedValue({ snapshot: { id: "s1" } });
+    await snapshotsApi.create("d1", "mine", { elements: [{ id: "a" }], appState: {} });
+    assert.deepEqual(stub.mock.calls[0][1], {
+      name: "mine",
+      elements: [{ id: "a" }],
+      appState: {},
+    });
+  });
+
   test("create posts undefined name when omitted", async () => {
     const stub = vi.spyOn(api, "post").mockResolvedValue({ snapshot: { id: "s1" } });
     await snapshotsApi.create("d1");

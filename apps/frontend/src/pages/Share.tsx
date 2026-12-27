@@ -7,6 +7,7 @@ import { useDiagramTitle } from "@/lib/hooks/useDiagramTitle";
 import { ConnectionBadge } from "@/components/ConnectionBadge";
 import { BoardToolbarTrigger, BoardToolbarPanel, FollowingBanner } from "@/components/BoardToolbar";
 import { CollaborationBadge } from "@/components/CollaborationBadge";
+import { OfflineRecoveryDialog } from "@/components/OfflineRecoveryDialog";
 import { useCollaboration } from "@/lib/hooks/useCollaboration";
 import { useCollaborationFeedback } from "@/lib/hooks/useCollaborationFeedback";
 import { useCanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
@@ -373,6 +374,7 @@ function ShareCanvas({
           viewModeEnabled={collab.viewModeEnabled}
         />
       </div>
+      <OfflineRecoveryDialog recovery={collab.recovery} />
     </div>
   );
 }

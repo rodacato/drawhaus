@@ -22,6 +22,7 @@ export interface MockSocket {
   on: ReturnType<typeof vi.fn>;
   off: ReturnType<typeof vi.fn>;
   timeout: ReturnType<typeof vi.fn>;
+  connect: ReturnType<typeof vi.fn>;
   disconnect: ReturnType<typeof vi.fn>;
   io: MockSocketManager;
   handlers: Map<string, Set<Handler>>;
@@ -86,7 +87,8 @@ export function createMockSocket(overrides: { id?: string; connected?: boolean }
       ackTimeoutMs = ms;
       return socket;
     }),
-    disconnect: vi.fn(),
+    connect: vi.fn(() => socket),
+    disconnect: vi.fn(() => socket),
     io: { on: managerOn, off: managerOff, handlers: managerHandlers },
     handlers,
     pendingAcks,
@@ -166,6 +168,9 @@ export function createExcalidrawApiStub(
     getSceneElementsIncludingDeleted: vi.fn(() => state.elements as readonly unknown[]),
     getAppState: vi.fn(() => state.appState),
     getFiles: vi.fn(() => state.files),
+    addFiles: vi.fn((files: { id: string }[]) => {
+      for (const file of files) state.files = { ...state.files, [file.id]: file };
+    }),
     _state: state,
   };
 }

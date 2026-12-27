@@ -1,4 +1,4 @@
-export type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
+export type SaveState = "idle" | "pending" | "saving" | "saved" | "error" | "too-large";
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "error";
 export type PresenceUser = { userId: string; name: string; isGuest?: boolean };
 export type PresenceUserWithSelf = PresenceUser & { isSelf?: boolean };

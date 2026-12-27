@@ -3,6 +3,7 @@ import type { OnUserFollowedPayload, SocketId } from "@excalidraw/excalidraw/typ
 import { applyRemoteScene, type ExcalidrawApi } from "@/lib/excalidraw";
 import { BoardFiles } from "@/lib/board-files";
 import { SceneSync } from "@/lib/scene-sync";
+import { UnsavedCopy } from "@/lib/unsaved-copy";
 
 // Re-export types for consumers
 export type { JoinMode, CollaborationOptions, CollaborationState } from "./collaboration/types";
@@ -14,6 +15,7 @@ import { useEditLock } from "./collaboration/useEditLock";
 import { useSaveManager } from "./collaboration/useSaveManager";
 import { usePresence } from "./collaboration/usePresence";
 import { useSceneManager } from "./collaboration/useSceneManager";
+import { useRecovery } from "./collaboration/useRecovery";
 
 const EDIT_ROLES = new Set(["owner", "editor"]);
 
@@ -27,6 +29,8 @@ export function useCollaboration({
   onRemoteDelete,
   onEditsReplaced,
   onImageRefused,
+  onCopyRefused,
+  onTooLarge,
 }: CollaborationOptions): CollaborationState {
   /* ─── toolbar state (owned by parent, not a sub-hook concern) ─── */
   const [toolbarOpen, setToolbarOpen] = useState(false);
@@ -37,7 +41,9 @@ export function useCollaboration({
   const [boardFiles] = useState(
     () =>
       new BoardFiles(
-        joinMode.type === "guest" ? { shareToken: joinMode.shareToken } : { diagramId },
+        joinMode.type === "guest"
+          ? { shareToken: joinMode.shareToken }
+          : { diagramId, userId: joinMode.userId },
       ),
   );
   useEffect(() => {
@@ -50,45 +56,46 @@ export function useCollaboration({
   );
   const pendingSceneRef = useRef<{ elements: unknown[] } | null>(null);
 
-  const cacheKey = `drawhaus_scene_${diagramId}`;
-
-  /* ─── initial data (server-first, localStorage only as offline fallback) ─── */
   const initialData = useMemo(() => {
-    let elements = initialElements;
-    let appState = initialAppState;
-    // Only use localStorage cache when server returned nothing (offline fallback)
-    if (!elements || elements.length === 0) {
-      try {
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed.elements) && parsed.elements.length > 0)
-            elements = parsed.elements;
-          if (parsed.appState) appState = parsed.appState;
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-    return {
-      elements,
-      appState: {
-        ...appState,
-        ...canvasPrefs,
-      },
-    };
-  }, [initialElements, initialAppState, cacheKey, canvasPrefs]);
+    return { elements: initialElements, appState: { ...initialAppState, ...canvasPrefs } };
+  }, [initialElements, initialAppState, canvasPrefs]);
 
   const [editorReady, setEditorReady] = useState(false);
 
   /* ─── 1. Socket connection ─── */
-  const { socketRef, socketGeneration, connectionState, connectionError, userRole, selfUserId } =
-    useSocketConnection({
-      diagramId,
-      joinMode,
-    });
+  const {
+    socketRef,
+    socketGeneration,
+    connectionState,
+    connectionError,
+    userRole,
+    selfUserId,
+    isLive,
+    stopped,
+    isStopped,
+    stop,
+    holdOpen,
+  } = useSocketConnection({
+    diagramId,
+    joinMode,
+    onStopped: () => boardFiles.stop(),
+  });
+  const onSignedOut = useCallback(() => stop("signed-out"), [stop]);
   // Only the room join knows the role; until it answers, the board stays read-only.
-  const canEdit = userRole !== null && EDIT_ROLES.has(userRole);
+  const canEdit =
+    userRole !== null &&
+    EDIT_ROLES.has(userRole) &&
+    (stopped === null || stopped === "session-ended");
+
+  // Guests have none: nothing says that the next one at this browser is the same person.
+  const accountId = joinMode.type === "guest" ? null : joinMode.userId;
+  const copy = useMemo(
+    () => (accountId ? new UnsavedCopy(accountId, diagramId) : null),
+    [accountId, diagramId],
+  );
+  useEffect(() => {
+    boardFiles.onSettled = (id) => copy?.forgetFiles([id]);
+  }, [boardFiles, copy]);
 
   /* ─── 2. Edit lock (stub — concurrent editing) ─── */
   const editLock = useEditLock({ socketRef, socketGeneration, selfUserId });
@@ -102,6 +109,7 @@ export function useCollaboration({
     lastSavedAt,
     onChange: rawOnChange,
     flushSave,
+    onServerScene,
   } = useSaveManager({
     socketRef,
     socketGeneration,
@@ -113,6 +121,16 @@ export function useCollaboration({
     followedViewportRef,
     canEdit,
     boardFiles,
+    isGuest: joinMode.type === "guest",
+    isLive,
+    stopped: stopped !== null,
+    isStopped,
+    onSignedOut,
+    ownerId: accountId,
+    copy,
+    onCopyRefused,
+    onTooLarge,
+    holdOpen,
   });
 
   /* ─── 4. Presence ─── */
@@ -148,7 +166,7 @@ export function useCollaboration({
   );
 
   /* ─── 5. Scene manager ─── */
-  const { activeSceneId } = useSceneManager({
+  const { activeSceneId, firstScene } = useSceneManager({
     socketRef,
     socketGeneration,
     excalidrawApiRef,
@@ -157,7 +175,21 @@ export function useCollaboration({
     pendingSceneRef,
     onConflict,
     onRemoteDelete,
-    onEditsReplaced,
+    onEditsReplaced: (ids, elements, server) => {
+      const offered = canEdit ? offerReplaced(elements, server) : [];
+      const lost = ids.filter((id) => !offered.includes(id));
+      if (lost.length > 0) onEditsReplaced?.(lost);
+    },
+    onServerScene,
+  });
+
+  const { offerReplaced, ...recovery } = useRecovery({
+    diagramId,
+    copy,
+    firstScene: editorReady && canEdit ? firstScene : null,
+    excalidrawApiRef,
+    boardFiles,
+    flushSave,
   });
 
   // Passed to Excalidraw as a prop: it applies at mount and on every change, whenever the
@@ -204,6 +236,7 @@ export function useCollaboration({
     setToolbarOpen,
     initialData,
     canEdit,
+    stopped: stopped !== null,
     viewModeEnabled,
     saveLabel,
     saveColor,
@@ -211,6 +244,7 @@ export function useCollaboration({
     activeSceneId,
     excalidrawApiRef,
     boardFiles,
+    recovery,
     socketRef,
     onExcalidrawApi,
     editorPresence,

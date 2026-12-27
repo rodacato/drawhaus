@@ -243,6 +243,45 @@ describe("useSceneManager", () => {
     expect(onEditsReplaced).not.toHaveBeenCalled();
   });
 
+  test("a change whose save is on its way is reported when an edit removes its element", async () => {
+    const onEditsReplaced = vi.fn<OnEditsReplaced>();
+    const mine = { id: "a", version: 2 };
+    const api = createExcalidrawApiStub({ elements: [mine] });
+    const shared = [{ id: "a", version: 1 }];
+    const { sync } = renderScene({ socket, api, shared, revision: 1, onEditsReplaced });
+    sync.takeChanges([mine]);
+    sync.markSaved();
+
+    act(() => {
+      triggerSocketEvent(socket, "scene-from-db", {
+        elements: [],
+        revision: 2,
+        edits: [{ baseRevision: 1, patches: {}, removedIds: ["a"], addedIds: [] }],
+      });
+    });
+
+    await waitFor(() => expect(onEditsReplaced).toHaveBeenCalledWith(["a"], [mine], []));
+  });
+
+  test("a teammate's delete wins over a change whose save is on its way, and says so", () => {
+    const onRemoteDelete = vi.fn<OnRemoteDelete>();
+    const mine = { id: "a", version: 3 };
+    const api = createExcalidrawApiStub({ elements: [mine] });
+    const { sync } = renderScene({
+      socket,
+      api,
+      shared: [{ id: "a", version: 1 }],
+      onRemoteDelete,
+    });
+    sync.takeChanges([mine]);
+    sync.markSaved();
+
+    receiveDelta(socket, [{ id: "a", version: 2, isDeleted: true }]);
+
+    expect(api.getSceneElementsIncludingDeleted()).toMatchObject([{ id: "a", isDeleted: true }]);
+    expect(onRemoteDelete).toHaveBeenCalledWith(["a"], expect.any(String));
+  });
+
   test("a late notice of an edit does not bring back an older scene", async () => {
     const api = createExcalidrawApiStub({ elements: [{ id: "a", version: 1 }] });
     const { sync } = renderScene({ socket, api, revision: 3 });
@@ -291,7 +330,12 @@ describe("useSceneManager", () => {
       });
     });
 
-    await waitFor(() => expect(onEditsReplaced).toHaveBeenCalledWith(["a"]));
+    await waitFor(() => expect(onEditsReplaced).toHaveBeenCalled());
+    expect(onEditsReplaced.mock.lastCall).toEqual([
+      ["a"],
+      [{ id: "a", version: 3 }],
+      [{ id: "a", version: 1 }],
+    ]);
     const scene = api.getSceneElementsIncludingDeleted() as { id: string; version: number }[];
     expect(scene.map((e) => `${e.id}@${e.version}`)).toEqual(["a@1"]);
   });
@@ -321,7 +365,8 @@ describe("useSceneManager", () => {
       });
     });
 
-    await waitFor(() => expect(onEditsReplaced).toHaveBeenCalledWith(["b"]));
+    await waitFor(() => expect(onEditsReplaced).toHaveBeenCalled());
+    expect(onEditsReplaced.mock.lastCall?.slice(0, 2)).toEqual([["b"], []]);
   });
 
   test("a replace with nothing unsaved is silent", async () => {

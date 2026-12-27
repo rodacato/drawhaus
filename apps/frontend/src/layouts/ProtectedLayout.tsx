@@ -17,7 +17,10 @@ export function ProtectedLayout() {
   useEffect(
     () =>
       onUnauthorized(() => {
-        globalThis.location.href = "/login";
+        // An open board hears of it too, and has to be ready before the page goes.
+        queueMicrotask(() => {
+          globalThis.location.href = "/login";
+        });
       }),
     [],
   );

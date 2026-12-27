@@ -69,6 +69,7 @@ async function openBoard() {
     <BoardEditor
       diagramId="d1"
       title="Board"
+      userId="me"
       userEmail="me@x.com"
       initialElements={[]}
       initialAppState={{}}
@@ -80,7 +81,8 @@ async function openBoard() {
 /** The room hands this client a scene, then three collaborator events land on its edits. */
 async function collaborateAs(role: Role) {
   // The scene listeners attach one render after the canvas shows, and the mock socket drops what nobody hears.
-  await waitFor(() => expect(socket().handlers.get("scene-from-db")?.size).toBe(1));
+  // Two listen: the connection, which learns that it is in the room, and the canvas.
+  await waitFor(() => expect(socket().handlers.get("scene-from-db")?.size).toBe(2));
   act(() => triggerSocketEvent(socket(), "connect"));
   emit("scene-from-db", {
     elements: [
@@ -108,12 +110,14 @@ async function collaborateAs(role: Role) {
   await waitFor(() => expect(canvas()._state.elements).toEqual([{ id: "z", version: 1 }]));
 }
 
-async function expectAllThreeToasts() {
+async function expectAllThreeNotices() {
   expect(await screen.findByText("Ana changed an element you were editing")).toBeTruthy();
   expect(screen.getByText("Ana deleted an element you were editing")).toBeTruthy();
-  expect(
-    screen.getByText("The diagram was replaced; your changes to an element were discarded"),
-  ).toBeTruthy();
+  // Of what the replace took away, the edit can come back.
+  const offer = await screen.findByRole("dialog", { name: "Unsaved changes" });
+  expect(offer.textContent).toContain(
+    "The diagram was replaced before your changes to one element",
+  );
 }
 
 beforeEach(() => {
@@ -127,7 +131,7 @@ describe("collaboration feedback on the pages that edit a board", () => {
     await openShare("editor");
     await collaborateAs("editor");
 
-    await expectAllThreeToasts();
+    await expectAllThreeNotices();
   });
 
   test("a share-link viewer is told nothing, though the same events reached its canvas", async () => {
@@ -142,7 +146,7 @@ describe("collaboration feedback on the pages that edit a board", () => {
     await openBoard();
     await collaborateAs("owner");
 
-    await expectAllThreeToasts();
+    await expectAllThreeNotices();
   });
 
   test("a signed-in viewer on the board is told nothing either", async () => {

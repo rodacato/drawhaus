@@ -33,6 +33,7 @@ beforeEach(() => {
   board = new BoardFiles({ diagramId: "d1" });
 });
 afterEach(() => {
+  board.stop();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -65,6 +66,104 @@ describe("BoardFiles.save", () => {
 
     await vi.waitFor(() => expect(board.getState()).toBe("idle"));
     expect(put).toHaveBeenCalledTimes(2);
+  });
+
+  test("an image placed without a network waits for it, however long, after the board is left", async () => {
+    vi.useFakeTimers();
+    board.onRefused = vi.fn();
+    put.mockRejectedValue(failure());
+    board.save([image("a")], filesNamed("a"));
+    board.close();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(board.getState()).toBe("failing");
+    expect(board.onRefused).not.toHaveBeenCalled();
+
+    put.mockResolvedValue(undefined);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(board.getState()).toBe("idle");
+  });
+
+  test("an image of a board that was left stops when the person signed out", async () => {
+    vi.useFakeTimers();
+    board.onRefused = vi.fn();
+    put.mockRejectedValue(failure(401));
+    board.save([image("a")], filesNamed("a"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(board.getState(), "the open board tries again").toBe("failing");
+    board.close();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(board.getState()).toBe("idle");
+    expect(board.onRefused).not.toHaveBeenCalled();
+  });
+
+  test("a stopped board sends nothing more, and does not hold the page", async () => {
+    vi.useFakeTimers();
+    put.mockRejectedValue(failure(401));
+    board.save([image("a")], filesNamed("a"));
+    await vi.advanceTimersByTimeAsync(0);
+    board.stop();
+    board.save([image("b")], filesNamed("b"));
+    await vi.advanceTimersByTimeAsync(120_000);
+
+    expect(put).toHaveBeenCalledTimes(1);
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+  });
+
+  test("says when an image needs no more keeping, and stops for somebody else's session", async () => {
+    const settled: string[] = [];
+    board.onSettled = (id) => settled.push(id);
+    board.onRefused = vi.fn();
+    put.mockResolvedValueOnce(undefined).mockRejectedValueOnce(failure(413));
+    board.save([image("a"), image("b")], filesNamed("a", "b"));
+    await vi.waitFor(() => expect(settled).toEqual(["a", "b"]));
+    expect(board.onRefused).toHaveBeenCalledTimes(1);
+
+    const other = { response: { status: 409, data: { reason: "other-person" } } };
+    put.mockRejectedValueOnce(Object.assign(new Error("409"), other));
+    board.save([image("c")], filesNamed("c"));
+    await vi.waitFor(() => expect(board.getState()).toBe("idle"));
+    expect(settled).toEqual(["a", "b"]);
+    expect(board.onRefused, "it is not too large").toHaveBeenCalledTimes(1);
+  });
+
+  test("knows the boards of a person with images to send, also once they are closed", async () => {
+    vi.useFakeTimers();
+    const mine = new BoardFiles({ diagramId: "d7", userId: "ana" });
+    let arrive = () => {};
+    put.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+    mine.save([image("a")], filesNamed("a"));
+    mine.close();
+    expect(BoardFiles.unsentBoardsOf("ana")).toEqual(["d7"]);
+    expect(BoardFiles.unsentBoardsOf("bob")).toEqual([]);
+
+    const sent = vi.fn();
+    BoardFiles.sentAllOf("ana").then(sent);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).not.toHaveBeenCalled();
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveBeenCalled();
+    expect(BoardFiles.unsentBoardsOf("ana")).toEqual([]);
+
+    put.mockRejectedValue(failure());
+    mine.save([image("b")], filesNamed("b"));
+    await vi.advanceTimersByTimeAsync(0);
+    await BoardFiles.sentAllOf("ana");
+    expect(BoardFiles.unsentBoardsOf("ana"), "it does not wait for a failure").toEqual(["d7"]);
+    BoardFiles.stopAllOf("ana");
+    expect(BoardFiles.unsentBoardsOf("ana")).toEqual([]);
+  });
+
+  test("knows which images the server does not have yet", async () => {
+    put.mockResolvedValueOnce(undefined).mockRejectedValue(failure());
+    const elements = [image("a"), image("b")];
+    board.save([image("a")], filesNamed("a"));
+    await vi.waitFor(() => expect(board.getState()).toBe("idle"));
+    board.save(elements, filesNamed("a", "b"));
+    expect(Object.keys(board.notSent(elements, filesNamed("a", "b", "c")))).toEqual(["b"]);
   });
 
   test("sends an image again when an undo brings it back", async () => {

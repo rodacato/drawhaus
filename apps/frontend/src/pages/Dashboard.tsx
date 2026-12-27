@@ -20,12 +20,14 @@ import {
 } from "@/components/dashboard";
 import { GLOBAL_VIEWS, useDashboardData, type SidebarView } from "@/lib/hooks/useDashboardData";
 import { useDiagramActions } from "@/lib/hooks/useDiagramActions";
+import { useSignOut } from "@/lib/hooks/useSignOut";
 import { useTagActions } from "@/lib/hooks/useTagActions";
 
 export function Dashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
+  const signOut = useSignOut();
   const toast = useToast();
   const confirm = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -158,7 +160,7 @@ export function Dashboard() {
           navTo(undefined);
         }}
         onStatusMessage={toast}
-        onLogout={logout}
+        onLogout={signOut}
         onOpenWorkspaceSettings={(id) => setSettingsWorkspaceId(id)}
       />
 

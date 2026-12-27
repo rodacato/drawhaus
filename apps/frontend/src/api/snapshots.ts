@@ -26,8 +26,13 @@ export const snapshotsApi = {
       snapshot: SnapshotFull;
     }>,
 
-  create: (diagramId: string, name?: string) =>
-    api.post(`/api/diagrams/${diagramId}/snapshots`, { name }) as Promise<{
+  /** Of the scene on the server, or of `content` when this browser has something else. */
+  create: (
+    diagramId: string,
+    name?: string,
+    content?: { elements: unknown[]; appState: Record<string, unknown> },
+  ) =>
+    api.post(`/api/diagrams/${diagramId}/snapshots`, { name, ...content }) as Promise<{
       snapshot: SnapshotMeta;
     }>,
 

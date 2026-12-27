@@ -21,6 +21,8 @@ import { SettingsPanel } from "./board-sidebar/SettingsPanel";
 import { SaveTemplatePanel } from "./board-sidebar/SaveTemplatePanel";
 import { CodeImportPanel } from "./board-sidebar/CodeImportPanel";
 import { SnapshotPanel } from "./board-sidebar/SnapshotPanel";
+import { within } from "@/lib/within";
+import { useSignOut } from "@/lib/hooks/useSignOut";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import type { Socket } from "socket.io-client";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -59,7 +61,8 @@ type BoardSidebarProps = {
   readonly onCreateShareLink: (role: "viewer" | "editor") => Promise<string | null>;
   readonly canEdit: boolean;
   readonly saveState: string;
-  readonly onBeforeLeave: () => Promise<unknown>;
+  /** False when the last changes could not be saved. */
+  readonly onBeforeLeave: () => Promise<boolean>;
   readonly onSnapshotRestored?: () => void;
   readonly workspaceId?: string | null;
   readonly canvasPrefs: CanvasPrefs;
@@ -69,6 +72,15 @@ type BoardSidebarProps = {
 };
 
 /* ───────────────────────── main sidebar ───────────────────────── */
+
+function leaveMessage(saveState: string): string {
+  if (saveState === "error" || saveState === "too-large") {
+    return "Your last changes could not be saved. If you leave, this browser keeps them only if it has room.";
+  }
+  return saveState === "pending" || saveState === "saving"
+    ? "You have unsaved changes. They will be saved before leaving."
+    : "Are you sure you want to go back to the Dashboard?";
+}
 
 export function BoardSidebar({
   diagramId,
@@ -94,17 +106,23 @@ export function BoardSidebar({
   raisedHands,
 }: BoardSidebarProps) {
   const navigate = useNavigate();
+  const signOut = useSignOut();
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   async function handleLeave() {
     setLeaving(true);
     try {
-      await onBeforeLeave();
+      await within(onBeforeLeave(), false);
     } catch {
       /* best effort */
     }
     navigate("/dashboard");
+  }
+
+  async function handleLogout() {
+    const isSaved = await within(onBeforeLeave(), false);
+    await signOut(!isSaved);
   }
 
   function togglePanel(panel: ActivePanel) {
@@ -116,11 +134,8 @@ export function BoardSidebar({
   const drawerWidth = activePanel ? (PANEL_WIDTH[activePanel] ?? 300) : 300;
 
   function handleLogoClick() {
-    if (saveState === "pending" || saveState === "saving") {
-      setLeaveOpen(true);
-    } else {
-      handleLeave();
-    }
+    if (saveState === "idle" || saveState === "saved") handleLeave();
+    else setLeaveOpen(true);
   }
 
   return (
@@ -245,6 +260,7 @@ export function BoardSidebar({
           <SettingsPanel
             userEmail={userEmail}
             onDashboardClick={() => setLeaveOpen(true)}
+            onLogout={handleLogout}
             canvasPrefs={canvasPrefs}
             onCanvasPrefsChange={onCanvasPrefsChange}
           />
@@ -276,11 +292,7 @@ export function BoardSidebar({
         >
           <>
             <h2 className={ui.h2}>Leave Diagram</h2>
-            <p className="text-sm text-text-secondary">
-              {saveState === "pending" || saveState === "saving"
-                ? "You have unsaved changes. They will be saved before leaving."
-                : "Are you sure you want to go back to the Dashboard?"}
-            </p>
+            <p className="text-sm text-text-secondary">{leaveMessage(saveState)}</p>
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"

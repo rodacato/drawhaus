@@ -15,10 +15,10 @@ vi.mock("@excalidraw/excalidraw", () => ({
   exportScene: vi.fn(async () => new Blob([""], { type: "image/png" })),
 }));
 
-// Stub the diagrams API surface useSaveManager hits (update + updateThumbnail).
+// Stub the diagrams API surface useSaveManager hits (saveScene + updateThumbnail).
 vi.mock("../api/diagrams", () => ({
   diagramsApi: {
-    update: vi.fn(async () => ({})),
+    saveScene: vi.fn(async () => ({ ok: true })),
     updateThumbnail: vi.fn(async () => ({})),
   },
 }));
@@ -28,6 +28,7 @@ import { SAVE_ACK_TIMEOUT_MS } from "../lib/collaboration";
 import { boardFilesApi } from "../api/board-files";
 import { BoardFiles } from "../lib/board-files";
 import { SceneSync } from "../lib/scene-sync";
+import { forgetPerson, UnsavedCopy } from "../lib/unsaved-copy";
 import { diagramsApi } from "../api/diagrams";
 
 type RenderOpts = {
@@ -42,6 +43,13 @@ type RenderOpts = {
   /** The revision that scene came with. */
   revision?: number | null;
   boardFiles?: BoardFiles;
+  isGuest?: boolean;
+  copy?: UnsavedCopy;
+  onCopyRefused?: () => void;
+  onSignedOut?: () => void;
+  onTooLarge?: (kept: boolean) => void;
+  /** Connected is not enough: the server drops what arrives before the room join. */
+  joined?: boolean;
 };
 
 function renderSaveManager(opts: RenderOpts) {
@@ -58,9 +66,18 @@ function renderSaveManager(opts: RenderOpts) {
     null,
   );
 
+  const holdOpen = vi.fn<(work: Promise<unknown>) => void>();
+  const stopped = { current: false };
+  const access = { canEdit: opts.canEdit ?? true };
+  const boardFiles = opts.boardFiles ?? new BoardFiles({ diagramId: "diag-1" });
+
   return {
     api,
     sync,
+    holdOpen,
+    stopped,
+    access,
+    boardFiles,
     activeSceneIdRef,
     followingUserIdRef,
     followedViewportRef,
@@ -74,8 +91,18 @@ function renderSaveManager(opts: RenderOpts) {
         sync,
         followingUserIdRef,
         followedViewportRef,
-        canEdit: opts.canEdit ?? true,
-        boardFiles: opts.boardFiles ?? new BoardFiles({ diagramId: "diag-1" }),
+        canEdit: access.canEdit,
+        boardFiles,
+        isGuest: opts.isGuest ?? false,
+        isLive: () => socket.connected && (opts.joined ?? true),
+        stopped: stopped.current,
+        isStopped: () => stopped.current,
+        onSignedOut: opts.onSignedOut ?? (() => {}),
+        onTooLarge: opts.onTooLarge,
+        ownerId: opts.isGuest ? null : "me",
+        copy: opts.copy ?? null,
+        onCopyRefused: opts.onCopyRefused,
+        holdOpen,
       }),
     ),
   };
@@ -105,7 +132,7 @@ describe("useSaveManager", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.mocked(diagramsApi.update).mockClear();
+    vi.mocked(diagramsApi.saveScene).mockClear();
     vi.mocked(diagramsApi.updateThumbnail).mockClear();
     socket = createMockSocket({ id: "self" });
     socket.connected = true;
@@ -188,7 +215,7 @@ describe("useSaveManager", () => {
     expect(emitted(socket, "save-scene")[0]).toMatchObject({ revision: 7 });
   });
 
-  test("after a REST save the client no longer claims a revision", async () => {
+  test("a REST save is checked against the revision of its copy, which stays known", async () => {
     const { result, sync } = renderSaveManager({
       socket,
       socketConnected: false,
@@ -198,15 +225,13 @@ describe("useSaveManager", () => {
     act(() => {
       result.current.onChange([{ id: "e1", version: 1 }], appStateBase);
     });
-    await act(async () => {
-      vi.advanceTimersByTime(1300);
-    });
-    for (let i = 0; i < 5; i++)
-      await act(async () => {
-        await Promise.resolve();
-      });
+    await act(() => vi.advanceTimersByTimeAsync(1300));
 
-    expect(sync.revision).toBeNull();
+    expect(vi.mocked(diagramsApi.saveScene).mock.lastCall?.[1]).toMatchObject({
+      sceneId: "scene-1",
+      revision: 7,
+    });
+    expect(sync.revision).toBe(7);
   });
 
   test("rapid onChange invocations are throttled (no double-emit within one window)", () => {
@@ -282,7 +307,7 @@ describe("useSaveManager", () => {
     expect(saves[0]).toMatchObject({ roomId: "diag-1", sceneId: "scene-1" });
   });
 
-  test("when socket is disconnected the debounced save falls back to diagramsApi.update", async () => {
+  test("when socket is disconnected the debounced save is merged over REST", async () => {
     const { result } = renderSaveManager({ socket, socketConnected: false });
     act(() => {
       result.current.onChange([{ id: "e1", version: 1 }], appStateBase);
@@ -294,14 +319,15 @@ describe("useSaveManager", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(vi.mocked(diagramsApi.update)).toHaveBeenCalledWith(
+    expect(vi.mocked(diagramsApi.saveScene)).toHaveBeenCalledWith(
       "diag-1",
       expect.objectContaining({ elements: expect.any(Array) }),
+      "me",
     );
   });
 
   test("REST fallback path transitions saveState to 'saved' on success", async () => {
-    vi.mocked(diagramsApi.update).mockResolvedValueOnce({} as never);
+    vi.mocked(diagramsApi.saveScene).mockResolvedValueOnce({} as never);
     const { result } = renderSaveManager({ socket, socketConnected: false });
     act(() => {
       result.current.onChange([{ id: "e1", version: 1 }], appStateBase);
@@ -309,7 +335,7 @@ describe("useSaveManager", () => {
     await act(async () => {
       vi.advanceTimersByTime(1300);
     });
-    // Flush microtasks queued by the awaited diagramsApi.update + thumbnail import chain.
+    // Flush microtasks queued by the awaited save + thumbnail import chain.
     for (let i = 0; i < 5; i++)
       await act(async () => {
         await Promise.resolve();
@@ -318,8 +344,8 @@ describe("useSaveManager", () => {
     expect(result.current.lastSavedAt).not.toBeNull();
   });
 
-  test("REST fallback path sets saveState='error' when diagramsApi.update rejects", async () => {
-    vi.mocked(diagramsApi.update).mockRejectedValueOnce(new Error("network"));
+  test("REST fallback path sets saveState='error' when the merged save rejects", async () => {
+    vi.mocked(diagramsApi.saveScene).mockRejectedValueOnce(new Error("network"));
     const { result } = renderSaveManager({ socket, socketConnected: false });
     act(() => {
       result.current.onChange([{ id: "e1", version: 1 }], appStateBase);
@@ -386,7 +412,7 @@ describe("useSaveManager", () => {
       await result.current.flushSave();
     });
 
-    const saved = vi.mocked(diagramsApi.update).mock.lastCall?.[1].appState;
+    const saved = vi.mocked(diagramsApi.saveScene).mock.lastCall?.[1].appState;
     expect(saved).toEqual(appStateBase);
   });
 
@@ -397,9 +423,10 @@ describe("useSaveManager", () => {
     await act(async () => {
       returned = await result.current.flushSave();
     });
-    expect(vi.mocked(diagramsApi.update)).toHaveBeenCalledWith(
+    expect(vi.mocked(diagramsApi.saveScene)).toHaveBeenCalledWith(
       "diag-1",
       expect.objectContaining({ elements: expect.any(Array) }),
+      "me",
     );
     expect(returned).toBe(true);
   });
@@ -424,7 +451,7 @@ describe("useSaveManager", () => {
   });
 
   test("flushSave returns false when the REST persist fails so callers can react", async () => {
-    vi.mocked(diagramsApi.update).mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(diagramsApi.saveScene).mockRejectedValueOnce(new Error("boom"));
     const api = createExcalidrawApiStub({ elements: [{ id: "x", version: 1 }] });
     const { result } = renderSaveManager({ socket, api, socketConnected: false });
     let returned: boolean | undefined;
@@ -650,6 +677,10 @@ describe("useSaveManager", () => {
 
     await act(async () => upload.reject(new Error("offline")));
     await vi.waitFor(() => expect(result.current.saveState).toBe("error"));
+
+    vi.mocked(boardFilesApi.put).mockResolvedValueOnce(undefined as never);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await vi.waitFor(() => expect(result.current.saveState).toBe("saved"));
   });
 
   test("flushSave is a no-op when the excalidraw api is not ready", async () => {
@@ -671,12 +702,20 @@ describe("useSaveManager", () => {
         ),
         canEdit: true,
         boardFiles: new BoardFiles({ diagramId: "diag-1" }),
+        isGuest: false,
+        isLive: () => true,
+        stopped: false,
+        isStopped: () => false,
+        onSignedOut: () => {},
+        ownerId: "me",
+        copy: null,
+        holdOpen: () => {},
       }),
     );
     await act(async () => {
       await result.current.flushSave();
     });
-    expect(vi.mocked(diagramsApi.update)).not.toHaveBeenCalled();
+    expect(vi.mocked(diagramsApi.saveScene)).not.toHaveBeenCalled();
   });
 
   test("cancelPendingTimers prevents the debounced save from firing", async () => {
@@ -707,7 +746,7 @@ describe("useSaveManager", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(vi.mocked(diagramsApi.update)).not.toHaveBeenCalled();
+    expect(vi.mocked(diagramsApi.saveScene)).not.toHaveBeenCalled();
   });
 
   test("falls back to full scene-update when delta removes more than 50% of elements", () => {
@@ -737,20 +776,454 @@ describe("useSaveManager", () => {
     expect(emitted(socket, "scene-delta").length).toBe(0);
   });
 
-  test("cache-key is written to localStorage on persist", async () => {
-    const setItem = vi.spyOn(Storage.prototype, "setItem");
-    const { result } = renderSaveManager({ socket, socketConnected: false, diagramId: "diag-99" });
-    act(() => {
-      result.current.onChange([{ id: "e1", version: 1 }], appStateBase);
+  const draw = (version: number) => [{ id: "a", version }];
+
+  test("a socket that is connected but not in the room yet is not used to save", async () => {
+    const { result } = renderSaveManager({ socket, joined: false });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(diagramsApi.saveScene).toHaveBeenCalledTimes(1);
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
+
+  test("a refused REST save leaves the edits unsaved", async () => {
+    vi.mocked(diagramsApi.saveScene).mockRejectedValueOnce({ response: { status: 409 } });
+    const { result, sync } = renderSaveManager({ socket, socketConnected: false, revision: 1 });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(sync.hasUnsaved()).toBe(true);
+    expect(result.current.saveState).toBe("error");
+  });
+
+  test("a guest without the socket keeps the edits and is told that they are unsaved", async () => {
+    const { result, sync } = renderSaveManager({ socket, socketConnected: false, isGuest: true });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(diagramsApi.saveScene).not.toHaveBeenCalled();
+    expect(sync.hasUnsaved()).toBe(true);
+    expect(result.current.saveLabel).toBe("Unsaved");
+  });
+
+  test("somebody who draws without a pause is saved every 10 s", async () => {
+    const { result } = renderSaveManager({ socket });
+    for (let i = 1; i <= 50; i += 1) {
+      act(() => result.current.onChange(draw(i), appStateBase));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+    }
+    expect(emitted(socket, "save-scene")).toHaveLength(2);
+  });
+
+  test("leaving the board saves what the debounce was still holding", async () => {
+    const { result, unmount, holdOpen } = renderSaveManager({ socket, revision: 3 });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    act(() => vi.advanceTimersByTime(10));
+    act(() => result.current.onChange(draw(2), appStateBase));
+    unmount();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(diagramsApi.saveScene).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(diagramsApi.saveScene).mock.lastCall?.[1]).toMatchObject({
+      elements: draw(2),
+      revision: 3,
     });
-    await act(async () => {
-      vi.advanceTimersByTime(1300);
+    expect(holdOpen).not.toHaveBeenCalled();
+  });
+
+  test("leaving during a save sends it again, because the socket closes before its answer", async () => {
+    const { result, unmount } = renderSaveManager({ socket });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+    expect(emitted(socket, "save-scene")).toHaveLength(1);
+
+    unmount();
+
+    expect(vi.mocked(diagramsApi.saveScene).mock.lastCall?.[1]).toMatchObject({
+      elements: draw(1),
     });
-    await act(async () => {
-      await Promise.resolve();
+  });
+
+  test("leaving a board with everything saved, or one that is read-only, sends nothing", async () => {
+    const saved = renderSaveManager({ socket });
+    act(() => saved.result.current.onChange(draw(1), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+    await act(async () => answerAck(socket, "save-scene", { ok: true }));
+    saved.unmount();
+    const viewer = renderSaveManager({ socket, canEdit: false });
+    act(() => viewer.result.current.onChange(draw(1), appStateBase));
+    viewer.unmount();
+
+    expect(diagramsApi.saveScene).not.toHaveBeenCalled();
+  });
+
+  describe("the copy in this browser", () => {
+    const copy = new UnsavedCopy("me", "diag-1");
+    const copied = () => copy.read()?.elements ?? null;
+
+    test("has the edits from before they are sent until the server has them", async () => {
+      const { result } = renderSaveManager({
+        socket,
+        copy,
+        serverScene: [{ id: "b", version: 1 }],
+      });
+      act(() => result.current.onChange([...draw(1), { id: "b", version: 1 }], appStateBase));
+      await act(() => vi.advanceTimersByTimeAsync(1300));
+      expect(emitted(socket, "save-scene")).toHaveLength(1);
+      expect(copied()).toEqual(draw(1));
+
+      await act(async () => answerAck(socket, "save-scene", { ok: true }));
+      expect(copied()).toBeNull();
     });
-    const calls = setItem.mock.calls.filter((c) => c[0] === "drawhaus_scene_diag-99");
-    expect(calls.length).toBeGreaterThanOrEqual(1);
-    setItem.mockRestore();
+
+    test("stays when a board is left without a network", async () => {
+      vi.mocked(diagramsApi.saveScene)
+        .mockRejectedValueOnce(new Error("network"))
+        .mockRejectedValueOnce(new Error("network"));
+      const { result, unmount } = renderSaveManager({ socket, copy, socketConnected: false });
+      act(() => result.current.onChange(draw(1), appStateBase));
+      unmount();
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(diagramsApi.saveScene).toHaveBeenCalledTimes(2);
+      expect(copied()).toEqual(draw(1));
+    });
+
+    test("keeps what changed in place while an older save was on its way", async () => {
+      const { result } = renderSaveManager({ socket, copy });
+      const elements = draw(1);
+      act(() => result.current.onChange(elements, appStateBase));
+      await act(() => vi.advanceTimersByTimeAsync(1300));
+      elements[0].version = 2;
+      copy.keep(draw(2), {});
+      await act(async () => answerAck(socket, "save-scene", { ok: true }));
+      expect(copied()).toEqual(draw(2));
+    });
+
+    test("is written before the tab closes", () => {
+      const { result } = renderSaveManager({ socket, copy });
+      act(() => result.current.onChange(draw(1), appStateBase));
+      closeTab();
+      expect(copied()).toEqual(draw(1));
+    });
+
+    test("has the work of a page whose session ended, which leaves without a prompt or a save", async () => {
+      const hook = renderSaveManager({ socket, copy, socketConnected: false });
+      vi.mocked(diagramsApi.saveScene).mockImplementationOnce(async () => {
+        hook.stopped.current = true;
+        throw new Error("401");
+      });
+      act(() => hook.result.current.onChange(draw(1), appStateBase));
+      expect(closeTab(), "nobody knows yet that the session ended").toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      act(() => hook.result.current.onChange(draw(2), appStateBase));
+      expect(closeTab()).toBe(false);
+      expect(closeTab()).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(diagramsApi.saveScene).toHaveBeenCalledTimes(1);
+      expect(copied()).toEqual(draw(2));
+      expect(hook.result.current.saveState).toBe("error");
+    });
+
+    test("a page whose session ended still asks when the browser has no room for the copy", () => {
+      const hook = renderSaveManager({ socket, copy });
+      act(() => hook.result.current.onChange(draw(1), appStateBase));
+      hook.stopped.current = true;
+      const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+      expect(closeTab()).toBe(true);
+      full.mockRestore();
+      expect(diagramsApi.saveScene).not.toHaveBeenCalled();
+    });
+
+    test("a page left open after a sign-out in another tab stops, and asks before it closes", async () => {
+      const hook = renderSaveManager({
+        socket,
+        copy,
+        onSignedOut: () => {
+          hook.stopped.current = true;
+        },
+      });
+      act(() => hook.result.current.onChange(draw(1), appStateBase));
+      forgetPerson("me");
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+      expect(hook.stopped.current).toBe(true);
+      expect(emitted(socket, "save-scene")).toEqual([]);
+      expect(diagramsApi.saveScene).not.toHaveBeenCalled();
+      expect(copied()).toBeNull();
+      expect(closeTab()).toBe(true);
+    });
+
+    test.each([
+      ["unsaved work", draw(1), false],
+      ["nothing unsaved", [{ id: "b", version: 1 }], true],
+    ])("a stopped page with %s says if it is saved", async (_, elements, isSaved) => {
+      const serverScene = [{ id: "b", version: 1 }];
+      const api = createExcalidrawApiStub({ elements });
+      const hook = renderSaveManager({ socket, copy, api, serverScene });
+      act(() => hook.result.current.onChange(elements, appStateBase));
+      hook.stopped.current = true;
+      hook.access.canEdit = false;
+      hook.rerender();
+
+      expect(await act(() => hook.result.current.flushSave())).toBe(isSaved);
+      expect(emitted(socket, "save-scene")).toEqual([]);
+      expect(diagramsApi.saveScene).not.toHaveBeenCalled();
+    });
+
+    test("a page that stopped asks when its image did not fit in the browser", () => {
+      const hook = renderSaveManager({ socket, copy });
+      const image = { id: "i", version: 1, type: "image", fileId: "f" };
+      hook.api._state.files = { f: { id: "f", dataURL: "x".repeat(2_000) } } as never;
+      vi.spyOn(boardFilesApi, "put").mockReturnValue(new Promise(() => {}));
+      act(() => hook.result.current.onChange([image], appStateBase));
+      hook.stopped.current = true;
+      const store = Storage.prototype.setItem;
+      const small = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        if (value.length > 1_000) throw new DOMException("full", "QuotaExceededError");
+        store.call(this, key, value);
+      });
+      expect(closeTab()).toBe(true);
+      small.mockRestore();
+      expect(copied()).toEqual([image]);
+      hook.boardFiles.stop();
+    });
+
+    test("says once that there is no room for it, and only when the save fails too", async () => {
+      const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+      const onCopyRefused = vi.fn();
+      const { result } = renderSaveManager({ socket, copy, onCopyRefused });
+      act(() => result.current.onChange(draw(1), appStateBase));
+      await act(() => vi.advanceTimersByTimeAsync(1300));
+      await act(async () => answerAck(socket, "save-scene", { ok: true }));
+      expect(onCopyRefused).not.toHaveBeenCalled();
+
+      socket.connected = false;
+      vi.mocked(diagramsApi.saveScene).mockRejectedValueOnce(new Error("network"));
+      vi.mocked(diagramsApi.saveScene).mockRejectedValueOnce(new Error("network"));
+      act(() => result.current.onChange(draw(2), appStateBase));
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      full.mockRestore();
+      expect(diagramsApi.saveScene).toHaveBeenCalledTimes(2);
+      expect(onCopyRefused).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("a board that is too large", () => {
+    const copy = new UnsavedCopy("me", "diag-1");
+    const big = (id: string, version = 1, more = {}) => ({
+      id,
+      version,
+      text: "x".repeat(6 * 1024 * 1024),
+      ...more,
+    });
+    const small = { id: "s", version: 1 };
+    const send = async (hook: ReturnType<typeof renderSaveManager>, elements: unknown[]) => {
+      act(() => hook.result.current.onChange(elements, appStateBase));
+      await act(() => vi.advanceTimersByTimeAsync(1_300));
+    };
+
+    test.each([
+      ["signed in", false],
+      ["a guest", true],
+    ])("%s, it sends nothing, says so once and does not try again", async (_, isGuest) => {
+      const onTooLarge = vi.fn();
+      const hook = renderSaveManager({
+        socket,
+        isGuest,
+        copy: isGuest ? undefined : copy,
+        onTooLarge,
+      });
+      await send(hook, [big("b")]);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await send(hook, [big("b"), small]);
+
+      expect(hook.result.current.saveState).toBe("too-large");
+      expect(hook.result.current.saveLabel).toBe("Too large");
+      expect(onTooLarge).toHaveBeenCalledTimes(1);
+      expect(emitted(socket, "save-scene")).toEqual([]);
+      expect(emitted(socket, "scene-update")).toEqual([]);
+      expect(emitted(socket, "scene-delta")).toEqual([]);
+      expect(diagramsApi.saveScene).not.toHaveBeenCalled();
+      expect(closeTab()).toBe(true);
+    });
+
+    test("it is saved again once what was too large is undone, and the room gets the rest", async () => {
+      const onTooLarge = vi.fn();
+      const hook = renderSaveManager({ socket, onTooLarge });
+      await send(hook, [big("b"), small]);
+      // The editor keeps all of the content of what an undo deletes.
+      const undone = big("b", 2, { isDeleted: true });
+      await send(hook, [undone, small]);
+
+      const light = [{ ...undone, text: "", originalText: "" }, small];
+      expect(emitted(socket, "save-scene")).toMatchObject([{ elements: light }]);
+      expect(emitted(socket, "scene-update")).toMatchObject([{ elements: light }]);
+      await act(async () => answerAck(socket, "save-scene", { ok: true }));
+      expect(hook.result.current.saveState).toBe("saved");
+
+      const next = { id: "n", version: 1 };
+      await send(hook, [undone, small, next]);
+      expect(emitted(socket, "scene-delta"), "the room is live again").toMatchObject([
+        { changed: [next] },
+      ]);
+
+      await send(hook, [big("b", 3), small, next]);
+      expect(onTooLarge, "it is news again").toHaveBeenCalledTimes(2);
+    });
+
+    test("a deletion always reaches the server, which may have the element from a teammate", async () => {
+      const hook = renderSaveManager({ socket });
+      const half = (id: string, version = 1, more = {}) => ({
+        ...big(id, version, more),
+        text: "x".repeat(3 * 1024 * 1024),
+      });
+      await send(hook, [half("a")]);
+      expect(emitted(socket, "scene-delta")).toHaveLength(1);
+      await send(hook, [half("a"), half("b")]);
+      expect(hook.result.current.saveState).toBe("too-large");
+
+      await send(hook, [half("a", 2, { isDeleted: true }), half("b")]);
+      const last = emitted(socket, "save-scene").at(-1);
+      expect(last).toMatchObject({
+        elements: [{ id: "a", version: 2, isDeleted: true }, { id: "b" }],
+      });
+    });
+
+    test("one that only fits in a request goes there, although the socket works", async () => {
+      const hook = renderSaveManager({ socket });
+      await send(hook, [{ id: "p", version: 1, points: new Array(700_000).fill(0.5) }]);
+      expect(emitted(socket, "save-scene")).toEqual([]);
+      expect(diagramsApi.saveScene).toHaveBeenCalledTimes(1);
+      expect(hook.result.current.saveState).toBe("saved");
+    });
+
+    test("a refusal of the server for its size is not repeated either", async () => {
+      vi.mocked(diagramsApi.saveScene).mockRejectedValueOnce({ response: { status: 413 } });
+      const onTooLarge = vi.fn();
+      const hook = renderSaveManager({ socket, copy, onTooLarge, socketConnected: false });
+      await send(hook, draw(1));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(diagramsApi.saveScene).toHaveBeenCalledTimes(1);
+      expect(onTooLarge).toHaveBeenCalledWith(true);
+      expect(copy.read()?.elements).toEqual(draw(1));
+    });
+  });
+
+  test("a view that stays is sent again with each edit, for who starts to follow", () => {
+    const { result } = renderSaveManager({ socket });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(emitted(socket, "viewport-update")).toHaveLength(1);
+    act(() => result.current.onChange(draw(2), appStateBase));
+    expect(emitted(socket, "viewport-update")).toHaveLength(2);
+  });
+
+  test("a follower gets the last place where the view stopped", () => {
+    const { result } = renderSaveManager({ socket });
+    const move = (scrollX: number) =>
+      act(() => result.current.onChange([], { ...appStateBase, scrollX }));
+    move(10);
+    act(() => vi.advanceTimersByTime(16));
+    move(300);
+    act(() => vi.advanceTimersByTime(16));
+    move(500);
+    act(() => vi.advanceTimersByTime(5_000));
+
+    const sent = emitted(socket, "viewport-update") as { scrollX: number }[];
+    expect(sent.map(({ scrollX }) => scrollX)).toEqual([10, 500]);
+  });
+
+  test("a save on leaving that fails is tried once more", async () => {
+    vi.mocked(diagramsApi.saveScene).mockRejectedValueOnce(new Error("network"));
+    const { result, unmount } = renderSaveManager({ socket });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    unmount();
+    socket.connected = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(diagramsApi.saveScene).toHaveBeenCalledTimes(2);
+  });
+
+  test("a guest who leaves holds the socket until the save is answered", async () => {
+    const { result, unmount, holdOpen } = renderSaveManager({ socket, isGuest: true });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    act(() => vi.advanceTimersByTime(10));
+    act(() => result.current.onChange(draw(2), appStateBase));
+    unmount();
+
+    expect(sentVersions(socket)).toEqual([1, 2]);
+    expect(emitted(socket, "save-scene")).toHaveLength(1);
+    expect(diagramsApi.saveScene).not.toHaveBeenCalled();
+    const answered = vi.fn();
+    void holdOpen.mock.lastCall![0].then(answered);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(answered).not.toHaveBeenCalled();
+    answerAck(socket, "save-scene", { ok: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toHaveBeenCalledWith(true);
+  });
+
+  function closeTab() {
+    const event = new Event("beforeunload", { cancelable: true });
+    act(() => void window.dispatchEvent(event));
+    return event.defaultPrevented;
+  }
+
+  test("closing the tab asks while something is unsaved, and tries to save it", async () => {
+    const { result } = renderSaveManager({ socket });
+    expect(closeTab()).toBe(false);
+
+    act(() => result.current.onChange(draw(1), appStateBase));
+    expect(closeTab()).toBe(true);
+    expect(emitted(socket, "save-scene")).toHaveLength(1);
+
+    expect(closeTab(), "the save has no answer yet").toBe(true);
+    await act(async () => answerAck(socket, "save-scene", { ok: true }));
+    expect(closeTab()).toBe(false);
+    expect(emitted(socket, "save-scene")).toHaveLength(1);
+  });
+
+  test("the answer to a save does not say Saved while a newer edit is pending", async () => {
+    const { result } = renderSaveManager({ socket });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+    act(() => result.current.onChange(draw(2), appStateBase));
+
+    act(() => triggerSocketEvent(socket, "scene-saved", {}));
+    expect(result.current.saveState).toBe("pending");
+    await act(async () => answerAck(socket, "save-scene", { ok: true }));
+    expect(result.current.saveState).toBe("pending");
+
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+    act(() => triggerSocketEvent(socket, "scene-saved", {}));
+    expect(result.current.saveState).toBe("saving");
+    await act(async () => answerAck(socket, "save-scene", { ok: true }));
+    expect(result.current.saveState).toBe("saved");
+  });
+
+  test("an older save that fails after a newer one was sent leaves nothing pending", async () => {
+    const { result, sync } = renderSaveManager({ socket });
+    act(() => result.current.onChange(draw(1), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+    act(() => result.current.onChange(draw(2), appStateBase));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+    const [first, second] = saveAcks(socket);
+
+    await act(async () => first(null, { ok: false, reason: "server-error" }));
+    await act(async () => second(null, { ok: true }));
+
+    expect(sync.hasUnsaved()).toBe(false);
+    expect(result.current.saveState).toBe("saved");
   });
 });

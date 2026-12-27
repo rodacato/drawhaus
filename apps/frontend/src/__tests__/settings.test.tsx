@@ -87,12 +87,18 @@ vi.mock("@/pages/AdminDashboard", () => ({
 
 import { authApi } from "@/api/auth";
 import { workspacesApi } from "@/api/workspaces";
+import { ToastProvider } from "@/components/Toast";
+import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { Settings } from "@/pages/Settings";
 
 function renderSettings(initialEntries: string[] = ["/settings"]) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
-      <Settings />
+      <ToastProvider>
+        <ConfirmProvider>
+          <Settings />
+        </ConfirmProvider>
+      </ToastProvider>
     </MemoryRouter>,
   );
 }

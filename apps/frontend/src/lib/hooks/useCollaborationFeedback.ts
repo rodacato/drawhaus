@@ -16,6 +16,8 @@ export type CollaborationFeedback = {
   readonly onRemoteDelete: RemoteDeleteCallback;
   readonly onEditsReplaced: EditsReplacedCallback;
   readonly onImageRefused: () => void;
+  readonly onCopyRefused: () => void;
+  readonly onTooLarge: (kept: boolean) => void;
 };
 
 function describeTarget(ids: readonly string[]): string {
@@ -59,6 +61,20 @@ export function useCollaborationFeedback(): {
     onImageRefused: () =>
       toast(
         "An image could not be saved: it is too large, or the board has no room for it",
+        "error",
+      ),
+    onCopyRefused: () =>
+      toast(
+        "This browser has no room to keep your unsaved changes. Leave the board open until they are saved.",
+        "error",
+      ),
+    onTooLarge: (kept) =>
+      toast(
+        `This board is too large to save. Undo your last changes or move a part to another board. ${
+          kept
+            ? "They are only in this browser."
+            : "This browser could not keep them, so leave the board open."
+        }`,
         "error",
       ),
   };

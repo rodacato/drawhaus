@@ -1,16 +1,8 @@
 import { useState } from "react";
 import { Dialog } from "@/components/Dialog";
+import { useToast } from "@/components/Toast";
 import { ui } from "@/lib/ui";
-import type { OfflineSnapshot } from "@/lib/offline-storage";
-import { snapshotsApi } from "@/api/snapshots";
-
-type OfflineRecoveryDialogProps = {
-  snapshot: OfflineSnapshot;
-  onKeepMine: (elements: unknown[], appState: Record<string, unknown>) => void;
-  onKeepServer: () => void;
-  onSaveAsSnapshot: () => void;
-  onClose: () => void;
-};
+import type { Recovery } from "@/lib/hooks/collaboration/useRecovery";
 
 export function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -23,79 +15,89 @@ export function timeAgo(dateStr: string): string {
   return `${days}d ago`;
 }
 
-export function OfflineRecoveryDialog({
-  snapshot,
-  onKeepMine,
-  onKeepServer,
-  onSaveAsSnapshot,
-  onClose: _onClose,
-}: OfflineRecoveryDialogProps) {
-  const [loading, setLoading] = useState(false);
+type Action = () => Promise<void>;
 
-  async function handleKeepMine() {
-    setLoading(true);
-    onKeepMine(snapshot.elements, snapshot.appState);
-  }
+export function OfflineRecoveryDialog({ recovery }: { readonly recovery: Recovery }) {
+  const { offer, recover, saveAsVersion, discard } = recovery;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
+  if (!offer) return null;
 
-  async function handleSaveAsSnapshot() {
-    setLoading(true);
+  async function run(action: Action, failure: string) {
+    setBusy(true);
+    setError(null);
     try {
-      await snapshotsApi.create(
-        snapshot.diagramId,
-        `Offline backup (${new Date(snapshot.savedAt).toLocaleString()})`,
-      );
+      await action();
     } catch {
-      /* ignore */
+      setError(failure);
+    } finally {
+      setBusy(false);
     }
-    onSaveAsSnapshot();
   }
 
+  const handleRecover: Action = async () => {
+    if (await recover()) toast("Your changes are back on the board");
+    else toast("Your changes are on the board, but they are not saved yet", "error");
+  };
+  const handleSaveAsVersion: Action = async () => {
+    await saveAsVersion?.();
+    toast("Saved as a version. Find it in Version History.");
+  };
+
+  const count = offer.elements.length;
+  const elements = count === 1 ? "one element" : `${count} elements`;
+  const secondary = `${ui.btn} ${ui.btnSecondary} w-full`;
   return (
     <Dialog
-      label="Offline Changes Detected"
-      onClose={_onClose}
+      label="Unsaved changes"
+      onClose={() => {}}
       dismissible={false}
       className={`${ui.card} max-w-md space-y-4 shadow-2xl`}
     >
-      <h2 className={ui.h2}>Offline Changes Detected</h2>
+      <h2 className={ui.h2}>Unsaved changes</h2>
       <p className="text-sm text-text-secondary">
-        You were disconnected and have local changes saved{" "}
-        <strong>{timeAgo(snapshot.savedAt)}</strong>. The server may have been updated by other
-        users while you were offline.
+        {offer.reason === "replaced"
+          ? `The diagram was replaced before your changes to ${elements} were saved.`
+          : `You changed ${elements} on this board ${timeAgo(offer.savedAt)}, and that was never saved.`}
       </p>
 
       <div className="space-y-2 pt-2">
         <button
           type="button"
           className={`${ui.btn} ${ui.btnPrimary} w-full`}
-          onClick={handleKeepMine}
-          disabled={loading}
+          onClick={() => run(handleRecover, "Could not recover your changes. Try again.")}
+          disabled={busy}
         >
-          Keep my offline version
+          Recover my changes
         </button>
-        <button
-          type="button"
-          className={`${ui.btn} ${ui.btnSecondary} w-full`}
-          onClick={() => {
-            setLoading(true);
-            onKeepServer();
-          }}
-          disabled={loading}
-        >
-          Keep server version
-        </button>
-        <button
-          type="button"
-          className={`${ui.btn} ${ui.btnSecondary} w-full`}
-          onClick={handleSaveAsSnapshot}
-          disabled={loading}
-        >
-          Save my version as snapshot
+        {saveAsVersion && (
+          <button
+            type="button"
+            className={secondary}
+            onClick={() =>
+              run(
+                handleSaveAsVersion,
+                "Could not save the version. Your changes are still in this browser.",
+              )
+            }
+            disabled={busy}
+          >
+            Save as a version
+          </button>
+        )}
+        <button type="button" className={secondary} onClick={discard} disabled={busy}>
+          Discard my changes
         </button>
       </div>
 
-      <p className="text-xs text-text-muted text-center">
-        Choosing "Keep server version" will discard your offline changes.
+      {error && (
+        <p role="alert" className="text-center text-sm text-error">
+          {error}
+        </p>
+      )}
+      <p className="text-center text-xs text-text-muted">
+        Recovering adds them to the board as it is now, and keeps what others did.
       </p>
     </Dialog>
   );

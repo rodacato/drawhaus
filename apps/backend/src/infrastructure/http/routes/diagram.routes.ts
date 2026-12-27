@@ -5,6 +5,7 @@ import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
 import type { SearchDiagramsUseCase } from "../../../application/use-cases/diagrams/search-diagrams";
 import type { UpdateDiagramUseCase } from "../../../application/use-cases/diagrams/update-diagram";
+import type { SaveSceneUseCase } from "../../../application/use-cases/realtime/save-scene";
 import type { DeleteDiagramUseCase } from "../../../application/use-cases/diagrams/delete-diagram";
 import type { UpdateThumbnailUseCase } from "../../../application/use-cases/diagrams/update-thumbnail";
 import type { ToggleStarUseCase } from "../../../application/use-cases/diagrams/toggle-star";
@@ -17,6 +18,7 @@ import { validate, validateParams, validateQuery } from "../middleware/validate"
 // The cost of a search grows with the length of both the query and the text on the boards.
 const searchQuery = z.object({ q: z.string().trim().min(1).max(200) });
 const uuidParams = z.object({ id: z.uuid() });
+import { ForbiddenError } from "../../../domain/errors";
 import type { SeenDiagram } from "../../../domain/entities/diagram";
 import type { Tag } from "../../../domain/entities/tag";
 import type { SnapshotRepository } from "../../../domain/ports/snapshot-repository";
@@ -39,6 +41,14 @@ const patchSchema = z
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field is required",
   });
+
+// The payload of the socket's save-scene, without the room.
+const saveSceneSchema = z.object({
+  sceneId: z.uuid().nullish(),
+  elements: z.array(z.unknown()),
+  appState: z.record(z.string(), z.unknown()),
+  revision: z.number().int().nonnegative().nullish(),
+});
 
 const moveSchema = z.object({
   folderId: z.uuid().nullable(),
@@ -70,6 +80,7 @@ export function createDiagramRoutes(
     list: ListDiagramsUseCase;
     search: SearchDiagramsUseCase;
     update: UpdateDiagramUseCase;
+    saveScene: SaveSceneUseCase;
     updateThumbnail: UpdateThumbnailUseCase;
     delete: DeleteDiagramUseCase;
     toggleStar: ToggleStarUseCase;
@@ -217,6 +228,28 @@ export function createDiagramRoutes(
         req.body,
       );
       return res.json({ diagram: formatDiagram(diagram) });
+    }),
+  );
+
+  // A save from an open board whose socket is not in the room (ADR-037).
+  router.post(
+    "/:id/scene",
+    validateParams(uuidParams),
+    validate(saveSceneSchema),
+    asyncRoute(async (req, res) => {
+      const { revision, ...copy } = req.body as z.infer<typeof saveSceneSchema>;
+      try {
+        const { status } = await useCases.saveScene.executeOutsideRoom(
+          String(req.params.id),
+          req.authUser.id,
+          { ...copy, revision: revision ?? undefined },
+        );
+        if (status === "saved") return res.json({ ok: true });
+        return res.status(status === "stale" ? 409 : 404).json({ ok: false, reason: status });
+      } catch (error: unknown) {
+        if (!(error instanceof ForbiddenError)) throw error;
+        return res.status(403).json({ ok: false, reason: "forbidden" });
+      }
     }),
   );
 

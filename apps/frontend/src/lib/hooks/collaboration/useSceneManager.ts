@@ -21,11 +21,16 @@ export interface UseSceneManagerParams {
   pendingSceneRef: React.MutableRefObject<{ elements: unknown[] } | null>;
   onConflict?: (conflictIds: string[], fromUserId: string) => void;
   onRemoteDelete?: (deletedIds: string[], fromUserId: string) => void;
-  onEditsReplaced?: (discardedIds: string[]) => void;
+  /** `elements` are the discarded edits themselves, except for what was removed for good. */
+  onEditsReplaced?: (discardedIds: string[], elements: unknown[], server: unknown[]) => void;
+  /** After the canvas shows a scene of the server. */
+  onServerScene?: (server: unknown[]) => void;
 }
 
 export interface UseSceneManagerReturn {
   activeSceneId: string | null;
+  /** What the server sent when the board opened, once the canvas shows it. */
+  firstScene: unknown[] | null;
 }
 
 /** The copies a merge took from the room rather than kept from the local scene. */
@@ -44,9 +49,18 @@ export function useSceneManager({
   onConflict,
   onRemoteDelete,
   onEditsReplaced,
+  onServerScene,
 }: UseSceneManagerParams): UseSceneManagerReturn {
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
-  const editsReplaced = useEffectEvent((ids: string[]) => onEditsReplaced?.(ids));
+  const [firstScene, setFirstScene] = useState<unknown[] | null>(null);
+  const editsReplaced = useEffectEvent(
+    (ids: Set<string>, canvas: readonly unknown[], server: unknown[]) => {
+      if (ids.size === 0) return;
+      const edits = (canvas as readonly { id: string }[]).filter(({ id }) => ids.has(id));
+      onEditsReplaced?.([...ids], edits, server);
+    },
+  );
+  const serverScene = useEffectEvent((server: unknown[]) => onServerScene?.(server));
   const conflict = useEffectEvent((ids: string[], fromUserId: string) =>
     onConflict?.(ids, fromUserId),
   );
@@ -88,7 +102,7 @@ export function useSceneManager({
         const next = edits.findIndex((edit) => edit.baseRevision === sync.revision);
         if (next >= 0) {
           const missed = edits.slice(next);
-          const edited = sync.editedIds(current);
+          const edited = sync.unconfirmedIds(current);
           const removedIds = missed.flatMap((edit) => edit.removedIds);
           const lostIds = removedIds.filter((id) => edited.has(id));
           // What was deleted here and is not saved yet must not come back.
@@ -98,16 +112,16 @@ export function useSceneManager({
           );
           const scene = mergeSceneEdits(current, kept, missed);
           sync.reset(serverElements, revision ?? null);
-          if (lostIds.length > 0) editsReplaced(lostIds);
+          editsReplaced(new Set(lostIds), current, elements);
           if (api) applyRemoteScene(api, { elements: scene });
           else pendingSceneRef.current = { elements: scene };
           return;
         }
         const replaced = sync.isReplacedBy(revision);
-        const discardedIds = replaced ? sync.editedIds(current) : null;
+        const discardedIds = replaced ? sync.unconfirmedIds(current) : new Set<string>();
         const localEdits = replaced ? [] : sync.localEdits(current);
         sync.reset(serverElements, revision ?? null);
-        if (discardedIds?.size) editsReplaced([...discardedIds]);
+        editsReplaced(discardedIds, current, elements);
         const scene =
           localEdits.length > 0 ? mergeElements(localEdits, serverElements) : serverElements;
         if (!api) {
@@ -119,7 +133,11 @@ export function useSceneManager({
 
       restoreElements(elements)
         .then(apply)
-        .catch(() => apply(elements)); // fallback: apply raw if import fails
+        .catch(() => apply(elements)) // fallback: apply raw if import fails
+        .finally(() => {
+          serverScene(elements);
+          setFirstScene((first) => first ?? elements);
+        });
     };
 
     const handleSceneUpdated = ({
@@ -155,7 +173,7 @@ export function useSceneManager({
       const api = excalidrawApiRef.current;
       if (fromSocketId === socket.id || !api || sync.isStale(revision)) return;
       const local = api.getSceneElementsIncludingDeleted();
-      const edited = sync.editedIds(local);
+      const edited = sync.unconfirmedIds(local);
       const { elements, conflictIds, deletedIds } = mergeDelta(local, changed, removedIds, edited);
       applyLiveChange(api, elements, fromUserId);
       sync.markShared(takenFrom(elements, changed));
@@ -176,5 +194,5 @@ export function useSceneManager({
     };
   }, [socketGeneration, socketRef, excalidrawApiRef, pendingSceneRef, sync]);
 
-  return { activeSceneId };
+  return { activeSceneId, firstScene };
 }

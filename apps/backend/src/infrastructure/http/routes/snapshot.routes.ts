@@ -16,6 +16,9 @@ const snapshotParams = z.object({ diagramId: z.uuid(), snapshotId: z.uuid() });
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
+  // What a browser has and could not save; without them it is the scene on the server.
+  elements: z.array(z.unknown()).optional(),
+  appState: z.record(z.string(), z.unknown()).optional(),
 });
 
 const renameSchema = z.object({
@@ -54,10 +57,12 @@ export function createSnapshotRoutes(
     validate(createSchema),
     asyncRoute(async (req, res) => {
       const diagramId = String(req.params.diagramId);
+      const { name, ...content } = req.body as z.infer<typeof createSchema>;
       const snapshot = await useCases.create.createManual(
         diagramId,
         req.authUser.id,
-        req.body.name,
+        name,
+        content,
       );
       notifier?.snapshotCreated({ diagramId, snapshot });
       return res.status(201).json({ snapshot: formatSnapshot(snapshot) });

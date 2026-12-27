@@ -6,6 +6,40 @@ export const api = axios.create({
   withCredentials: true,
 });
 
+const PAGE_USER = "X-Page-User";
+let pageUserId: string | null = null;
+
+/** The cookie is the browser's, so each write also says who the page belongs to. */
+export function setPageUser(userId: string | null): void {
+  pageUserId = userId;
+}
+
+/** For what can still be on its way when somebody else signs in on this page. */
+export const sentBy = (userId: string | null | undefined) =>
+  userId ? { headers: { [PAGE_USER]: userId } } : {};
+
+api.interceptors.request.use((config) => {
+  if (pageUserId && config.method !== "get" && !config.headers.has(PAGE_USER)) {
+    config.headers.set(PAGE_USER, pageUserId);
+  }
+  return config;
+});
+
+export const isOtherPerson = (error: unknown): boolean =>
+  (error as { response?: { data?: { reason?: string } } }).response?.data?.reason ===
+  "other-person";
+
+type OtherPersonListener = (refusedUserId: string) => void;
+const otherPersonListeners = new Set<OtherPersonListener>();
+
+/** A write of `refusedUserId` was refused, because this browser has somebody else's session. */
+export function onOtherPerson(listener: OtherPersonListener): () => void {
+  otherPersonListeners.add(listener);
+  return () => {
+    otherPersonListeners.delete(listener);
+  };
+}
+
 type UnauthorizedListener = () => void;
 
 const unauthorizedListeners = new Set<UnauthorizedListener>();
@@ -45,6 +79,10 @@ api.interceptors.response.use(
       return Promise.reject(err);
     }
     if (isMaintenance(err)) reportMaintenance();
+    if (isOtherPerson(err)) {
+      const refused = String(err.config?.headers?.get(PAGE_USER));
+      otherPersonListeners.forEach((listener) => listener(refused));
+    }
     if (err.response?.status === 401) {
       unauthorizedListeners.forEach((listener) => listener());
     }

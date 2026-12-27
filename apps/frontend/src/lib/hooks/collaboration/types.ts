@@ -1,10 +1,11 @@
 import type { SaveState, ConnectionState, ExcalidrawApi, PresenceUserWithSelf } from "@/lib/types";
 import type { BoardFiles } from "@/lib/board-files";
+import type { Recovery } from "./useRecovery";
 import type { ExcalidrawProps } from "@excalidraw/excalidraw/types";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 
 export type JoinMode =
-  | { type: "authenticated"; roomId: string }
+  | { type: "authenticated"; roomId: string; /** Who opened the page. */ userId: string }
   | { type: "guest"; shareToken: string; guestName: string };
 
 export type CollaborationOptions = {
@@ -17,6 +18,9 @@ export type CollaborationOptions = {
   onRemoteDelete?: RemoteDeleteCallback;
   onEditsReplaced?: EditsReplacedCallback;
   onImageRefused?: () => void;
+  onCopyRefused?: () => void;
+  /** `kept` when this browser has what the board could not save. */
+  onTooLarge?: (kept: boolean) => void;
 };
 
 export type LockHolderInfo = { userId: string; userName: string };
@@ -38,6 +42,8 @@ export type CollaborationState = {
   initialData: { elements: unknown[]; appState: Record<string, unknown> };
   /** From the role the room join granted; false until the join answers. */
   canEdit: boolean;
+  /** The page sends nothing more until it is loaded again. */
+  stopped: boolean;
   viewModeEnabled: boolean;
   saveLabel: string;
   saveColor: string;
@@ -47,6 +53,7 @@ export type CollaborationState = {
   flushSave: () => Promise<boolean>;
   excalidrawApiRef: React.MutableRefObject<ExcalidrawApi | null>;
   boardFiles: BoardFiles;
+  recovery: Recovery;
   socketRef: React.MutableRefObject<import("socket.io-client").Socket | null>;
   onExcalidrawApi: (api: ExcalidrawApi | null) => void;
   editorPresence: Pick<

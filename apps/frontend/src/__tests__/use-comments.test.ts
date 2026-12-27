@@ -252,44 +252,57 @@ describe("useComments", () => {
     expect(result.current.threads.map((t) => t.id)).toEqual(["th2"]);
   });
 
-  test("createThread emits over the socket and skips the REST call when connected", async () => {
+  test("createThread posts over REST with the socket connected, and shows the thread once", async () => {
     const socket = createMockSocket();
-    const createSpy = vi.spyOn(commentsApi, "create");
+    const thread = makeThread({ id: "new", sceneId: "s1" });
+    const createSpy = vi.spyOn(commentsApi, "create").mockImplementation(async () => {
+      // The room can hear of it before the answer arrives.
+      triggerSocketEvent(socket, "comment-created", { roomId: "d1", thread });
+      return { thread } as never;
+    });
     const { result } = await renderLoaded({ socket, sceneId: "s1" });
 
-    await act(async () => {
-      await result.current.createThread("el9", "hello");
-    });
-    expect(socket.emit).toHaveBeenCalledWith("comment-create", {
-      roomId: "d1",
+    await act(() => result.current.createThread("el9", "hello"));
+
+    expect(createSpy).toHaveBeenCalledWith("d1", {
       elementId: "el9",
       body: "hello",
       sceneId: "s1",
     });
-    expect(createSpy).not.toHaveBeenCalled();
+    expect(socket.emit).not.toHaveBeenCalled();
+    expect(result.current.threads.map((t) => t.id)).toEqual(["new"]);
   });
 
-  test("createThread falls back to REST and appends the thread when no socket", async () => {
-    const createSpy = vi
-      .spyOn(commentsApi, "create")
-      .mockResolvedValue({ thread: makeThread({ id: "rest" }) } as never);
-    const { result } = await renderLoaded({ socket: null });
+  test("a comment that could not be posted fails, so the panel keeps its text", async () => {
+    vi.spyOn(commentsApi, "create").mockRejectedValue(new Error("offline"));
+    const { result } = await renderLoaded({ socket: createMockSocket({ connected: false }) });
 
-    await act(async () => {
-      await result.current.createThread("el1", "hi");
-    });
-    expect(createSpy).toHaveBeenCalledWith("d1", { elementId: "el1", body: "hi", sceneId: null });
-    expect(result.current.threads.map((t) => t.id)).toContain("rest");
+    await expect(result.current.createThread("el1", "hi")).rejects.toThrow("offline");
+    expect(result.current.threads).toEqual([]);
   });
 
-  test("addReply falls back to REST and appends the reply when no socket", async () => {
+  test("comments load again each time the board is back in its room", async () => {
+    const socket = createMockSocket();
+    const { result } = await renderLoaded({ socket });
+    act(() => triggerSocketEvent(socket, "room-joined", { roomId: "d1" }));
+    expect(commentsApi.list).toHaveBeenCalledTimes(1);
+
+    vi.mocked(commentsApi.list).mockResolvedValue({
+      threads: [makeThread({ id: "meanwhile" })],
+    } as never);
+    act(() => triggerSocketEvent(socket, "room-joined", { roomId: "d1" }));
+
+    await waitFor(() => expect(result.current.threads.map((t) => t.id)).toEqual(["meanwhile"]));
+  });
+
+  test("addReply goes over REST and appends the reply", async () => {
     vi.spyOn(commentsApi, "list").mockResolvedValue({
       threads: [makeThread({ id: "th1" })],
     } as never);
     const replySpy = vi
       .spyOn(commentsApi, "reply")
       .mockResolvedValue({ reply: makeReply({ id: "r9" }) } as never);
-    const { result } = render({ socket: null });
+    const { result } = render({ socket: createMockSocket() });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -299,12 +312,12 @@ describe("useComments", () => {
     expect(result.current.threads[0].replies.map((r) => r.id)).toEqual(["r9"]);
   });
 
-  test("resolveThread falls back to REST and patches resolved state when no socket", async () => {
+  test("resolveThread goes over REST and patches resolved state", async () => {
     vi.spyOn(commentsApi, "list").mockResolvedValue({
       threads: [makeThread({ id: "th1" })],
     } as never);
     const resolveSpy = vi.spyOn(commentsApi, "resolve").mockResolvedValue({} as never);
-    const { result } = render({ socket: null });
+    const { result } = render({ socket: createMockSocket() });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {
@@ -314,12 +327,12 @@ describe("useComments", () => {
     expect(result.current.threads[0].resolved).toBe(true);
   });
 
-  test("deleteThread falls back to REST and removes the thread when no socket", async () => {
+  test("deleteThread goes over REST and removes the thread", async () => {
     vi.spyOn(commentsApi, "list").mockResolvedValue({
       threads: [makeThread({ id: "th1" })],
     } as never);
     const deleteSpy = vi.spyOn(commentsApi, "delete").mockResolvedValue({} as never);
-    const { result } = render({ socket: null });
+    const { result } = render({ socket: createMockSocket() });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     await act(async () => {

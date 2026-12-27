@@ -13,6 +13,7 @@ export type SavedMark = { readonly ids: readonly string[]; readonly baseline: nu
 export class SceneSync {
   private readonly shared = new Map<string, number>();
   private readonly unsaved = new Set<string>();
+  private readonly saving = new Set<SavedMark>();
   // Until the server's scene arrives there is no baseline, so nothing counts as a local edit.
   private ready = false;
 
@@ -33,6 +34,7 @@ export class SceneSync {
   reset(elements: readonly unknown[], revision: number | null = null): void {
     this.shared.clear();
     this.unsaved.clear();
+    this.saving.clear();
     this.ready = true;
     this.currentRevision = revision;
     this.baseline += 1;
@@ -47,11 +49,6 @@ export class SceneSync {
   /** A payload tagged with an older revision was computed before a replace applied here. */
   isStale(revision: number | null | undefined): boolean {
     return revision != null && this.currentRevision !== null && revision < this.currentRevision;
-  }
-
-  /** A REST save replaced the scene under a revision this client never learns. */
-  forgetRevision(): void {
-    this.currentRevision = null;
   }
 
   /** Elements the room already has, such as a teammate's change that was just applied. */
@@ -78,9 +75,16 @@ export class SceneSync {
     return ids;
   }
 
-  /** The elements that carry such edits. */
+  /** Such edits, and those of a save that nobody has confirmed. */
+  unconfirmedIds(elements: readonly unknown[]): Set<string> {
+    const ids = this.editedIds(elements);
+    for (const save of this.saving) save.ids.forEach((id) => ids.add(id));
+    return ids;
+  }
+
+  /** The elements that carry them. */
   localEdits<T>(elements: readonly T[]): T[] {
-    const edited = this.editedIds(elements);
+    const edited = this.unconfirmedIds(elements);
     return elements.filter((el) => edited.has((el as Versioned).id ?? ""));
   }
 
@@ -120,16 +124,34 @@ export class SceneSync {
     return this.unsaved.size > 0;
   }
 
-  /** A save carrying the whole current scene is on its way. */
+  isSaving(): boolean {
+    return this.saving.size > 0;
+  }
+
+  /** A save with the whole scene is on its way, so it also has the edits of the ones before it. */
   markSaved(): SavedMark {
-    const ids = [...this.unsaved];
+    const ids = new Set(this.unsaved);
+    for (const earlier of this.saving) earlier.ids.forEach((id) => ids.add(id));
     this.unsaved.clear();
-    return { ids, baseline: this.baseline };
+    const mark = { ids: [...ids], baseline: this.baseline };
+    this.saving.add(mark);
+    return mark;
+  }
+
+  /** False when the scene of the server came after the save, and so decides what is unsaved. */
+  isCurrent(mark: SavedMark): boolean {
+    return mark.baseline === this.baseline;
+  }
+
+  /** The server has it, or a later save has the same edits. */
+  settle(mark: SavedMark): void {
+    this.saving.delete(mark);
   }
 
   /** The save failed: its edits are unsaved again, unless a replace has since reset the baseline. */
   restoreUnsaved(mark: SavedMark): void {
-    if (mark.baseline !== this.baseline) return;
+    this.settle(mark);
+    if (!this.isCurrent(mark)) return;
     for (const id of mark.ids) this.unsaved.add(id);
   }
 }

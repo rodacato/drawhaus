@@ -16,6 +16,7 @@ import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/creat
 import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diagram";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
+import { SaveSceneUseCase } from "../../application/use-cases/realtime/save-scene";
 import { DeleteDiagramUseCase } from "../../application/use-cases/diagrams/delete-diagram";
 import { SearchDiagramsUseCase } from "../../application/use-cases/diagrams/search-diagrams";
 import { UpdateThumbnailUseCase } from "../../application/use-cases/diagrams/update-thumbnail";
@@ -30,6 +31,7 @@ import { InMemorySessionRepository } from "../fakes/in-memory-session-repository
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
 import { InMemoryBoardFileRepository } from "../fakes/in-memory-board-file-repository";
 import { InMemoryFolderRepository } from "../fakes/in-memory-folder-repository";
+import { InMemoryShareRepository } from "../fakes/in-memory-share-repository";
 import { FakeHasher } from "../fakes/fake-hasher";
 import { InMemoryInvitationRepository } from "../fakes/in-memory-invitation-repository";
 import { InMemoryPasswordResetRepository } from "../fakes/in-memory-password-reset-repository";
@@ -47,11 +49,13 @@ import { FakeOAuthProvider } from "../fakes/fake-oauth-provider";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 
 let diagrams: InMemoryDiagramRepository;
+let boardNotifier: FakeRealtimeNotifier;
 
 function createApp() {
   const users = new InMemoryUserRepository();
   const sessions = new InMemorySessionRepository(() => users.store);
   diagrams = new InMemoryDiagramRepository();
+  boardNotifier = new FakeRealtimeNotifier();
   const hasher = new FakeHasher();
 
   const getCurrentUser = new GetCurrentUserUseCase(sessions);
@@ -134,6 +138,13 @@ function createApp() {
         list: new ListDiagramsUseCase(diagrams),
         search: new SearchDiagramsUseCase(diagrams),
         update: new UpdateDiagramUseCase(diagrams, diagrams.scenes),
+        saveScene: new SaveSceneUseCase(
+          diagrams.scenes,
+          diagrams,
+          new InMemoryShareRepository(),
+          undefined,
+          boardNotifier,
+        ),
         updateThumbnail: new UpdateThumbnailUseCase(diagrams),
         delete: new DeleteDiagramUseCase(diagrams, workspaces, new FakeRealtimeNotifier()),
         toggleStar: new ToggleStarUseCase(diagrams),
@@ -493,4 +504,95 @@ test("create diagram with all optional fields", async () => {
     .set("Cookie", cookie)
     .send({ title: "Full", elements: [{ id: "e1" }], appState: { theme: "dark" } });
   assert.equal(res.status, 201);
+});
+
+async function boardOf(app: express.Express, email: string) {
+  const cookie = await registerAndGetCookie(app, email);
+  const created = await request(app)
+    .post("/api/diagrams")
+    .set("Cookie", cookie)
+    .send({ title: "Board" });
+  const diagramId = created.body.diagram.id as string;
+  const scene = await diagrams.scenes.create({
+    diagramId,
+    name: "Scene 1",
+    sortOrder: 0,
+    elements: [{ id: "teammate", version: 1 }],
+  });
+  const save = (body: object, as = cookie) =>
+    request(app).post(`/api/diagrams/${diagramId}/scene`).set("Cookie", as).send(body);
+  return { diagramId, scene, save };
+}
+
+const mine = { elements: [{ id: "mine", version: 1 }], appState: {} };
+
+test("a save outside the room keeps what others saved and tells the room as a merge", async () => {
+  const { diagramId, scene, save } = await boardOf(createApp(), "merge@example.com");
+
+  const res = await save({ ...mine, sceneId: scene.id, revision: 0 });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { ok: true });
+  const [stored] = await diagrams.scenes.findByDiagram(diagramId);
+  const ids = (stored.elements as { id: string }[]).map(({ id }) => id);
+  assert.deepEqual(new Set(ids), new Set(["mine", "teammate"]));
+  assert.equal(stored.revision, 0);
+  assert.deepEqual(boardNotifier.scenesReplaced, []);
+  assert.equal(boardNotifier.scenesMerged.length, 1);
+  assert.deepEqual(boardNotifier.scenesMerged[0].elements, mine.elements);
+  assert.equal(boardNotifier.scenesMerged[0].revision, 0);
+});
+
+test("a save from the page of somebody else, who had this browser before, is refused", async () => {
+  const { diagramId, save } = await boardOf(createApp(), "samebrowser@example.com");
+
+  const res = await save(mine).set("X-Page-User", "who-opened-the-page");
+
+  assert.equal(res.status, 409);
+  assert.equal(res.body.reason, "other-person");
+  assert.match(res.body.error, /Somebody else signed in/);
+  const [stored] = await diagrams.scenes.findByDiagram(diagramId);
+  assert.deepEqual(stored.elements, [{ id: "teammate", version: 1 }]);
+});
+
+test("a save outside the room without a scene id goes to the board's first scene", async () => {
+  const { diagramId, save } = await boardOf(createApp(), "firstscene@example.com");
+
+  assert.equal((await save({ ...mine, sceneId: null, revision: null })).status, 200);
+
+  const [stored] = await diagrams.scenes.findByDiagram(diagramId);
+  assert.equal(stored.elements.length, 2);
+});
+
+test("a save outside the room on a replaced scene is refused and announces nothing", async () => {
+  const { diagramId, scene, save } = await boardOf(createApp(), "stale@example.com");
+  await diagrams.scenes.updateScene(scene.id, [{ id: "restored", version: 1 }], {});
+
+  const res = await save({ ...mine, revision: 0 });
+
+  assert.equal(res.status, 409);
+  assert.deepEqual(res.body, { ok: false, reason: "stale" });
+  const [stored] = await diagrams.scenes.findByDiagram(diagramId);
+  assert.deepEqual(stored.elements, [{ id: "restored", version: 1 }]);
+  assert.deepEqual(boardNotifier.scenesMerged, []);
+});
+
+test("a save outside the room needs edit access, a scene of the board and a valid body", async () => {
+  const app = createApp();
+  const { diagramId, scene, save } = await boardOf(app, "rules@example.com");
+  const stranger = await registerAndGetCookie(app, "stranger@example.com");
+
+  const forbidden = await save(mine, stranger);
+  assert.equal(forbidden.status, 403);
+  assert.deepEqual(forbidden.body, { ok: false, reason: "forbidden" });
+  const foreign = await save({ ...mine, sceneId: "11111111-1111-4111-8111-111111111111" });
+  assert.equal(foreign.status, 404);
+  assert.deepEqual(foreign.body, { ok: false, reason: "no-scene" });
+  assert.equal((await save({ elements: "all", appState: {} })).status, 400);
+  assert.equal((await save({ ...mine, revision: -1 })).status, 400);
+  const signedOut = await request(app).post(`/api/diagrams/${diagramId}/scene`).send(mine);
+  assert.equal(signedOut.status, 401);
+  assert.deepEqual((await diagrams.scenes.findById(scene.id))!.elements, [
+    { id: "teammate", version: 1 },
+  ]);
 });

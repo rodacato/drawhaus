@@ -327,6 +327,7 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 | `POST`   | `/api/diagrams`               | Create diagram (default: personal space)   |
 | `GET`    | `/api/diagrams/:id`           | Get diagram                                |
 | `PATCH`  | `/api/diagrams/:id`           | Update diagram                             |
+| `POST`   | `/api/diagrams/:id/scene`     | Merge a save from an open board            |
 | `DELETE` | `/api/diagrams/:id`           | Move diagram to the trash                  |
 | `PUT`    | `/api/diagrams/:id/thumbnail` | Update thumbnail                           |
 | `POST`   | `/api/diagrams/:id/move`      | Move to folder                             |
@@ -426,14 +427,14 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 
 ### Snapshots
 
-| Method   | Endpoint                                          | Description                                   |
-| -------- | ------------------------------------------------- | --------------------------------------------- |
-| `GET`    | `/api/diagrams/:id/snapshots`                     | List snapshots (metadata only)                |
-| `POST`   | `/api/diagrams/:id/snapshots`                     | Create snapshot (manual trigger, edit access) |
-| `GET`    | `/api/diagrams/:id/snapshots/:snapshotId`         | Get full snapshot (with elements)             |
-| `POST`   | `/api/diagrams/:id/snapshots/:snapshotId/restore` | Restore snapshot (creates pre-restore backup) |
-| `PATCH`  | `/api/diagrams/:id/snapshots/:snapshotId`         | Rename snapshot                               |
-| `DELETE` | `/api/diagrams/:id/snapshots/:snapshotId`         | Delete snapshot                               |
+| Method   | Endpoint                                          | Description                                                           |
+| -------- | ------------------------------------------------- | --------------------------------------------------------------------- |
+| `GET`    | `/api/diagrams/:id/snapshots`                     | List snapshots (metadata only)                                        |
+| `POST`   | `/api/diagrams/:id/snapshots`                     | Create snapshot of the scene, or of the `elements` sent (edit access) |
+| `GET`    | `/api/diagrams/:id/snapshots/:snapshotId`         | Get full snapshot (with elements)                                     |
+| `POST`   | `/api/diagrams/:id/snapshots/:snapshotId/restore` | Restore snapshot (creates pre-restore backup)                         |
+| `PATCH`  | `/api/diagrams/:id/snapshots/:snapshotId`         | Rename snapshot                                                       |
+| `DELETE` | `/api/diagrams/:id/snapshots/:snapshotId`         | Delete snapshot                                                       |
 
 ### Diagrams — Transfer
 

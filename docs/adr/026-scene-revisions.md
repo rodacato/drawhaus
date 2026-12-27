@@ -68,6 +68,8 @@ could not tell a current save from a stale one.
 - The REST save fallback (socket down) goes through the same PATCH, so it bumps a revision the
   client never sees. The client forgets its revision after that save and rebases on reconnect
   rather than discarding its work.
+  **Update:** [ADR-037](037-merged-rest-save.md) replaces that fallback with a merged REST save,
+  which is checked against the revision and does not move it.
 - One migration adds a column with a default; nothing needs backfilling, because 0 is a correct
   starting revision for every existing scene.
 - Amended on 2026-12-25: a write that changes a part of the scene (the MCP tool `edit`) also bumps

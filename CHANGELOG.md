@@ -28,6 +28,16 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **A paused webhook stops at once.** Its pending retries were still sent. They now show as failed, with the reason.
 - **Any emoji fits as the icon of a workspace,** and invitation emails show `&` and quotes correctly in the subject.
 - **Public API and MCP.** `POST /v1/diagrams` keeps an `appState` sent without elements, the log of requests saves which endpoint was called, and `find` says when a workspace has no diagrams yet.
+- **A board without a connection no longer erases what others saved.** Its changes are merged with theirs. It reconnects by itself, however long the cut, and at once when the network is back or you return to the tab.
+- **Unsaved work survives.** Going Back right after drawing keeps the drawing, and closing the tab with unsaved changes asks first. After a reload or a lost network, the board offers to recover them, save them as a version or discard them. The same happens when a diagram is replaced while you have unsaved changes.
+- **Logging out leaves no unsaved work of yours in the browser.** It asks first if something could not be saved.
+- **Comments are not lost when the connection fails.** You are told when one could not be sent, and new ones load after a reconnect.
+- **The board says the truth about saving.** "Saved" no longer shows while newer changes wait, the connection badge uses plain words, and an image added without a connection keeps trying to upload instead of being reported as too large.
+- **Following somebody ends exactly where they stop.**
+- **Boards work on networks that block WebSocket**, also for guests.
+- **People who share an address no longer use up each other's limit** for saves and comments.
+- **A page never writes as somebody else who signed in on the same browser.** That includes comments and images. An open board asks to reload.
+- **A board that is too large to save says so.** Before, it lost its connection again and again. Undoing the last change is enough to save again.
 - **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password. A request to reset a password answers before the email is sent, and a failure to send it is in the server log.
 
 ### Removed
