@@ -7,6 +7,7 @@ import { explainFailure } from "@/lib/api-error";
 import { ui } from "@/lib/ui";
 
 type TemplatesViewProps = {
+  readonly workspaceId: string | null;
   readonly onStatusMessage: (msg: string, type?: "success" | "error") => void;
 };
 
@@ -18,7 +19,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   general: "bg-selection text-text-secondary",
 };
 
-export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
+export function TemplatesView({ workspaceId, onStatusMessage }: TemplatesViewProps) {
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<TemplateDTO[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -55,7 +56,10 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
 
   async function handleUse(template: TemplateDTO) {
     try {
-      const res = await templatesApi.use(template.id, { title: template.title });
+      const res = await templatesApi.use(template.id, {
+        title: template.title,
+        workspaceId: workspaceId ?? undefined,
+      });
       const diagram = res.diagram ?? res;
       navigate(`/board/${diagram.id}`);
     } catch (err) {

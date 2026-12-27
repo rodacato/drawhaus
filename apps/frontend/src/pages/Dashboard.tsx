@@ -214,7 +214,9 @@ export function Dashboard() {
           </div>
 
           {data.isTrash && <TrashView onRestored={data.loadData} />}
-          {data.isTemplates && <TemplatesView onStatusMessage={toast} />}
+          {data.isTemplates && (
+            <TemplatesView workspaceId={data.activeWorkspaceId} onStatusMessage={toast} />
+          )}
           {!data.isTrash && !data.isTemplates && (
             <>
               {data.isWorkspaceView && (
