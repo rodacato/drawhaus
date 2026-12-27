@@ -1,6 +1,10 @@
 import crypto from "crypto";
 import type { SnapshotRepository } from "../../domain/ports/snapshot-repository";
-import type { DiagramSnapshot, SnapshotTrigger } from "../../domain/entities/diagram-snapshot";
+import {
+  isNamedByPerson,
+  type DiagramSnapshot,
+  type SnapshotTrigger,
+} from "../../domain/entities/diagram-snapshot";
 import { assertUuidColumn } from "./pg-uuid";
 
 export class InMemorySnapshotRepository implements SnapshotRepository {
@@ -49,6 +53,7 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
     const snapshot = this.store.find((s) => s.id === id);
     if (!snapshot) return null;
     snapshot.name = name;
+    if (snapshot.trigger === "restore") snapshot.trigger = "manual";
     return snapshot;
   }
 
@@ -64,13 +69,13 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
   }
 
   async countNamed(diagramId: string): Promise<number> {
-    return this.store.filter((s) => s.diagramId === diagramId && s.name !== null).length;
+    return this.store.filter((s) => s.diagramId === diagramId && isNamedByPerson(s)).length;
   }
 
   async countNamedBatch(diagramIds: string[]): Promise<Map<string, number>> {
     const map = new Map<string, number>();
     for (const id of diagramIds) {
-      const count = this.store.filter((s) => s.diagramId === id && s.name !== null).length;
+      const count = this.store.filter((s) => s.diagramId === id && isNamedByPerson(s)).length;
       if (count > 0) map.set(id, count);
     }
     return map;

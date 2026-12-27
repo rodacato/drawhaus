@@ -15,6 +15,11 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+/** A line break in a subject could start another header of the email. */
+function singleLine(value: string): string {
+  return value.replace(/[\p{Cc}\u2028\u2029]+/gu, " ");
+}
+
 export class ResendEmailService implements EmailService {
   private readonly configProvider: ConfigProvider | null;
 
@@ -43,7 +48,7 @@ export class ResendEmailService implements EmailService {
     const inviteUrl = `${config.frontendUrl}/invite/${inviteToken}`;
     const safeInviter = escapeHtml(inviterName);
     const safeInstance = escapeHtml(instanceName);
-    const subject = `You've been invited to ${safeInstance}`;
+    const subject = `You've been invited to ${instanceName}`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 0;">
         <h2 style="color: #0f172a; margin-bottom: 8px;">You're invited!</h2>
@@ -73,7 +78,7 @@ export class ResendEmailService implements EmailService {
     const inviteUrl = `${config.frontendUrl}/workspace-invite/${inviteToken}`;
     const safeInviter = escapeHtml(inviterName);
     const safeWorkspace = escapeHtml(workspaceName);
-    const subject = `You've been invited to the "${safeWorkspace}" workspace`;
+    const subject = `You've been invited to the "${workspaceName}" workspace`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 0;">
         <h2 style="color: #0f172a; margin-bottom: 8px;">Workspace Invitation</h2>
@@ -117,7 +122,13 @@ export class ResendEmailService implements EmailService {
     await this.send(to, subject, html, resetUrl);
   }
 
-  private async send(to: string, subject: string, html: string, actionUrl: string): Promise<void> {
+  private async send(
+    to: string,
+    rawSubject: string,
+    html: string,
+    actionUrl: string,
+  ): Promise<void> {
+    const subject = singleLine(rawSubject);
     const resend = await this.getResend();
     if (!resend) {
       logger.info(

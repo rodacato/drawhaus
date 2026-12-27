@@ -17,7 +17,7 @@ import { validate, validateParams, validateQuery } from "../middleware/validate"
 // The cost of a search grows with the length of both the query and the text on the boards.
 const searchQuery = z.object({ q: z.string().trim().min(1).max(200) });
 const uuidParams = z.object({ id: z.uuid() });
-import type { Diagram } from "../../../domain/entities/diagram";
+import type { SeenDiagram } from "../../../domain/entities/diagram";
 import type { Tag } from "../../../domain/entities/tag";
 import type { SnapshotRepository } from "../../../domain/ports/snapshot-repository";
 import type { TagRepository } from "../../../domain/ports/tag-repository";
@@ -45,7 +45,7 @@ const moveSchema = z.object({
   workspaceId: z.uuid().optional(),
 });
 
-function formatDiagram(d: Diagram, tags?: Tag[]) {
+function formatDiagram(d: SeenDiagram, tags?: Tag[]) {
   return {
     id: d.id,
     ownerId: d.ownerId,
@@ -150,7 +150,7 @@ export function createDiagramRoutes(
         elements: req.body.elements,
         appState: req.body.appState,
       });
-      return res.status(201).json({ diagram: formatDiagram(diagram) });
+      return res.status(201).json({ diagram: formatDiagram({ ...diagram, starred: false }) });
     }),
   );
 
@@ -202,7 +202,7 @@ export function createDiagramRoutes(
     validateParams(uuidParams),
     asyncRoute(async (req, res) => {
       const diagram = await useCases.duplicate.execute(String(req.params.id), req.authUser.id);
-      return res.status(201).json({ diagram: formatDiagram(diagram) });
+      return res.status(201).json({ diagram: formatDiagram({ ...diagram, starred: false }) });
     }),
   );
 

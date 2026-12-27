@@ -36,6 +36,11 @@ info:
       - `X-RateLimit-Remaining` — requests remaining
       - `X-RateLimit-Reset` — seconds until the window resets
 
+    ## Maintenance
+
+    While an admin has maintenance mode on, every endpoint except `/v1/health` answers `503` with a
+    `Retry-After` header, in seconds, and `"code": "maintenance"` in the body.
+
     ## Quickstart
 
     Create your first diagrams in 4 commands:

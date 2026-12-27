@@ -20,6 +20,7 @@ before(async () => {
     authenticateSocket: {
       execute: async () => ({ via: "share-link", shareToken: "t" }),
     } as never,
+    maintenance: unused,
     joinRoom: unused,
     joinRoomGuest: unused,
     saveScene: unused,
@@ -62,13 +63,11 @@ describe("socket payload limit", () => {
   it("accepts a scene larger than 1 MB, as the REST limit does", async () => {
     const socket = await client();
 
-    const ack = await socket
-      .timeout(5000)
-      .emitWithAck("save-scene", {
-        roomId: "r",
-        elements: sceneOfAbout(2 * 1024 * 1024),
-        appState: {},
-      });
+    const ack = await socket.timeout(5000).emitWithAck("save-scene", {
+      roomId: "r",
+      elements: sceneOfAbout(2 * 1024 * 1024),
+      appState: {},
+    });
 
     assert.deepEqual(ack, { ok: false, reason: "not-in-room" });
     assert.equal(socket.connected, true);

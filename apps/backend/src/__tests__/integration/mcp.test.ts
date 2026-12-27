@@ -418,6 +418,14 @@ describe("MCP", () => {
     assert.match((await call("find", { text: "nothing" })).text, /No diagram/);
   });
 
+  test("find without a text says that the workspace is empty, not that a search failed", async () => {
+    const { text, failed } = await call("find", {});
+
+    assert.equal(text, "The workspace has no diagrams yet.");
+    assert.equal(failed, false);
+    assert.ok(apiKeys.logs.length > 0 && apiKeys.logs.every(({ path }) => path === "/mcp"));
+  });
+
   test("a key reaches only its own workspace, even for diagrams of the same user", async () => {
     const other = await diagrams.create({
       ownerId: userId,

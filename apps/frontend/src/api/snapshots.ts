@@ -6,7 +6,7 @@ export type SnapshotMeta = {
   createdBy: string | null;
   createdByName: string | null;
   activeUsers: number;
-  trigger: "open" | "close" | "interval" | "manual";
+  trigger: "open" | "close" | "interval" | "manual" | "restore";
   name: string | null;
   createdAt: string;
 };

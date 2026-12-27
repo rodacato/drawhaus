@@ -1,5 +1,10 @@
 import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
-import type { Diagram, DiagramRole, TrashedDiagram } from "../../domain/entities/diagram";
+import type {
+  Diagram,
+  DiagramRole,
+  SeenDiagram,
+  TrashedDiagram,
+} from "../../domain/entities/diagram";
 import type { PoolClient } from "pg";
 import { pool, withTransaction } from "../db";
 
@@ -12,7 +17,6 @@ type DiagramRow = {
   elements: unknown[];
   app_state: Record<string, unknown>;
   thumbnail: string | null;
-  starred: boolean;
   created_via: string;
   created_at: string;
   updated_at: string;
@@ -25,7 +29,7 @@ type AccessRow = {
 };
 
 const COLS =
-  "id, owner_id, workspace_id, folder_id, title, elements, app_state, thumbnail, starred, created_via, created_at, updated_at";
+  "id, owner_id, workspace_id, folder_id, title, elements, app_state, thumbnail, created_via, created_at, updated_at";
 
 function toDomain(row: DiagramRow): Diagram {
   return {
@@ -37,11 +41,16 @@ function toDomain(row: DiagramRow): Diagram {
     elements: row.elements,
     appState: row.app_state,
     thumbnail: row.thumbnail,
-    starred: row.starred,
     createdVia: row.created_via ?? "ui",
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };
+}
+
+type SeenRow = DiagramRow & { starred: boolean };
+
+function seenToDomain(row: SeenRow): SeenDiagram {
+  return { ...toDomain(row), starred: row.starred };
 }
 
 type TrashedRow = DiagramRow & { deleted_at: string };
@@ -61,6 +70,10 @@ const contains = (sql: string) => `strpos(${plain(sql)}, ${plain("$2")}) > 0`;
 const D_COLS = COLS.split(", ")
   .map((c) => `d.${c}`)
   .join(", ");
+
+/** Whether the person in that parameter of the query starred the diagram `d`. */
+const starredBy = (param: string) =>
+  `EXISTS (SELECT 1 FROM diagram_stars st WHERE st.diagram_id = d.id AND st.user_id = ${param}) AS starred`;
 
 /** Null elements/appState keep the stored value; a missing scene is seeded from the diagram row. */
 async function writeFirstScene(
@@ -134,7 +147,7 @@ export class PgDiagramRepository implements DiagramRepository {
     userId: string,
     folderId?: string | null,
     workspaceId?: string,
-  ): Promise<Diagram[]> {
+  ): Promise<SeenDiagram[]> {
     // Workspace-scoped query
     if (workspaceId) {
       const conditions = [
@@ -153,8 +166,8 @@ export class PgDiagramRepository implements DiagramRepository {
         }
       }
 
-      const { rows } = await pool.query<DiagramRow>(
-        `SELECT DISTINCT ${D_COLS}
+      const { rows } = await pool.query<SeenRow>(
+        `SELECT DISTINCT ${D_COLS}, ${starredBy("$2")}
          FROM diagrams d
          LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $2
          LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $2
@@ -162,15 +175,15 @@ export class PgDiagramRepository implements DiagramRepository {
          ORDER BY d.updated_at DESC`,
         params,
       );
-      return rows.map(toDomain);
+      return rows.map(seenToDomain);
     }
 
     // Legacy: user-scoped query (personal diagrams or all)
     if (folderId !== undefined) {
       const folderCondition = folderId === null ? "d.folder_id IS NULL" : "d.folder_id = $2";
       const params = folderId === null ? [userId] : [userId, folderId];
-      const { rows } = await pool.query<DiagramRow>(
-        `SELECT DISTINCT ${D_COLS}
+      const { rows } = await pool.query<SeenRow>(
+        `SELECT DISTINCT ${D_COLS}, ${starredBy("$1")}
          FROM diagrams d
          LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
          LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
@@ -179,11 +192,11 @@ export class PgDiagramRepository implements DiagramRepository {
          ORDER BY d.updated_at DESC`,
         params,
       );
-      return rows.map(toDomain);
+      return rows.map(seenToDomain);
     }
 
-    const { rows } = await pool.query<DiagramRow>(
-      `SELECT DISTINCT ${D_COLS}
+    const { rows } = await pool.query<SeenRow>(
+      `SELECT DISTINCT ${D_COLS}, ${starredBy("$1")}
        FROM diagrams d
        LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
@@ -192,7 +205,7 @@ export class PgDiagramRepository implements DiagramRepository {
        ORDER BY d.updated_at DESC`,
       [userId],
     );
-    return rows.map(toDomain);
+    return rows.map(seenToDomain);
   }
 
   async findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null> {
@@ -227,27 +240,20 @@ export class PgDiagramRepository implements DiagramRepository {
     const folderId = data.folderId ?? null;
     const workspaceId = data.workspaceId ?? null;
     const createdVia = data.createdVia ?? "ui";
-    const hasScene = data.elements !== undefined;
-
-    const sql = hasScene
-      ? `INSERT INTO diagrams (owner_id, workspace_id, folder_id, title, elements, app_state, thumbnail, created_via)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLS}`
-      : `INSERT INTO diagrams (owner_id, workspace_id, folder_id, title, thumbnail, created_via)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLS}`;
-    const params = hasScene
-      ? [
-          data.ownerId,
-          workspaceId,
-          folderId,
-          data.title,
-          JSON.stringify(data.elements),
-          JSON.stringify(data.appState ?? {}),
-          data.thumbnail ?? null,
-          createdVia,
-        ]
-      : [data.ownerId, workspaceId, folderId, data.title, data.thumbnail ?? null, createdVia];
-
-    const { rows } = await pool.query<DiagramRow>(sql, params);
+    const { rows } = await pool.query<DiagramRow>(
+      `INSERT INTO diagrams (owner_id, workspace_id, folder_id, title, elements, app_state, thumbnail, created_via)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLS}`,
+      [
+        data.ownerId,
+        workspaceId,
+        folderId,
+        data.title,
+        JSON.stringify(data.elements ?? []),
+        JSON.stringify(data.appState ?? {}),
+        data.thumbnail ?? null,
+        createdVia,
+      ],
+    );
     return toDomain(rows[0]);
   }
 
@@ -305,9 +311,9 @@ export class PgDiagramRepository implements DiagramRepository {
     ]);
   }
 
-  async search(userId: string, query: string, workspaceId?: string): Promise<Diagram[]> {
-    const { rows } = await pool.query<DiagramRow>(
-      `SELECT ${D_COLS}
+  async search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]> {
+    const { rows } = await pool.query<SeenRow>(
+      `SELECT ${D_COLS}, ${starredBy("$1")}
        FROM diagrams d
        LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
@@ -328,7 +334,7 @@ export class PgDiagramRepository implements DiagramRepository {
        ORDER BY found.in_title DESC, d.updated_at DESC LIMIT 50`,
       [userId, query, workspaceId ?? null],
     );
-    return rows.map(toDomain);
+    return rows.map(seenToDomain);
   }
 
   async updateThumbnail(id: string, thumbnail: string): Promise<void> {
@@ -387,8 +393,29 @@ export class PgDiagramRepository implements DiagramRepository {
     return rowCount ?? 0;
   }
 
-  async toggleStar(id: string, starred: boolean): Promise<void> {
-    await pool.query("UPDATE diagrams SET starred = $1 WHERE id = $2", [starred, id]);
+  async setStar(id: string, userId: string, starred: boolean): Promise<void> {
+    await withTransaction(async (client) => {
+      await client.query(
+        starred
+          ? "INSERT INTO diagram_stars (diagram_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING"
+          : "DELETE FROM diagram_stars WHERE diagram_id = $1 AND user_id = $2",
+        [id, userId],
+      );
+      // The previous version only knows this column: a rollback keeps the stars of the owner.
+      await client.query("UPDATE diagrams SET starred = $3 WHERE id = $1 AND owner_id = $2", [
+        id,
+        userId,
+        starred,
+      ]);
+    });
+  }
+
+  async isStarred(id: string, userId: string): Promise<boolean> {
+    const { rowCount } = await pool.query(
+      "SELECT 1 FROM diagram_stars WHERE diagram_id = $1 AND user_id = $2",
+      [id, userId],
+    );
+    return rowCount === 1;
   }
 
   async transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void> {

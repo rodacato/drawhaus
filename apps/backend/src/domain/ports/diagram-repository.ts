@@ -1,4 +1,4 @@
-import type { Diagram, DiagramRole, TrashedDiagram } from "../entities/diagram";
+import type { Diagram, DiagramRole, SeenDiagram, TrashedDiagram } from "../entities/diagram";
 
 export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
   /**
@@ -11,7 +11,11 @@ export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
 /** A diagram in the trash does not exist for any method that does not name the trash. */
 export interface DiagramRepository {
   findById(id: string): Promise<Diagram | null>;
-  findByUser(userId: string, folderId?: string | null, workspaceId?: string): Promise<Diagram[]>;
+  findByUser(
+    userId: string,
+    folderId?: string | null,
+    workspaceId?: string,
+  ): Promise<SeenDiagram[]>;
   findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null>;
   create(data: {
     title: string;
@@ -40,7 +44,7 @@ export interface DiagramRepository {
    * Those with the query in the title, and then those with it in a text on the board. It does not
    * tell apart case, accents or line breaks.
    */
-  search(userId: string, query: string, workspaceId?: string): Promise<Diagram[]>;
+  search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]>;
   /** For good, with all that hangs from it. */
   delete(id: string): Promise<void>;
 
@@ -53,7 +57,9 @@ export interface DiagramRepository {
   listTrashed(userId: string): Promise<TrashedDiagram[]>;
   deleteTrashedBefore(date: Date): Promise<number>;
 
-  toggleStar(id: string, starred: boolean): Promise<void>;
+  /** The star of this person only. */
+  setStar(id: string, userId: string, starred: boolean): Promise<void>;
+  isStarred(id: string, userId: string): Promise<boolean>;
 
   // Ownership transfer
   transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void>;

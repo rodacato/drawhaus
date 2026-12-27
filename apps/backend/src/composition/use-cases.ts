@@ -72,6 +72,7 @@ import { ListUsersUseCase } from "../application/use-cases/admin/list-users";
 import { AdminUpdateUserUseCase } from "../application/use-cases/admin/update-user";
 import { AdminDeleteUserUseCase } from "../application/use-cases/admin/delete-user";
 import { GetSiteSettingsUseCase } from "../application/use-cases/admin/get-site-settings";
+import { CheckMaintenanceUseCase } from "../application/use-cases/admin/check-maintenance";
 import { UpdateSiteSettingsUseCase } from "../application/use-cases/admin/update-site-settings";
 import { GetMetricsUseCase } from "../application/use-cases/admin/get-metrics";
 import { InviteUserUseCase } from "../application/use-cases/admin/invite-user";
@@ -344,7 +345,11 @@ export function createUseCases(repos: Repositories, services: Services) {
     services.realtimeNotifier,
   );
   const getSettings = new GetSiteSettingsUseCase(repos.siteSettingsRepo);
-  const updateSettings = new UpdateSiteSettingsUseCase(repos.siteSettingsRepo);
+  const checkMaintenance = new CheckMaintenanceUseCase(repos.siteSettingsRepo, repos.sessionRepo);
+  const updateSettings = new UpdateSiteSettingsUseCase(
+    repos.siteSettingsRepo,
+    services.maintenanceMode,
+  );
   const getMetrics = new GetMetricsUseCase(repos.metricsRepo);
   const inviteUser = new InviteUserUseCase(
     repos.userRepo,
@@ -568,6 +573,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     adminUpdateUser,
     adminDeleteUser,
     getSettings,
+    checkMaintenance,
     updateSettings,
     getMetrics,
     inviteUser,

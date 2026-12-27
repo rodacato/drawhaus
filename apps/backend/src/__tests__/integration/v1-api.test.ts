@@ -510,17 +510,30 @@ describe("/v1/diagrams pagination", () => {
 });
 
 describe("/v1/ request logging", () => {
-  test("logs API requests", async () => {
+  test("logs the route of each request, without ids or what a wrong address has in it", async () => {
     const app = createApp();
+    const { body } = await api(app).post("/v1/diagrams").send({ title: "D" });
 
     await api(app).get("/v1/diagrams");
+    await api(app).get(`/v1/diagrams/${body.data.id}`);
+    await api(app).get(`/v1/diagrams/${crypto.randomUUID()}/image`);
+    await api(app).get("/v1/diagrams/secret/secret/secret");
+    await api(app).get("/v1/secret");
 
     // Give the finish event a tick to fire
     await new Promise((r) => setTimeout(r, 10));
 
-    assert.ok(apiKeys.logs.length > 0);
-    assert.equal(apiKeys.logs[0].method, "GET");
-    assert.equal(apiKeys.logs[0].path, "/");
+    assert.deepEqual(
+      apiKeys.logs.map(({ method, path, statusCode }) => `${method} ${path} ${statusCode}`),
+      [
+        "POST /v1/diagrams 201",
+        "GET /v1/diagrams 200",
+        "GET /v1/diagrams/:id 200",
+        "GET /v1/diagrams/:id/image 404",
+        "GET unmatched 404",
+        "GET unmatched 404",
+      ],
+    );
   });
 });
 

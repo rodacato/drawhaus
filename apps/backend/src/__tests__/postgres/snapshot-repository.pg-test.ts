@@ -80,6 +80,22 @@ describe("PgSnapshotRepository", () => {
     );
   });
 
+  it("does not count the backup of a restore until a person names it", async () => {
+    const diagramId = await newDiagram();
+    await snapshotAged(diagramId, 1, "Mine");
+    const backup = { diagramId, createdBy: null, elements: [], appState: {} };
+    const { id } = await snapshots.create({ ...backup, trigger: "restore" });
+
+    assert.equal(await snapshots.countNamed(diagramId), 1);
+    assert.deepEqual(await snapshots.countNamedBatch([diagramId]), new Map([[diagramId, 1]]));
+
+    await snapshots.rename(id, "Worth keeping");
+    assert.equal(await snapshots.countNamed(diagramId), 2);
+
+    await snapshotAged(diagramId, 1, "Pre-restore backup");
+    assert.equal(await snapshots.countNamed(diagramId), 3, "a person can choose that name too");
+  });
+
   it("purgeAuto keeps those younger than keepDays, and the newest keepCount of the older ones", async () => {
     const diagramId = await newDiagram();
     const otherId = await newDiagram();

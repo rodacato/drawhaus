@@ -281,6 +281,8 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `GET`  | `/api/site/status` | Site status (maintenance, instance name)                                                                                                                                     |
 | `GET`  | `/metrics`         | Prometheus metrics (default + HTTP histogram + active collaborators). Opt-in (`METRICS_ENABLED`), bearer-token gated (`METRICS_TOKEN`) — see [Observability](#observability) |
 
+While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retry-After` header. Health checks, signing in to an existing account and the requests of an admin's session still work. An API key does not, not even one of an admin. A request with an ended session gets a `401`, so an admin knows to sign in again.
+
 ### Auth
 
 | Method   | Endpoint                    | Description                           |
@@ -328,7 +330,7 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `DELETE` | `/api/diagrams/:id`           | Move diagram to the trash                  |
 | `PUT`    | `/api/diagrams/:id/thumbnail` | Update thumbnail                           |
 | `POST`   | `/api/diagrams/:id/move`      | Move to folder                             |
-| `PATCH`  | `/api/diagrams/:id/star`      | Toggle starred                             |
+| `PATCH`  | `/api/diagrams/:id/star`      | Star or unstar it, only for yourself       |
 | `POST`   | `/api/diagrams/:id/duplicate` | Duplicate diagram                          |
 
 ### Comments

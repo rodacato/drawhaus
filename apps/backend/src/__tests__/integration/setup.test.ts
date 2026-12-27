@@ -16,6 +16,7 @@ import { GoogleAuthUseCase } from "../../application/use-cases/auth/google-auth"
 import { GitHubAuthUseCase } from "../../application/use-cases/auth/github-auth";
 import { UnlinkOAuthUseCase } from "../../application/use-cases/auth/unlink-oauth";
 import { GetSiteSettingsUseCase } from "../../application/use-cases/admin/get-site-settings";
+import { MaintenanceMode } from "../../application/helpers/maintenance-mode";
 import { UpdateSiteSettingsUseCase } from "../../application/use-cases/admin/update-site-settings";
 import { createAuthRoutes } from "../../infrastructure/http/routes/auth.routes";
 import { createSetupRoutes } from "../../infrastructure/http/routes/setup.routes";
@@ -121,7 +122,7 @@ function createApp() {
     createSetupRoutes(
       {
         getSettings: new GetSiteSettingsUseCase(settings),
-        updateSettings: new UpdateSiteSettingsUseCase(settings),
+        updateSettings: new UpdateSiteSettingsUseCase(settings, new MaintenanceMode(settings)),
       },
       users,
       requireAuth,

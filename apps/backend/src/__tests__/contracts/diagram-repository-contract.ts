@@ -137,6 +137,54 @@ export const diagramRepositoryContract: ContractCase[] = [
     },
   },
   {
+    name: "create: keeps an appState that comes without elements",
+    run: async (f) => {
+      const appState = { viewBackgroundColor: "#000000" };
+      const created = await f.repo.create({
+        title: "D",
+        ownerId: await f.createUser(),
+        appState,
+      });
+
+      assert.deepEqual(created.appState, appState);
+      assert.deepEqual(created.elements, []);
+      assert.deepEqual((await f.repo.findById(created.id))!.appState, appState);
+    },
+  },
+  {
+    name: "setStar: each person sees only their own star, in every list and in the search",
+    run: async (f) => {
+      const owner = await f.createUser();
+      const viewer = await f.createUser();
+      const workspaceId = await f.createWorkspace(owner);
+      await f.addWorkspaceMember(workspaceId, viewer, "viewer");
+      const { id } = await f.repo.create({ title: "Roadmap", ownerId: owner, workspaceId });
+      const seenBy = async (userId: string) => {
+        const lists = [
+          await f.repo.findByUser(userId),
+          await f.repo.findByUser(userId, null),
+          await f.repo.findByUser(userId, undefined, workspaceId),
+          await f.repo.search(userId, "roadmap"),
+        ];
+        return [...lists.map(([d]) => d.starred), await f.repo.isStarred(id, userId)];
+      };
+      const all = (starred: boolean) => Array.from({ length: 5 }, () => starred);
+
+      await f.repo.setStar(id, owner, true);
+      await f.repo.setStar(id, owner, true);
+      assert.deepEqual(await seenBy(owner), all(true));
+      assert.deepEqual(await seenBy(viewer), all(false));
+
+      await f.repo.setStar(id, viewer, true);
+      await f.repo.setStar(id, viewer, false);
+      assert.deepEqual(await seenBy(owner), all(true));
+      assert.deepEqual(await seenBy(viewer), all(false));
+
+      await f.repo.setStar(id, owner, false);
+      assert.deepEqual(await seenBy(owner), all(false));
+    },
+  },
+  {
     name: "findAccessRole: the owner gets the owner role",
     run: async (f) => {
       const owner = await f.createUser();

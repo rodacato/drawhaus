@@ -3,6 +3,7 @@ import { apiKeysApi, type ApiKeyResponse } from "@/api/api-keys";
 import { workspacesApi, type Workspace } from "@/api/workspaces";
 import { ui } from "@/lib/ui";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { endOfLocalDay, localDay } from "@/lib/format-utils";
 import { getErrorMessage } from "@/lib/api-error";
 
 const API_URL = import.meta.env.VITE_API_URL || window.location.origin;
@@ -76,7 +77,7 @@ export function ApiKeysSettings() {
       const res = await apiKeysApi.create({
         name: createName.trim(),
         workspaceId: createWorkspaceId,
-        ...(createExpires ? { expiresAt: new Date(createExpires).toISOString() } : {}),
+        ...(createExpires ? { expiresAt: endOfLocalDay(createExpires).toISOString() } : {}),
       });
       setCreatedKey(res.plainKey);
       setCreateName("");
@@ -226,7 +227,7 @@ export function ApiKeysSettings() {
                 className={ui.input}
                 value={createExpires}
                 onChange={(e) => setCreateExpires(e.target.value)}
-                min={new Date().toISOString().split("T")[0]}
+                min={localDay(new Date())}
               />
             </label>
             <div className="flex gap-2 justify-end">

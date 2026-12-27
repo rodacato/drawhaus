@@ -351,6 +351,41 @@ test("toggle star", async () => {
   assert.equal(starOff.status, 200);
 });
 
+test("a star is personal, wherever the diagram shows", async () => {
+  const app = createApp();
+  const owner = await registerAndGetCookie(app, "star-owner@example.com");
+  const viewer = await registerAndGetCookie(app, "star-viewer@example.com");
+  const { body: me } = await request(app).get("/api/auth/me").set("Cookie", viewer);
+  const { body } = await request(app)
+    .post("/api/diagrams")
+    .set("Cookie", owner)
+    .send({ title: "Roadmap" });
+  const id = body.diagram.id as string;
+  assert.equal(body.diagram.starred, false);
+  diagrams.members.push({ diagramId: id, userId: me.user.id, role: "editor" });
+  const star = (cookie: string, starred: boolean) =>
+    request(app).patch(`/api/diagrams/${id}/star`).set("Cookie", cookie).send({ starred });
+  const shown = async (cookie: string) => {
+    const as = (path: string) => request(app).get(`/api/diagrams${path}`).set("Cookie", cookie);
+    const rename = request(app)
+      .patch(`/api/diagrams/${id}`)
+      .set("Cookie", cookie)
+      .send({ title: "Roadmap" });
+    return [
+      (await as("")).body.diagrams[0].starred,
+      (await as("/search?q=roadmap")).body.diagrams[0].starred,
+      (await as(`/${id}`)).body.diagram.starred,
+      (await rename).body.diagram.starred,
+    ];
+  };
+
+  await star(owner, true);
+  await star(viewer, false);
+
+  assert.deepEqual(await shown(owner), [true, true, true, true]);
+  assert.deepEqual(await shown(viewer), [false, false, false, false]);
+});
+
 test("toggle star without boolean returns 400", async () => {
   const app = createApp();
   const cookie = await registerAndGetCookie(app, "starbad@example.com");

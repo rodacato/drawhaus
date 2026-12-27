@@ -50,6 +50,9 @@ function toMeta(row: MetaRow): DiagramSnapshot {
   };
 }
 
+/** The same as isNamedByPerson. */
+const NAMED_BY_PERSON = "name IS NOT NULL AND trigger <> 'restore'";
+
 export class PgSnapshotRepository implements SnapshotRepository {
   async create(data: {
     diagramId: string;
@@ -115,7 +118,9 @@ export class PgSnapshotRepository implements SnapshotRepository {
 
   async rename(id: string, name: string | null): Promise<DiagramSnapshot | null> {
     const { rows } = await pool.query<SnapshotRow>(
-      `UPDATE diagram_snapshots SET name = $1 WHERE id = $2
+      `UPDATE diagram_snapshots
+       SET name = $1, trigger = CASE WHEN trigger = 'restore' THEN 'manual' ELSE trigger END
+       WHERE id = $2
        RETURNING id, diagram_id, created_by, active_users, content_hash, trigger, name, elements, app_state, created_at`,
       [name, id],
     );
@@ -146,7 +151,7 @@ export class PgSnapshotRepository implements SnapshotRepository {
 
   async countNamed(diagramId: string): Promise<number> {
     const { rows } = await pool.query<{ count: string }>(
-      "SELECT COUNT(*)::text AS count FROM diagram_snapshots WHERE diagram_id = $1 AND name IS NOT NULL",
+      `SELECT COUNT(*)::text AS count FROM diagram_snapshots WHERE diagram_id = $1 AND ${NAMED_BY_PERSON}`,
       [diagramId],
     );
     return Number.parseInt(rows[0].count, 10);
@@ -158,7 +163,7 @@ export class PgSnapshotRepository implements SnapshotRepository {
     const { rows } = await pool.query<{ diagram_id: string; count: string }>(
       `SELECT diagram_id, COUNT(*)::text AS count
        FROM diagram_snapshots
-       WHERE diagram_id IN (${placeholders}) AND name IS NOT NULL
+       WHERE diagram_id IN (${placeholders}) AND ${NAMED_BY_PERSON}
        GROUP BY diagram_id`,
       diagramIds,
     );

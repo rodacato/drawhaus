@@ -218,3 +218,35 @@ describe("PgDiagramRepository.findByUser outside a workspace", () => {
     });
   }
 });
+
+describe("PgDiagramRepository.setStar", () => {
+  it("keeps the column of the previous version in step with the owner, and only with the owner", async () => {
+    const owner = await createUser();
+    const other = await createUser();
+    const { id } = await diagrams.create({ title: "D", ownerId: owner });
+    const inOldColumn = () => countRows("diagrams", "id = $1 AND starred", [id]);
+
+    await diagrams.setStar(id, owner, true);
+    assert.equal(await inOldColumn(), 1);
+    await diagrams.setStar(id, other, false);
+    assert.equal(await inOldColumn(), 1);
+    await diagrams.setStar(id, owner, false);
+    await diagrams.setStar(id, other, true);
+    assert.equal(await inOldColumn(), 0);
+  });
+
+  it("goes away with the diagram and with the person", async () => {
+    const leaving = await createUser();
+    const ownerId = await createUser();
+    const kept = await diagrams.create({ title: "Kept", ownerId });
+    const deleted = await diagrams.create({ title: "Deleted", ownerId });
+    await diagrams.setStar(kept.id, leaving, true);
+    await diagrams.setStar(deleted.id, ownerId, true);
+
+    await diagrams.delete(deleted.id);
+    await pool.query("DELETE FROM users WHERE id = $1", [leaving]);
+
+    assert.equal(await countRows("diagram_stars"), 0);
+    assert.ok(await diagrams.findById(kept.id));
+  });
+});

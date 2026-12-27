@@ -2,6 +2,7 @@ import type {
   AccessRevoked,
   CommentChanged,
   RealtimeNotifier,
+  RoleChanged,
   SceneReplaced,
   SnapshotCreated,
   SnapshotRestored,
@@ -14,6 +15,7 @@ export class FakeRealtimeNotifier implements RealtimeNotifier {
   readonly snapshotsRestored: SnapshotRestored[] = [];
   readonly snapshotsCreated: SnapshotCreated[] = [];
   readonly commentsChanged: CommentChanged[] = [];
+  readonly rolesChanged: RoleChanged[] = [];
   readonly accessesRevoked: AccessRevoked[] = [];
 
   /** `onAccessRevoked` lets a test look at the credential store at the moment of the revoke. */
@@ -37,6 +39,10 @@ export class FakeRealtimeNotifier implements RealtimeNotifier {
 
   commentChanged(event: CommentChanged): void {
     this.commentsChanged.push(event);
+  }
+
+  roleChanged(event: RoleChanged): void {
+    this.rolesChanged.push(event);
   }
 
   accessRevoked(event: AccessRevoked): void {

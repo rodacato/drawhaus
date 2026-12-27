@@ -3,6 +3,7 @@ export const TRIGGER_LABELS: Record<string, string> = {
   close: "Auto-save",
   interval: "Auto-save",
   manual: "Manual",
+  restore: "Before a restore",
 };
 
 export function timeAgo(dateStr: string): string {

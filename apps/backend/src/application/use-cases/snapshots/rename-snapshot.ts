@@ -1,6 +1,6 @@
 import type { SnapshotRepository } from "../../../domain/ports/snapshot-repository";
 import type { DiagramRepository } from "../../../domain/ports/diagram-repository";
-import type { DiagramSnapshot } from "../../../domain/entities/diagram-snapshot";
+import { isNamedByPerson, type DiagramSnapshot } from "../../../domain/entities/diagram-snapshot";
 import { ConflictError, NotFoundError } from "../../../domain/errors";
 import { requireEditAccess } from "../../helpers/require-access";
 
@@ -20,7 +20,7 @@ export class RenameSnapshotUseCase {
     requireEditAccess(role);
 
     // If naming (not un-naming), check limit
-    if (name && !snapshot.name) {
+    if (name && !isNamedByPerson(snapshot)) {
       const namedCount = await this.snapshots.countNamed(snapshot.diagramId);
       if (namedCount >= MAX_NAMED) {
         throw new ConflictError(`Maximum of ${MAX_NAMED} named snapshots per diagram reached`);

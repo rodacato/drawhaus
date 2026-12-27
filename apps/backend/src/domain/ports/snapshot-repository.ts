@@ -17,6 +17,7 @@ export interface SnapshotRepository {
   /** List snapshots for a diagram (metadata only — no elements/appState). */
   listByDiagram(diagramId: string): Promise<DiagramSnapshot[]>;
 
+  /** Whoever renames the backup of a restore makes it theirs: it is "manual" from then on. */
   rename(id: string, name: string | null): Promise<DiagramSnapshot | null>;
 
   delete(id: string): Promise<void>;
@@ -24,7 +25,7 @@ export interface SnapshotRepository {
   /** Get the most recent snapshot for any trigger (cross-trigger dedup). */
   findLatestForDiagram(diagramId: string): Promise<DiagramSnapshot | null>;
 
-  /** Count named snapshots for a diagram. */
+  /** Count those that a person named. */
   countNamed(diagramId: string): Promise<number>;
 
   /** Batch count named snapshots for multiple diagrams. */

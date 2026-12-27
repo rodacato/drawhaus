@@ -239,6 +239,20 @@ test("POST /api/workspaces creates a non-personal workspace", async () => {
   assert.equal(res.body.workspace.icon, "rocket");
 });
 
+test("an icon is measured by what a person sees, so any emoji fits", async () => {
+  const app = createApp();
+  const { cookie } = await registerAndGetUser(app, "wicon@example.com");
+  const create = (icon: string) =>
+    request(app).post("/api/workspaces").set("Cookie", cookie).send({ name: "Family", icon });
+
+  const icon = "👨‍👩‍👧‍👦🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+  const res = await create(icon);
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.workspace.icon, icon);
+  assert.equal((await create("🚀".repeat(11))).status, 400);
+});
+
 test("POST /api/workspaces returns 401 without auth", async () => {
   const app = createApp();
   const res = await request(app).post("/api/workspaces").send({ name: "Nope" });

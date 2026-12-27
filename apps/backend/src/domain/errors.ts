@@ -56,6 +56,12 @@ export class BusyError extends DomainError {
   }
 }
 
+export class MaintenanceError extends DomainError {
+  constructor() {
+    super("MAINTENANCE", "Drawhaus is under maintenance. Please try again in a few minutes.");
+  }
+}
+
 export class DriveTokenError extends DomainError {
   constructor(message = "Google Drive authorization required") {
     super("DRIVE_TOKEN_ERROR", message);

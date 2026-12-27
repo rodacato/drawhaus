@@ -7,6 +7,6 @@ export class ToggleStarUseCase {
   async execute(diagramId: string, userId: string, starred: boolean): Promise<void> {
     const role = await this.diagramRepo.findAccessRole(diagramId, userId);
     requireAccess(role);
-    await this.diagramRepo.toggleStar(diagramId, starred);
+    await this.diagramRepo.setStar(diagramId, userId, starred);
   }
 }

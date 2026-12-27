@@ -24,6 +24,7 @@ import { ListUsersUseCase } from "../../application/use-cases/admin/list-users";
 import { AdminUpdateUserUseCase } from "../../application/use-cases/admin/update-user";
 import { AdminDeleteUserUseCase } from "../../application/use-cases/admin/delete-user";
 import { GetSiteSettingsUseCase } from "../../application/use-cases/admin/get-site-settings";
+import { MaintenanceMode } from "../../application/helpers/maintenance-mode";
 import { UpdateSiteSettingsUseCase } from "../../application/use-cases/admin/update-site-settings";
 import { InviteUserUseCase } from "../../application/use-cases/admin/invite-user";
 import { createAuthRoutes } from "../../infrastructure/http/routes/auth.routes";
@@ -58,6 +59,7 @@ interface MetricsStub {
 let users: InMemoryUserRepository;
 let sessions: InMemorySessionRepository;
 let settings: InMemorySiteSettingsRepository;
+let maintenance: MaintenanceMode;
 let invitations: InMemoryInvitationRepository;
 let secrets: InMemoryIntegrationSecretsRepository;
 let metricsPayload: MetricsStub;
@@ -68,6 +70,7 @@ function buildBaseApp(opts?: { withSecrets?: boolean }) {
   users = new InMemoryUserRepository();
   sessions = new InMemorySessionRepository(() => users.store);
   settings = new InMemorySiteSettingsRepository();
+  maintenance = new MaintenanceMode(settings);
   invitations = new InMemoryInvitationRepository();
   secrets = new InMemoryIntegrationSecretsRepository();
   metricsPayload = {
@@ -172,7 +175,7 @@ function buildBaseApp(opts?: { withSecrets?: boolean }) {
       new FakeRealtimeNotifier(),
     ),
     getSettings: new GetSiteSettingsUseCase(settings),
-    updateSettings: new UpdateSiteSettingsUseCase(settings),
+    updateSettings: new UpdateSiteSettingsUseCase(settings, maintenance),
     getMetrics,
     inviteUser: new InviteUserUseCase(users, invitations, settings, emailService),
   };
@@ -405,6 +408,7 @@ test("PATCH /api/admin/settings updates non-backup fields without touching sched
   assert.equal(res.status, 200);
   assert.equal(res.body.settings.instanceName, "Renamed");
   assert.equal(res.body.settings.maintenanceMode, true);
+  assert.equal(maintenance.isOn, true, "the open boards of this process know it at once");
   assert.equal(settings.current.instanceName, "Renamed");
 });
 

@@ -14,7 +14,6 @@ import { WebhooksPanel } from "@/components/WebhooksPanel";
 
 export function AdminSettings() {
   const [instanceName, setInstanceName] = useState("");
-  const [adminEmail, setAdminEmail] = useState("");
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maxWorkspacesPerUser, setMaxWorkspacesPerUser] = useState("5");
@@ -36,7 +35,6 @@ export function AdminSettings() {
       .then((data) => {
         const s = data.settings ?? data;
         setInstanceName(s.instanceName ?? "");
-        setAdminEmail(s.adminEmail ?? "");
         setRegistrationOpen(s.registrationOpen ?? false);
         setMaintenanceMode(s.maintenanceMode ?? false);
         setMaxWorkspacesPerUser(String(s.maxWorkspacesPerUser ?? 5));
@@ -116,16 +114,6 @@ export function AdminSettings() {
                 onChange={(e) => setInstanceName(e.target.value)}
                 required
                 maxLength={100}
-              />
-            </label>
-            <label className={ui.label}>
-              Admin Contact Email
-              <input
-                className={ui.input}
-                type="email"
-                value={adminEmail}
-                onChange={(e) => setAdminEmail(e.target.value)}
-                placeholder="admin@example.com"
               />
             </label>
           </div>

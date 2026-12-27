@@ -6,6 +6,7 @@ import type { SiteSettingsRepository } from "../../../domain/ports/site-settings
 import type { OAuthProviderPort, OAuthProfile } from "../../../domain/ports/oauth-provider";
 import { ConflictError, ForbiddenError } from "../../../domain/errors";
 import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
+import { requireOpenRegistration } from "../../helpers/require-open-registration";
 import { config } from "../../../infrastructure/config";
 
 export class GitHubAuthUseCase {
@@ -83,12 +84,7 @@ export class GitHubAuthUseCase {
     const userCount = await this.users.count();
     const isFirstUser = userCount === 0;
 
-    if (!isFirstUser) {
-      const settings = await this.siteSettings.get();
-      if (!settings.registrationOpen) {
-        throw new ForbiddenError();
-      }
-    }
+    if (!isFirstUser) requireOpenRegistration(await this.siteSettings.get());
 
     const created = await this.users.create({
       email: email.toLowerCase(),

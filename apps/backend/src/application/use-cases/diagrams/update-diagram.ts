@@ -1,3 +1,4 @@
+import type { SeenDiagram } from "../../../domain/entities/diagram";
 import type { ContentUpdate, DiagramRepository } from "../../../domain/ports/diagram-repository";
 import type { SceneRepository } from "../../../domain/ports/scene-repository";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
@@ -35,7 +36,7 @@ export class UpdateDiagramUseCase {
     userId: string,
     data: ContentUpdate,
     { keepPrevious = false, drawThumbnail = false }: UpdateOptions = {},
-  ) {
+  ): Promise<SeenDiagram> {
     const role = await this.diagrams.findAccessRole(diagramId, userId);
     requireEditAccess(role);
 
@@ -69,6 +70,7 @@ export class UpdateDiagramUseCase {
 
     if (drawThumbnail && replacesContent(data)) this.thumbnails?.refresh(diagramId, userId);
 
-    return applySceneContent(updated, scene);
+    const starred = await this.diagrams.isStarred(diagramId, userId);
+    return { ...applySceneContent(updated, scene), starred };
   }
 }

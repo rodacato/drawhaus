@@ -13,7 +13,7 @@ const KEEP_COUNT = 10;
 const KEEP_DAYS = 3;
 const MAX_NAMED = 20;
 
-export type AutomaticSnapshotTrigger = Exclude<SnapshotTrigger, "manual">;
+export type AutomaticSnapshotTrigger = Exclude<SnapshotTrigger, "manual" | "restore">;
 
 function hashElements(elements: unknown[]): string {
   return createHash("sha256").update(JSON.stringify(elements)).digest("hex");

@@ -22,6 +22,9 @@ export function Login() {
     if (searchParams.get("error") === "oauth_failed") {
       setError("Sign-in failed. Please try again.");
     }
+    if (searchParams.get("error") === "maintenance") {
+      setError("Drawhaus is under maintenance. Please try again in a few minutes.");
+    }
   }, [searchParams]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {

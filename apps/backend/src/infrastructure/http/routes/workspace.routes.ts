@@ -20,11 +20,20 @@ import { validate, validateParams } from "../middleware/validate";
 
 const uuidParams = z.object({ id: z.uuid() });
 
+const graphemes = new Intl.Segmenter();
+
+// One emoji can take many characters, so what counts is what a person sees.
+const iconSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .refine((icon) => [...graphemes.segment(icon)].length <= 10, "Use at most 10 characters");
+
 const createSchema = z.object({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(500).optional(),
   color: z.string().trim().max(20).optional(),
-  icon: z.string().trim().max(10).optional(),
+  icon: iconSchema.optional(),
 });
 
 const updateSchema = z
@@ -32,7 +41,7 @@ const updateSchema = z
     name: z.string().trim().min(1).max(100).optional(),
     description: z.string().trim().max(500).optional(),
     color: z.string().trim().max(20).optional(),
-    icon: z.string().trim().max(10).optional(),
+    icon: iconSchema.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: "At least one field is required" });
 

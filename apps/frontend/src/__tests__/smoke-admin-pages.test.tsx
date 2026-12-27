@@ -1,6 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "./_helpers/render";
+import { adminApi } from "../api/admin";
 import { AdminOverview } from "../pages/AdminDashboard";
 import { AdminUsers } from "../pages/AdminUsers";
 import { AdminSettings } from "../pages/AdminSettings";
@@ -46,5 +47,23 @@ describe("admin pages — smoke (render without crashing)", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: /site settings/i })).toBeTruthy(),
     );
+  });
+
+  test("AdminSettings saves every text that it asks for", async () => {
+    vi.mocked(adminApi.updateSettings).mockResolvedValue({} as never);
+    renderWithProviders(<AdminSettings />);
+    const name = await screen.findByLabelText<HTMLInputElement>("Instance Name");
+    const inputs = [...name.form!.querySelectorAll<HTMLInputElement>("input")].filter(
+      ({ type }) => type === "text" || type === "email",
+    );
+    for (const input of inputs.filter(({ value }) => value === "")) {
+      fireEvent.change(input, { target: { value: "ana@example.com" + inputs.indexOf(input) } });
+    }
+
+    fireEvent.submit(name.form!);
+
+    await waitFor(() => expect(adminApi.updateSettings).toHaveBeenCalled());
+    const [sent] = vi.mocked(adminApi.updateSettings).mock.lastCall!;
+    expect(Object.values(sent)).toEqual(expect.arrayContaining(inputs.map(({ value }) => value)));
   });
 });

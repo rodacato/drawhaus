@@ -8,6 +8,7 @@ import {
   InvalidInputError,
   DriveTokenError,
   BusyError,
+  MaintenanceError,
 } from "../../../domain/errors";
 
 export function domainErrorToStatus(error: DomainError): number {
@@ -20,5 +21,6 @@ export function domainErrorToStatus(error: DomainError): number {
   if (error instanceof ExpiredError) return 410;
   if (error instanceof InvalidInputError) return 400;
   if (error instanceof BusyError) return 429;
+  if (error instanceof MaintenanceError) return 503;
   return 500;
 }

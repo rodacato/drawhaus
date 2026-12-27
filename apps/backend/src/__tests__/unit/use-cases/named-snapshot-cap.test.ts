@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { CreateSnapshotUseCase } from "../../../application/use-cases/snapshots/create-snapshot";
 import { RenameSnapshotUseCase } from "../../../application/use-cases/snapshots/rename-snapshot";
+import { RestoreSnapshotUseCase } from "../../../application/use-cases/snapshots/restore-snapshot";
 import { InMemoryDiagramRepository } from "../../fakes/in-memory-diagram-repository";
 import { InMemorySceneRepository } from "../../fakes/in-memory-scene-repository";
 import { InMemorySnapshotRepository } from "../../fakes/in-memory-snapshot-repository";
@@ -22,6 +23,7 @@ async function setupAtCap() {
     diagram,
     snapshots,
     create,
+    restore: new RestoreSnapshotUseCase(snapshots, scenes, diagrams),
     rename: new RenameSnapshotUseCase(snapshots, diagrams),
   };
 }
@@ -35,6 +37,36 @@ describe("named snapshot cap", () => {
 
     await create.createManual(diagram.id, ownerId);
     assert.equal(snapshots.store.length, 21);
+  });
+
+  it("does not count the backups that a restore makes", async () => {
+    const { ownerId, diagram, snapshots, create, restore } = await setupAtCap();
+    const [version, last] = snapshots.store;
+    await snapshots.delete(last.id);
+
+    await restore.execute(version.id, ownerId);
+    await restore.execute(version.id, ownerId);
+
+    assert.equal(await snapshots.countNamed(diagram.id), 19);
+    await create.createManual(diagram.id, ownerId, "one more");
+  });
+
+  it("rejects naming the backup that an earlier version made, which has a name but does not count", async () => {
+    const { ownerId, diagram, snapshots, rename } = await setupAtCap();
+    const backup = await snapshots.create({
+      diagramId: diagram.id,
+      createdBy: ownerId,
+      trigger: "restore",
+      name: "Pre-restore backup",
+      elements: [],
+      appState: {},
+    });
+
+    await assert.rejects(() => rename.execute(backup.id, ownerId, "extra"), ConflictError);
+
+    await snapshots.delete(snapshots.store[0].id);
+    await rename.execute(backup.id, ownerId, "Pre-restore backup");
+    assert.equal(await snapshots.countNamed(diagram.id), 20);
   });
 
   it("rejects naming another snapshot at the cap with a conflict error, but allows renaming a named one", async () => {

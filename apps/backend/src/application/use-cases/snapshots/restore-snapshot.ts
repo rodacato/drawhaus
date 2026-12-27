@@ -35,8 +35,7 @@ export class RestoreSnapshotUseCase {
       await this.snapshots.create({
         diagramId: snapshot.diagramId,
         createdBy: userId,
-        trigger: "manual",
-        name: "Pre-restore backup",
+        trigger: "restore",
         elements: currentScene.elements,
         appState: currentScene.appState,
       });

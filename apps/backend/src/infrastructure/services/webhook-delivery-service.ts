@@ -31,6 +31,11 @@ export class WebhookDeliveryService {
       await this.webhooks.markFailed(delivery.id, "Webhook no longer exists");
       return;
     }
+    // Nothing is queued for a paused webhook, so what was already waiting is dropped too.
+    if (!webhook.active) {
+      await this.webhooks.markFailed(delivery.id, "Webhook is paused");
+      return;
+    }
 
     const result = await this.sender.send({
       url: webhook.url,

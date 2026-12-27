@@ -21,7 +21,18 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **Changes to integration keys are in the audit log**, with the name of the key and never its value.
 - **An instance always keeps an admin.** The only active admin cannot delete their account while other users exist, and the page says why.
 - **The setup always finishes.** The first account completes it with email, Google or GitHub, the wizard no longer gets stuck on its last steps, and a seeded database starts ready to use.
+- **A star is only yours.** It was shared, so anyone who could open a diagram could take it off for everybody. The stars that existed now belong to the owner of each diagram.
+- **Maintenance mode stops everything,** not only the pages that load after it. The API, `/v1` and MCP answer 503 and say when to try again. Open boards say that nothing is saved until it ends, and keep the changes while the page stays open. Admins can still sign in and turn it off.
+- **Restoring a version no longer uses up your named versions.** The backup made before each restore counted toward the limit of 20. It is now an automatic version, shown as "Before a restore".
+- **An API key lasts to the end of the day that you choose.** West of UTC it expired, and was shown, a day early, and choosing today made a key that had already expired.
+- **A paused webhook stops at once.** Its pending retries were still sent. They now show as failed, with the reason.
+- **Any emoji fits as the icon of a workspace,** and invitation emails show `&` and quotes correctly in the subject.
+- **Public API and MCP.** `POST /v1/diagrams` keeps an `appState` sent without elements, the log of requests saves which endpoint was called, and `find` says when a workspace has no diagrams yet.
 - **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password. A request to reset a password answers before the email is sent, and a failure to send it is in the server log.
+
+### Removed
+
+- **"Admin Contact Email" in the site settings.** It was never saved, and nothing used it.
 
 ---
 
