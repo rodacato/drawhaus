@@ -1,9 +1,11 @@
 import { saveFilesOf } from "@/lib/board-files";
 import { useState } from "react";
 import { diagramsApi } from "@/api/diagrams";
-import { shareApi } from "@/api/share";
 import { foldersApi } from "@/api/folders";
 import { templatesApi } from "@/api/templates";
+import { explainFailure } from "@/lib/api-error";
+import { copyWhenReady } from "@/lib/clipboard";
+import { findOrCreateShareUrl } from "@/lib/share-links";
 import { isValidExcalidrawFile } from "@/lib/diagram-filters";
 import type { Diagram } from "./useDashboardData";
 
@@ -165,8 +167,8 @@ export function useDiagramActions({
     try {
       await diagramsApi.move(diagramId, targetFolderId, workspaceId);
       loadData();
-    } catch {
-      toast("Could not move the diagram.", "error");
+    } catch (err) {
+      toast(explainFailure(err, "Could not move the diagram."), "error");
     }
   }
 
@@ -203,33 +205,30 @@ export function useDiagramActions({
     try {
       await diagramsApi.toggleStar(diagramId, starred);
       setDiagrams((prev) => prev.map((d) => (d.id === diagramId ? { ...d, starred } : d)));
-    } catch {
-      /* silent */
+    } catch (err) {
+      const what = starred ? "Could not star the diagram." : "Could not unstar the diagram.";
+      toast(explainFailure(err, what), "error");
     }
   }
 
   async function embedDiagram(diagramId: string) {
-    try {
-      const cacheKey = `drawhaus_share_${diagramId}_viewer`;
-      let url = localStorage.getItem(cacheKey);
-      if (!url) {
-        const payload = await shareApi.create(diagramId, "viewer");
-        const token = payload.shareLink?.token;
-        if (!token) return;
-        url = `${globalThis.location.origin}/share/${token}`;
-        try {
-          localStorage.setItem(cacheKey, url);
-        } catch {
-          /* quota */
-        }
-      }
+    // Whoever pastes it expects it to last, so a link that will expire is not reused.
+    const snippet = findOrCreateShareUrl(diagramId, "viewer", { permanent: true }).then((url) => {
       const embedUrl = url.replace("/share/", "/embed/");
-      const snippet = `<iframe src="${embedUrl}" width="100%" height="400" style="border:none;border-radius:8px;" loading="lazy"></iframe>`;
-      await navigator.clipboard.writeText(snippet);
-      toast("Embed code copied!");
-    } catch {
-      /* silent */
+      return `<iframe src="${embedUrl}" width="100%" height="400" style="border:none;border-radius:8px;" loading="lazy"></iframe>`;
+    });
+    const copied = copyWhenReady(snippet).then(
+      () => true,
+      () => false,
+    );
+    try {
+      await snippet;
+    } catch (err) {
+      toast(explainFailure(err, "Could not create the embed link."), "error");
+      return;
     }
+    if (await copied) toast("Embed code copied!");
+    else toast("Could not copy the embed code. Open the board and copy it from Share.", "error");
   }
 
   async function renameDiagram(diagramId: string, newTitle: string) {
@@ -238,8 +237,8 @@ export function useDiagramActions({
     try {
       await diagramsApi.update(diagramId, { title });
       setDiagrams((prev) => prev.map((d) => (d.id === diagramId ? { ...d, title } : d)));
-    } catch {
-      /* silent */
+    } catch (err) {
+      toast(explainFailure(err, "Could not rename the diagram."), "error");
     }
   }
 
@@ -264,8 +263,8 @@ export function useDiagramActions({
     try {
       await foldersApi.create(name.trim(), activeWorkspaceId ?? undefined);
       loadData();
-    } catch {
-      /* silent */
+    } catch (err) {
+      toast(explainFailure(err, "Could not create the folder."), "error");
     }
   }
 

@@ -2,7 +2,7 @@ import type { UserRepository } from "../../../domain/ports/user-repository";
 import type { SessionRepository } from "../../../domain/ports/session-repository";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import type { Hasher } from "../../../domain/ports/hasher";
-import { NotFoundError, UnauthorizedError } from "../../../domain/errors";
+import { ForbiddenError, NotFoundError } from "../../../domain/errors";
 
 export class ChangePasswordUseCase {
   constructor(
@@ -22,9 +22,11 @@ export class ChangePasswordUseCase {
 
     // If user has a password, verify current password
     if (user.passwordHash) {
-      if (!input.currentPassword) throw new UnauthorizedError();
-      const valid = await this.hasher.verify(input.currentPassword, user.passwordHash);
-      if (!valid) throw new UnauthorizedError();
+      const valid =
+        !!input.currentPassword &&
+        (await this.hasher.verify(input.currentPassword, user.passwordHash));
+      // Not UnauthorizedError: its 401 tells the frontend that the session ended.
+      if (!valid) throw new ForbiddenError("Current password is incorrect");
     }
     // If user has no password (Google-only), allow setting one without currentPassword
 

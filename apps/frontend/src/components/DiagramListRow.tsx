@@ -41,9 +41,7 @@ export function DiagramListRow({
         {diagram.thumbnail ? (
           <img src={diagram.thumbnail} alt="" className="h-full w-full object-contain" />
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-text-muted">
-            —
-          </div>
+          <div className="flex h-full items-center justify-center text-xs text-text-muted">—</div>
         )}
       </Link>
 
@@ -53,6 +51,7 @@ export function DiagramListRow({
             <input
               className="w-full rounded border border-primary bg-surface px-1.5 py-0.5 text-sm font-medium text-text-primary outline-none"
               value={renameValue}
+              maxLength={200}
               onChange={(e) => setRenameValue(e.target.value)}
               onBlur={commitRename}
               onKeyDown={handleKeyDown}

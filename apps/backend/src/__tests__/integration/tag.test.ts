@@ -227,6 +227,28 @@ test("PATCH /api/tags/:id updates the tag", async () => {
   assert.equal(res.body.tag.color, "#abcdef");
 });
 
+test("a tag name that the user already has is a 409 with the reason", async () => {
+  const app = createApp();
+  const { cookie } = await registerAndGetUser(app, "tagdup@example.com");
+  const { cookie: other } = await registerAndGetUser(app, "tagdup2@example.com");
+  const create = (name: string, as = cookie) =>
+    request(app).post("/api/tags").set("Cookie", as).send({ name });
+  await create("urgent").expect(201);
+  const later = await create("later").expect(201);
+
+  const created = await create("urgent");
+  const renamed = await request(app)
+    .patch(`/api/tags/${later.body.tag.id}`)
+    .set("Cookie", cookie)
+    .send({ name: "urgent" });
+
+  for (const res of [created, renamed]) {
+    assert.equal(res.status, 409);
+    assert.match(res.body.error, /already have a tag with that name/);
+  }
+  await create("urgent", other).expect(201);
+});
+
 test("PATCH /api/tags/:id rejects empty body with 400", async () => {
   const app = createApp();
   const { cookie } = await registerAndGetUser(app, "tag6@example.com");

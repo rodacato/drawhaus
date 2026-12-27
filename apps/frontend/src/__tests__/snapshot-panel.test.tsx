@@ -89,4 +89,21 @@ describe("SnapshotPanel", () => {
     expect(await screen.findByText("Could not restore that version.")).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
+
+  test("a failed restore from the preview reports it and gives the button back", async () => {
+    vi.spyOn(snapshotsApi, "list").mockResolvedValue({ snapshots: [makeMeta()] });
+    vi.spyOn(snapshotsApi, "get").mockResolvedValue({
+      snapshot: { ...makeMeta(), elements: [], appState: {} },
+    });
+    const restore = vi.spyOn(snapshotsApi, "restore").mockRejectedValue(new Error("nope"));
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Version actions" }));
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
+
+    expect(await screen.findByText("Could not restore that version.")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
+    expect(restore).toHaveBeenCalledTimes(2);
+  });
 });

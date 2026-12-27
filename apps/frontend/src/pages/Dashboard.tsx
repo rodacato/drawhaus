@@ -63,6 +63,7 @@ export function Dashboard() {
   });
 
   const tags = useTagActions({
+    toast,
     diagrams: data.diagrams,
     setDiagrams: data.setDiagrams,
     setAllTags: data.setAllTags,
@@ -213,7 +214,7 @@ export function Dashboard() {
           </div>
 
           {data.isTrash && <TrashView onRestored={data.loadData} />}
-          {data.isTemplates && <TemplatesView onStatusMessage={(msg) => toast(msg)} />}
+          {data.isTemplates && <TemplatesView onStatusMessage={toast} />}
           {!data.isTrash && !data.isTemplates && (
             <>
               {data.isWorkspaceView && (
@@ -329,7 +330,7 @@ export function Dashboard() {
                   // The folder of the URL was in the workspace that is gone.
                   if (replaced && folderIdParam !== null) setSearchParams({});
                 })
-                .catch(() => {});
+                .catch(() => toast("Could not refresh your workspaces. Reload the page.", "error"));
             }}
           />
         )}

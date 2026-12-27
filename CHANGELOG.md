@@ -38,6 +38,11 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **People who share an address no longer use up each other's limit** for saves and comments.
 - **A page never writes as somebody else who signed in on the same browser.** That includes comments and images. An open board asks to reload.
 - **A board that is too large to save says so.** Before, it lost its connection again and again. Undoing the last change is enough to save again.
+- **A wrong password says so.** Change Password and Delete Account show the error instead of reloading the page. The API answers `403`, not `401`.
+- **"Embed" on a card copies a link that works.** It no longer copies a deleted or expired one, and says so when it could not copy. A deleted or expired embed says so too, instead of loading for ever.
+- **Workspace settings keep what you typed.** Edits were lost when the page behind changed. A failed save or role change is reported, and the fields have their limits.
+- **Templates of other people no longer offer Delete**, and a failed load or delete of templates says so.
+- **Moving, starring, renaming, tagging and creating a folder say so when they fail.** A repeated tag name is a `409` with the reason. A failed restore from the version preview gives the button back.
 - **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password. A request to reset a password answers before the email is sent, and a failure to send it is in the server log.
 
 ### Removed

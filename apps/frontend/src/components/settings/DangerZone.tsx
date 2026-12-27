@@ -49,10 +49,7 @@ export function DangerZone() {
               : msg,
         });
       } else {
-        setStatus({
-          type: "error",
-          message: msg === "Unauthorized" ? "Password is incorrect" : msg,
-        });
+        setStatus({ type: "error", message: msg });
       }
     } finally {
       setPending(false);

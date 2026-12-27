@@ -90,10 +90,7 @@ export function Settings() {
       setConfirmPassword("");
     } catch (err: unknown) {
       const msg = getErrorMessage(err, "Password change failed");
-      setPasswordStatus({
-        type: "error",
-        message: msg === "Unauthorized" ? "Current password is incorrect" : msg,
-      });
+      setPasswordStatus({ type: "error", message: msg });
     } finally {
       setPasswordPending(false);
     }

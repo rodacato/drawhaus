@@ -284,6 +284,19 @@ test("change password succeeds with correct current password", async () => {
   assert.equal(res.status, 200);
 });
 
+test("change password with a wrong current password says so and does not answer 401", async () => {
+  const app = createApp();
+  const { cookie } = await registerUser(app, "chwrong@example.com");
+
+  const res = await request(app)
+    .post("/api/auth/change-password")
+    .set("Cookie", cookie)
+    .send({ currentPassword: "wrong", newPassword: "newpass1234" });
+
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error, "Current password is incorrect");
+});
+
 test("forgot password always returns 200 for nonexistent email", async () => {
   const app = createApp();
   const res = await request(app)
@@ -394,7 +407,7 @@ test("delete account of the only admin returns 409 while other users exist", asy
   assert.equal(me.status, 200);
 });
 
-test("delete account with wrong password returns 401", async () => {
+test("delete account with a wrong password says so and does not answer 401", async () => {
   const app = createApp();
   const registerRes = await request(app).post("/api/auth/register").send({
     email: "delwrong@example.com",
@@ -408,7 +421,8 @@ test("delete account with wrong password returns 401", async () => {
     .set("Cookie", cookie)
     .send({ password: "wrong" });
 
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error, "Password is incorrect");
 });
 
 test("Google OAuth returns 404 when not configured", async () => {

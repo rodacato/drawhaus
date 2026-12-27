@@ -1,6 +1,6 @@
 import type { TagRepository } from "../../domain/ports/tag-repository";
 import type { Tag } from "../../domain/entities/tag";
-import { NotFoundError } from "../../domain/errors";
+import { NotFoundError, TagNameTakenError } from "../../domain/errors";
 import { pool } from "../db";
 
 type TagRow = {
@@ -23,14 +23,22 @@ function toDomain(row: TagRow): Tag {
   };
 }
 
+function rethrow(error: unknown): never {
+  const { code, constraint } = (error ?? {}) as { code?: string; constraint?: string };
+  if (code === "23505" && constraint === "tags_owner_id_name_key") throw new TagNameTakenError();
+  throw error;
+}
+
 export class PgTagRepository implements TagRepository {
   async create(ownerId: string, name: string, color: string): Promise<Tag> {
-    const { rows } = await pool.query<TagRow>(
-      `INSERT INTO tags (owner_id, name, color)
-       VALUES ($1, $2, $3)
-       RETURNING id, owner_id, name, color, created_at`,
-      [ownerId, name, color],
-    );
+    const { rows } = await pool
+      .query<TagRow>(
+        `INSERT INTO tags (owner_id, name, color)
+         VALUES ($1, $2, $3)
+         RETURNING id, owner_id, name, color, created_at`,
+        [ownerId, name, color],
+      )
+      .catch(rethrow);
     return toDomain(rows[0]);
   }
 
@@ -75,11 +83,13 @@ export class PgTagRepository implements TagRepository {
     }
 
     values.push(id, ownerId);
-    const { rows } = await pool.query<TagRow>(
-      `UPDATE tags SET ${sets.join(", ")} WHERE id = $${idx++} AND owner_id = $${idx}
-       RETURNING id, owner_id, name, color, created_at`,
-      values,
-    );
+    const { rows } = await pool
+      .query<TagRow>(
+        `UPDATE tags SET ${sets.join(", ")} WHERE id = $${idx++} AND owner_id = $${idx}
+         RETURNING id, owner_id, name, color, created_at`,
+        values,
+      )
+      .catch(rethrow);
     if (!rows[0]) throw new NotFoundError("Tag");
     return toDomain(rows[0]);
   }

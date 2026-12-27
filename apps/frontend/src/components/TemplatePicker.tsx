@@ -1,7 +1,11 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { Dialog } from "@/components/Dialog";
+import { LoadError } from "@/components/LoadError";
+import { useToast } from "@/components/Toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { templatesApi, type TemplateDTO } from "@/api/templates";
 import { builtInTemplates, type BuiltInTemplate } from "@/data/templates";
+import { explainFailure } from "@/lib/api-error";
 import { ui } from "@/lib/ui";
 
 type TemplatePickerProps = {
@@ -162,15 +166,37 @@ export function TemplatePicker({
   const [activeCategory, setActiveCategory] = useState("all");
   const [pending, setPending] = useState(false);
 
-  useEffect(() => {
+  const [loadError, setLoadError] = useState(false);
+  const { user } = useAuth();
+  const toast = useToast();
+
+  // The picker stays mounted, so an older load can end after the one of another workspace.
+  const latest = useRef<object | null>(null);
+
+  const load = useCallback(() => {
     if (!open) return;
+    const request = {};
+    latest.current = request;
+    const isLatest = () => latest.current === request;
     setLoading(true);
+    setLoadError(false);
     templatesApi
       .list(workspaceId ?? undefined)
-      .then((res) => setCustomTemplates(res.templates ?? []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
+      .then((res) => {
+        if (isLatest()) setCustomTemplates(res.templates ?? []);
+      })
+      .catch(() => {
+        if (!isLatest()) return;
+        // What is left can belong to another workspace.
+        setCustomTemplates([]);
+        setLoadError(true);
+      })
+      .finally(() => {
+        if (isLatest()) setLoading(false);
+      });
   }, [open, workspaceId]);
+
+  useEffect(load, [load]);
 
   if (!open) return null;
 
@@ -207,8 +233,8 @@ export function TemplatePicker({
     try {
       await templatesApi.delete(template.id);
       setCustomTemplates((prev) => prev.filter((t) => t.id !== template.id));
-    } catch {
-      /* silent */
+    } catch (err) {
+      toast(explainFailure(err, "Could not delete the template."), "error");
     }
   }
 
@@ -250,26 +276,28 @@ export function TemplatePicker({
             <span className="text-xs text-text-muted">Used {template.usageCount}x</span>
           </span>
         </button>
-        {/* Delete button */}
-        <button
-          type="button"
-          onClick={(e) => handleDelete(e, template)}
-          className="absolute right-2 top-2 rounded-lg p-1 text-text-muted opacity-0 transition hover:bg-error/10 hover:text-error group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-          title="Delete template"
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        {/* Delete button: the server lets only the creator delete a template */}
+        {template.creatorId === user?.id && (
+          <button
+            type="button"
+            onClick={(e) => handleDelete(e, template)}
+            className="absolute right-2 top-2 rounded-lg p-1 text-text-muted opacity-0 transition hover:bg-error/10 hover:text-error group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            title="Delete template"
           >
-            <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2" />
-          </svg>
-        </button>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+            </svg>
+          </button>
+        )}
       </div>
     );
   }
@@ -339,6 +367,12 @@ export function TemplatePicker({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              {loadError && (
+                <div className="col-span-full">
+                  <LoadError message="Could not load your templates." onRetry={load} />
+                </div>
+              )}
+
               {/* Blank canvas card */}
               {activeCategory === "all" && (
                 <button
@@ -400,7 +434,7 @@ export function TemplatePicker({
                 <CustomTemplateCard key={template.id} template={template} />
               ))}
 
-              {!hasResults && (
+              {!hasResults && !loadError && (
                 <div className="col-span-full py-8 text-center text-sm text-text-muted">
                   {emptyCategoryMessage(activeCategory)}
                 </div>

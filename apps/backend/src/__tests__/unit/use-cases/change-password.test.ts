@@ -5,7 +5,7 @@ import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
 import { InMemorySessionRepository } from "../../fakes/in-memory-session-repository";
 import { FakeRealtimeNotifier } from "../../fakes/fake-realtime-notifier";
 import { FakeHasher } from "../../fakes/fake-hasher";
-import { NotFoundError, UnauthorizedError } from "../../../domain/errors";
+import { ForbiddenError, NotFoundError } from "../../../domain/errors";
 
 function setup() {
   const users = new InMemoryUserRepository();
@@ -39,7 +39,7 @@ describe("ChangePasswordUseCase", () => {
     );
   });
 
-  it("throws UnauthorizedError on wrong current password", async () => {
+  it("throws ForbiddenError on wrong current password", async () => {
     const { users, useCase } = setup();
     const user = await users.create({
       email: "u@example.com",
@@ -49,12 +49,12 @@ describe("ChangePasswordUseCase", () => {
 
     await assert.rejects(
       () => useCase.execute(user.id, { currentPassword: "wrong", newPassword: "newpw1234" }),
-      (err: unknown) => err instanceof UnauthorizedError,
+      (err: unknown) => err instanceof ForbiddenError,
     );
     assert.equal(users.store[0].passwordHash, "hashed_oldpw");
   });
 
-  it("throws UnauthorizedError when user has password but currentPassword is missing", async () => {
+  it("throws ForbiddenError when user has password but currentPassword is missing", async () => {
     const { users, useCase } = setup();
     const user = await users.create({
       email: "u@example.com",
@@ -64,7 +64,7 @@ describe("ChangePasswordUseCase", () => {
 
     await assert.rejects(
       () => useCase.execute(user.id, { newPassword: "newpw1234" }),
-      (err: unknown) => err instanceof UnauthorizedError,
+      (err: unknown) => err instanceof ForbiddenError,
     );
   });
 
@@ -124,7 +124,7 @@ describe("ChangePasswordUseCase", () => {
           { currentPassword: "wrong", newPassword: "newpw1234" },
           current.token,
         ),
-      (err: unknown) => err instanceof UnauthorizedError,
+      (err: unknown) => err instanceof ForbiddenError,
     );
 
     assert.equal(sessions.sessions.length, 2);

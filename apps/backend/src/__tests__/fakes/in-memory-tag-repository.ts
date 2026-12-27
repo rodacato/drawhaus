@@ -1,12 +1,19 @@
 import crypto from "crypto";
 import type { TagRepository } from "../../domain/ports/tag-repository";
 import type { Tag } from "../../domain/entities/tag";
+import { TagNameTakenError } from "../../domain/errors";
 
 export class InMemoryTagRepository implements TagRepository {
   store: Tag[] = [];
   assignments: { diagramId: string; tagId: string }[] = [];
 
+  private requireFreeName(ownerId: string, name: string | undefined, ownId?: string): void {
+    if (this.store.some((t) => t.ownerId === ownerId && t.name === name && t.id !== ownId))
+      throw new TagNameTakenError();
+  }
+
   async create(ownerId: string, name: string, color: string): Promise<Tag> {
+    this.requireFreeName(ownerId, name);
     const tag: Tag = {
       id: crypto.randomUUID(),
       ownerId,
@@ -30,6 +37,7 @@ export class InMemoryTagRepository implements TagRepository {
   async update(id: string, ownerId: string, data: { name?: string; color?: string }): Promise<Tag> {
     const tag = this.store.find((t) => t.id === id && t.ownerId === ownerId);
     if (!tag) throw new Error("Tag not found");
+    this.requireFreeName(ownerId, data.name, id);
     if (data.name !== undefined) tag.name = data.name;
     if (data.color !== undefined) tag.color = data.color;
     return tag;

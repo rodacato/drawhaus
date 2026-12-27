@@ -302,6 +302,7 @@ export function DiagramCard({
                       className="w-full rounded border border-border bg-surface px-2 py-1 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-primary"
                       placeholder="New tag..."
                       value={newTagName}
+                      maxLength={50}
                       onChange={(e) => setNewTagName(e.target.value)}
                     />
                   </form>
@@ -540,6 +541,7 @@ export function DiagramCard({
               <input
                 className="w-full rounded border border-primary bg-surface px-1.5 py-0.5 text-sm font-semibold text-text-primary outline-none"
                 value={renameValue}
+                maxLength={200}
                 onChange={(e) => setRenameValue(e.target.value)}
                 onBlur={commitRename}
                 onKeyDown={handleKeyDown}

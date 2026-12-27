@@ -16,14 +16,16 @@ function setup(initialDiagrams: Diagram[] = [], initialTags: Tag[] = []) {
   const setAllTags = vi.fn((updater: Tag[] | ((prev: Tag[]) => Tag[])) => {
     tags = typeof updater === "function" ? updater(tags) : updater;
   });
+  const toast = vi.fn();
   const { result } = renderHook(() =>
     useTagActions({
+      toast,
       diagrams: initialDiagrams,
       setDiagrams: setDiagrams as unknown as React.Dispatch<React.SetStateAction<Diagram[]>>,
       setAllTags: setAllTags as unknown as React.Dispatch<React.SetStateAction<Tag[]>>,
     }),
   );
-  return { result, getDiagrams: () => diagrams, getTags: () => tags, setDiagrams, setAllTags };
+  return { result, toast, getDiagrams: () => diagrams, getTags: () => tags };
 }
 
 describe("useTagActions", () => {
@@ -69,23 +71,28 @@ describe("useTagActions", () => {
     expect(getDiagrams()[0].tags).toEqual([tagBlue]);
   });
 
-  test("toggleTag is silent on API error and does not mutate state", async () => {
+  test.each([
+    ["add", tagRed, "Could not add the tag."],
+    ["remove", tagBlue, "Could not remove the tag."],
+  ])("toggleTag that fails to %s says so and does not mutate state", async (_what, tag, text) => {
     const diagram: Diagram = {
       id: "d1",
       title: "X",
       workspaceId: "ws-1",
       folderId: null,
       thumbnail: null,
-      tags: [],
+      tags: [tagBlue],
     };
-    const { result, getDiagrams } = setup([diagram]);
+    const { result, toast, getDiagrams } = setup([diagram]);
     vi.spyOn(tagsApi, "assign").mockRejectedValue(new Error("boom"));
+    vi.spyOn(tagsApi, "unassign").mockRejectedValue(new Error("boom"));
 
     await act(async () => {
-      await result.current.toggleTag("d1", tagRed);
+      await result.current.toggleTag("d1", tag);
     });
 
-    expect(getDiagrams()[0].tags).toEqual([]);
+    expect(toast.mock.calls).toEqual([[expect.stringContaining(text), "error"]]);
+    expect(getDiagrams()[0].tags).toEqual([tagBlue]);
   });
 
   test("createTag appends new tag and returns it", async () => {
@@ -101,9 +108,12 @@ describe("useTagActions", () => {
     expect(getTags()).toEqual([tagRed]);
   });
 
-  test("createTag returns null on API error and leaves tag list untouched", async () => {
-    const { result, getTags } = setup([], [tagBlue]);
-    vi.spyOn(tagsApi, "create").mockRejectedValue(new Error("boom"));
+  test("createTag refused by the server says why, returns null and leaves the list untouched", async () => {
+    const { result, toast, getTags } = setup([], [tagBlue]);
+    const reason = "You already have a tag with that name. Use another name.";
+    vi.spyOn(tagsApi, "create").mockRejectedValue({
+      response: { status: 409, data: { error: reason } },
+    });
 
     let returned: Tag | null = tagRed;
     await act(async () => {
@@ -112,6 +122,7 @@ describe("useTagActions", () => {
 
     expect(returned).toBeNull();
     expect(getTags()).toEqual([tagBlue]);
+    expect(toast.mock.calls).toEqual([[`Could not create the tag. ${reason}`, "error"]]);
   });
 
   test("deleteTag removes tag from list and strips it from every diagram", async () => {
@@ -145,8 +156,8 @@ describe("useTagActions", () => {
     expect(getDiagrams()[1].tags).toEqual([]);
   });
 
-  test("deleteTag is silent on API error", async () => {
-    const { result, getTags } = setup([], [tagRed]);
+  test("deleteTag that fails says so and keeps the tag", async () => {
+    const { result, toast, getTags } = setup([], [tagRed]);
     vi.spyOn(tagsApi, "delete").mockRejectedValue(new Error("boom"));
 
     await act(async () => {
@@ -154,5 +165,8 @@ describe("useTagActions", () => {
     });
 
     expect(getTags()).toEqual([tagRed]);
+    expect(toast.mock.calls).toEqual([
+      [expect.stringContaining("Could not delete the tag."), "error"],
+    ]);
   });
 });
