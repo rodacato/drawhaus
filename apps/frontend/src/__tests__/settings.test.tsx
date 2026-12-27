@@ -279,9 +279,9 @@ describe("Settings page", () => {
     expect((screen.getByLabelText("Current Password") as HTMLInputElement).value).toBe("");
   });
 
-  test("Password: Unauthorized => 'Current password is incorrect'", async () => {
+  test("Password: a wrong current password shows the reason of the server", async () => {
     vi.mocked(authApi.changePassword).mockRejectedValue({
-      response: { data: { error: "Unauthorized" } },
+      response: { status: 403, data: { error: "Current password is incorrect" } },
     });
     const user = userEvent.setup();
     renderSettings(["/settings?tab=security"]);
@@ -416,9 +416,9 @@ describe("Settings page", () => {
     expect(screen.queryByText(/transfer ownership of your shared workspaces/)).toBeNull();
   });
 
-  test("Danger Zone: 401 Unauthorized => 'Password is incorrect'", async () => {
+  test("Danger Zone: a wrong password shows the reason of the server", async () => {
     vi.mocked(authApi.deleteAccount).mockRejectedValue({
-      response: { status: 401, data: { error: "Unauthorized" } },
+      response: { status: 403, data: { error: "Password is incorrect" } },
     });
     const user = userEvent.setup();
     renderSettings(["/settings?tab=security"]);

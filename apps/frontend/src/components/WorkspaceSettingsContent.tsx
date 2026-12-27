@@ -1,10 +1,11 @@
 import { firstGraphemes } from "@/lib/format-utils";
 import { ui } from "@/lib/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { workspacesApi, type Workspace, type WorkspaceMember } from "@/api/workspaces";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { explainFailure } from "@/lib/api-error";
 
 const COLORS = [
   "#6366f1",
@@ -59,28 +60,35 @@ export function WorkspaceSettingsContent({
   const [transferResources, setTransferResources] = useState(true);
   const [transferring, setTransferring] = useState(false);
 
-  const loadData = useCallback(async () => {
+  async function loadData({ fillForm = false } = {}) {
     try {
       const data = await workspacesApi.get(workspaceId);
       setWorkspace(data.workspace);
       setMembers(data.members);
       setRole(data.role);
-      setName(data.workspace.name);
-      setDescription(data.workspace.description);
-      setColor(data.workspace.color);
-      setIcon(data.workspace.icon);
-    } catch {
+      if (fillForm) {
+        setName(data.workspace.name);
+        setDescription(data.workspace.description);
+        setColor(data.workspace.color);
+        setIcon(data.workspace.icon);
+      }
+    } catch (err) {
+      toast(explainFailure(err, "Could not load the workspace settings."), "error");
       onClose();
     }
     setLoading(false);
-  }, [workspaceId, onClose]);
+  }
 
+  const loadOnOpen = useEffectEvent(() => loadData({ fillForm: true }));
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadOnOpen();
+  }, [workspaceId]);
 
   async function handleSave() {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      toast("Enter a name for the workspace.", "error");
+      return;
+    }
     setSaving(true);
     try {
       const res = await workspacesApi.update(workspaceId, {
@@ -93,8 +101,8 @@ export function WorkspaceSettingsContent({
       onWorkspaceUpdated?.();
       onStatusMessage?.("Workspace updated");
       onClose();
-    } catch {
-      /* silent */
+    } catch (err) {
+      toast(explainFailure(err, "Could not save the workspace."), "error");
     }
     setSaving(false);
   }
@@ -119,8 +127,8 @@ export function WorkspaceSettingsContent({
     try {
       await workspacesApi.updateMemberRole(workspaceId, userId, newRole);
       loadData();
-    } catch {
-      /* silent */
+    } catch (err) {
+      toast(explainFailure(err, "Could not change the role."), "error");
     }
   }
 
@@ -227,6 +235,7 @@ export function WorkspaceSettingsContent({
               id="workspace-name"
               className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:ring-2 focus:ring-primary/20"
               value={name}
+              maxLength={100}
               onChange={(e) => setName(e.target.value)}
               disabled={!isAdmin}
             />
@@ -243,6 +252,7 @@ export function WorkspaceSettingsContent({
               className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:ring-2 focus:ring-primary/20"
               rows={2}
               value={description}
+              maxLength={500}
               onChange={(e) => setDescription(e.target.value)}
               disabled={!isAdmin}
               placeholder="What is this workspace for?"

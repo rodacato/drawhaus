@@ -118,11 +118,79 @@ describe("WorkspaceSettingsContent", () => {
     expect([...new Intl.Segmenter().segment(input.value)]).toHaveLength(4);
   });
 
-  test("get failure calls onClose", async () => {
+  test("get failure says so and calls onClose", async () => {
     vi.mocked(workspacesApi.get).mockRejectedValue(new Error("nope"));
     const onClose = vi.fn();
     render(<WorkspaceSettingsContent workspaceId="ws-1" onClose={onClose} />);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(toastFn).toHaveBeenCalledWith(
+      expect.stringContaining("Could not load the workspace settings."),
+      "error",
+    );
+  });
+
+  test("a failed save says so, and keeps the form open with what was typed", async () => {
+    mockGet();
+    vi.mocked(workspacesApi.update).mockRejectedValue({ response: { status: 403 } });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<WorkspaceSettingsContent workspaceId="ws-1" onClose={onClose} />);
+    await user.type(await screen.findByLabelText("Name"), " B");
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() =>
+      expect(toastFn.mock.calls).toEqual([
+        ["Could not save the workspace. You do not have permission to do that.", "error"],
+      ]),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Team B");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save Changes" }).disabled).toBe(
+      false,
+    );
+  });
+
+  test("keeps what was typed when the page renders again or a role changes", async () => {
+    mockGet();
+    vi.mocked(workspacesApi.updateMemberRole).mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    const page = () => <WorkspaceSettingsContent workspaceId="ws-1" onClose={() => {}} />;
+    const { rerender } = render(page());
+    const name = () => screen.getByLabelText<HTMLInputElement>("Name");
+    await user.type(await screen.findByLabelText("Name"), " B");
+
+    rerender(page());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(name().value).toBe("Team B");
+    expect(workspacesApi.get).toHaveBeenCalledTimes(1);
+
+    await user.selectOptions(screen.getAllByRole("combobox").at(-1)!, "viewer");
+    await waitFor(() => expect(workspacesApi.get).toHaveBeenCalledTimes(2));
+    expect(name().value).toBe("Team B");
+  });
+
+  test("the fields have the limits of the server", async () => {
+    mockGet();
+    render(<WorkspaceSettingsContent workspaceId="ws-1" onClose={() => {}} />);
+    expect((await screen.findByLabelText<HTMLInputElement>("Name")).maxLength).toBe(100);
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Description").maxLength).toBe(500);
+  });
+
+  test("a failed role change says so and keeps the role", async () => {
+    mockGet();
+    vi.mocked(workspacesApi.updateMemberRole).mockRejectedValue(new Error("boom"));
+    render(<WorkspaceSettingsContent workspaceId="ws-1" onClose={() => {}} />);
+    await screen.findByText("Bob");
+    const role = screen.getAllByRole<HTMLSelectElement>("combobox").at(-1)!;
+    await userEvent.selectOptions(role, "viewer");
+
+    await waitFor(() =>
+      expect(toastFn).toHaveBeenCalledWith(
+        expect.stringContaining("Could not change the role."),
+        "error",
+      ),
+    );
+    expect(role.value).toBe("editor");
   });
 
   test("admin sees editable name/description inputs", async () => {
@@ -176,7 +244,7 @@ describe("WorkspaceSettingsContent", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  test("Save no-op when name is empty", async () => {
+  test("Save with an empty name asks for one and does not call the API", async () => {
     mockGet();
     const user = userEvent.setup();
     render(<WorkspaceSettingsContent workspaceId="ws-1" onClose={() => {}} />);
@@ -184,6 +252,7 @@ describe("WorkspaceSettingsContent", () => {
     await user.clear(nameInput);
     await user.click(screen.getByRole("button", { name: "Save Changes" }));
     expect(workspacesApi.update).not.toHaveBeenCalled();
+    expect(toastFn).toHaveBeenCalledWith("Enter a name for the workspace.", "error");
   });
 
   test("Invite sends API call with email + role then reloads", async () => {

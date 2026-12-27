@@ -4,7 +4,7 @@ import { DeleteAccountUseCase } from "../../../application/use-cases/auth/delete
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
 import { InMemoryWorkspaceRepository } from "../../fakes/in-memory-workspace-repository";
 import { FakeHasher } from "../../fakes/fake-hasher";
-import { ConflictError, NotFoundError, UnauthorizedError } from "../../../domain/errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../../domain/errors";
 import type { AuditEvent, AuditLogger } from "../../../domain/ports/audit-logger";
 import { FakeRealtimeNotifier } from "../../fakes/fake-realtime-notifier";
 
@@ -70,7 +70,7 @@ describe("DeleteAccountUseCase", () => {
     );
   });
 
-  it("throws UnauthorizedError and audits the denial when user has password but null was passed", async () => {
+  it("throws ForbiddenError and audits the denial when user has password but null was passed", async () => {
     const { users, audit, useCase } = setup();
     const user = await users.create({
       email: "u@example.com",
@@ -80,7 +80,7 @@ describe("DeleteAccountUseCase", () => {
 
     await assert.rejects(
       () => useCase.execute(user.id, null),
-      (err: unknown) => err instanceof UnauthorizedError,
+      (err: unknown) => err instanceof ForbiddenError,
     );
     assert.equal(users.store.length, 1);
     assert.equal(audit.events.length, 1);
@@ -89,7 +89,7 @@ describe("DeleteAccountUseCase", () => {
     assert.deepEqual(audit.events[0].meta, { reason: "missing_password" });
   });
 
-  it("throws UnauthorizedError and audits the denial on wrong password", async () => {
+  it("throws ForbiddenError and audits the denial on wrong password", async () => {
     const { users, audit, useCase } = setup();
     const user = await users.create({
       email: "u@example.com",
@@ -99,7 +99,7 @@ describe("DeleteAccountUseCase", () => {
 
     await assert.rejects(
       () => useCase.execute(user.id, "wrong"),
-      (err: unknown) => err instanceof UnauthorizedError,
+      (err: unknown) => err instanceof ForbiddenError,
     );
     assert.equal(users.store.length, 1);
     assert.equal(audit.events.length, 1);

@@ -10,9 +10,12 @@ export function shareUrlFor(token: string): string {
 export async function findOrCreateShareUrl(
   diagramId: string,
   role: "viewer" | "editor",
+  { permanent = false } = {},
 ): Promise<string> {
   const { links } = (await shareApi.list(diagramId)) as { links?: ShareLinkSummary[] };
-  const live = links?.find((link) => link.role === role && !isExpired(link.expiresAt));
+  const live = links?.find(
+    (link) => link.role === role && (permanent ? !link.expiresAt : !isExpired(link.expiresAt)),
+  );
   if (live) return shareUrlFor(live.token);
 
   const created = await shareApi.create(diagramId, role);

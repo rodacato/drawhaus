@@ -35,7 +35,8 @@ export function SnapshotPreview({
   filesOf: (elements: readonly unknown[]) => Promise<Files>;
   canEdit: boolean;
   onClose: () => void;
-  onRestore: () => void;
+  /** Reports its own failure, and never rejects. */
+  onRestore: () => Promise<void>;
   onRename: (name: string) => void;
 }) {
   const toast = useToast();
@@ -140,9 +141,10 @@ export function SnapshotPreview({
             type="button"
             className={`${ui.btn} ${ui.btnPrimary} flex-1`}
             disabled={restoring}
-            onClick={() => {
+            onClick={async () => {
               setRestoring(true);
-              onRestore();
+              await onRestore();
+              setRestoring(false);
             }}
           >
             {restoring ? "Restoring..." : "Restore this version"}

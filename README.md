@@ -305,6 +305,8 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 | `GET`    | `/api/auth/link/github`     | Link GitHub account (requires auth)   |
 | `DELETE` | `/api/auth/link/:provider`  | Unlink OAuth provider (requires auth) |
 
+> A wrong password in `change-password` or `account` answers `403`. A `401` always means that there is no valid session, or that the sign-in failed.
+>
 > The only active admin cannot delete their account (`409`) while other users exist: somebody else has to be an admin first.
 
 ### Setup
@@ -379,6 +381,8 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 | `DELETE` | `/api/tags/:id`          | Delete tag              |
 | `POST`   | `/api/tags/:id/assign`   | Assign tag to diagram   |
 | `POST`   | `/api/tags/:id/unassign` | Remove tag from diagram |
+
+> Creating or renaming a tag to a name that you already use answers `409`.
 
 ### Workspaces
 

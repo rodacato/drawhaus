@@ -5,7 +5,7 @@ import type { AuditLogger } from "../../../domain/ports/audit-logger";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import {
   NotFoundError,
-  UnauthorizedError,
+  ForbiddenError,
   ConflictError,
   LastAdminError,
 } from "../../../domain/errors";
@@ -31,7 +31,8 @@ export class DeleteAccountUseCase {
           action: "user.delete_account.denied",
           meta: { reason: "missing_password" },
         });
-        throw new UnauthorizedError();
+        // Not UnauthorizedError: its 401 tells the frontend that the session ended.
+        throw new ForbiddenError("Password is incorrect");
       }
       const valid = await this.hasher.verify(password, user.passwordHash);
       if (!valid) {
@@ -40,7 +41,7 @@ export class DeleteAccountUseCase {
           action: "user.delete_account.denied",
           meta: { reason: "wrong_password" },
         });
-        throw new UnauthorizedError();
+        throw new ForbiddenError("Password is incorrect");
       }
     }
     // OAuth-only users (no password) can delete without password verification

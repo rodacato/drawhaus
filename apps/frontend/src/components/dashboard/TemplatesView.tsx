@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { templatesApi, type TemplateDTO } from "@/api/templates";
 import { workspacesApi, type Workspace } from "@/api/workspaces";
+import { LoadError } from "@/components/LoadError";
+import { explainFailure } from "@/lib/api-error";
 import { ui } from "@/lib/ui";
 
 type TemplatesViewProps = {
-  readonly onStatusMessage: (msg: string) => void;
+  readonly onStatusMessage: (msg: string, type?: "success" | "error") => void;
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -24,7 +26,9 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
 
-  useEffect(() => {
+  const [loadError, setLoadError] = useState(false);
+
+  const load = useCallback(() => {
     Promise.all([
       templatesApi.list().then((res) => res.templates ?? []),
       workspacesApi.list().then((res) => res.workspaces ?? []),
@@ -32,10 +36,13 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
       .then(([tpls, ws]) => {
         setTemplates(tpls.filter((t) => !t.isBuiltIn));
         setWorkspaces(ws);
+        setLoadError(false);
       })
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(load, [load]);
 
   const wsMap = new Map(workspaces.map((w) => [w.id, w]));
 
@@ -51,8 +58,8 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
       const res = await templatesApi.use(template.id, { title: template.title });
       const diagram = res.diagram ?? res;
       navigate(`/board/${diagram.id}`);
-    } catch {
-      onStatusMessage("Could not create diagram from template.");
+    } catch (err) {
+      onStatusMessage(explainFailure(err, "Could not create diagram from template."), "error");
     }
   }
 
@@ -61,8 +68,8 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
       await templatesApi.delete(id);
       setTemplates((prev) => prev.filter((t) => t.id !== id));
       onStatusMessage("Template deleted.");
-    } catch {
-      onStatusMessage("Could not delete template.");
+    } catch (err) {
+      onStatusMessage(explainFailure(err, "Could not delete the template."), "error");
     }
   }
 
@@ -72,8 +79,8 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
       const res = await templatesApi.update(id, { title: newTitle.trim() });
       const updated = res.template ?? res;
       setTemplates((prev) => prev.map((t) => (t.id === id ? { ...t, ...updated } : t)));
-    } catch {
-      onStatusMessage("Could not rename template.");
+    } catch (err) {
+      onStatusMessage(explainFailure(err, "Could not rename the template."), "error");
     }
     setEditingId(null);
   }
@@ -81,6 +88,8 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
   if (loading) {
     return <div className="py-12 text-center text-sm text-text-muted">Loading templates...</div>;
   }
+
+  if (loadError) return <LoadError message="Could not load your templates." onRetry={load} />;
 
   if (templates.length === 0) {
     return (
@@ -128,6 +137,7 @@ export function TemplatesView({ onStatusMessage }: TemplatesViewProps) {
               <input
                 className="mb-1 rounded border border-primary px-2 py-1 text-sm font-medium outline-none"
                 value={editTitle}
+                maxLength={200}
                 onChange={(e) => setEditTitle(e.target.value)}
                 onBlur={() => handleRename(t.id, editTitle)}
                 onKeyDown={(e) => {

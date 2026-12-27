@@ -86,6 +86,7 @@ export function WorkspaceToolbar({
             className="rounded-xl border border-primary bg-surface px-4 py-2 text-sm outline-none"
             placeholder="Folder name"
             value={newFolderName}
+            maxLength={100}
             onChange={(e) => onNewFolderNameChange(e.target.value)}
             autoFocus
             onBlur={() => {

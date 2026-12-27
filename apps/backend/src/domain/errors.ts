@@ -32,6 +32,12 @@ export class LastAdminError extends ConflictError {
   }
 }
 
+export class TagNameTakenError extends ConflictError {
+  constructor() {
+    super("You already have a tag with that name. Use another name.");
+  }
+}
+
 export class ExpiredError extends DomainError {
   constructor(resource: string) {
     super("EXPIRED", `${resource} has expired`);

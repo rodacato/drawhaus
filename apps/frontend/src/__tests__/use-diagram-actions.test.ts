@@ -277,51 +277,165 @@ describe("useDiagramActions", () => {
   });
 
   describe("embedDiagram", () => {
-    test("creates share link, caches in localStorage, copies embed snippet, toasts", async () => {
-      const createSpy = vi
-        .spyOn(shareApi, "create")
-        .mockResolvedValue({ shareLink: { token: "tok-1" } } as never);
-      const writeText = vi.fn().mockResolvedValue(undefined);
-      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const writeText = vi.fn();
 
+    beforeEach(() => {
+      writeText.mockReset().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    });
+
+    async function embed() {
       const { result, toast } = setup();
       await act(async () => {
         await result.current.diagramActions.onEmbed("d1");
       });
+      return toast;
+    }
+
+    test("creates a link when none is live, whatever this browser copied before", async () => {
+      localStorage.setItem("drawhaus_share_d1_viewer", "http://localhost/share/deleted-tok");
+      vi.spyOn(shareApi, "list").mockResolvedValue({
+        links: [{ token: "expired-tok", role: "viewer", expiresAt: "2020-01-01T00:00:00Z" }],
+      } as never);
+      const createSpy = vi
+        .spyOn(shareApi, "create")
+        .mockResolvedValue({ shareLink: { token: "tok-1" } } as never);
+
+      const toast = await embed();
 
       expect(createSpy).toHaveBeenCalledWith("d1", "viewer");
-      const cached = localStorage.getItem("drawhaus_share_d1_viewer");
-      expect(cached).toContain("/share/tok-1");
       expect(writeText.mock.calls[0][0]).toContain("/embed/tok-1");
-      expect(toast).toHaveBeenCalledWith("Embed code copied!");
+      expect(toast.mock.calls).toEqual([["Embed code copied!"]]);
     });
 
-    test("reuses cached share URL without calling shareApi.create", async () => {
-      localStorage.setItem("drawhaus_share_d1_viewer", "http://localhost/share/cached-tok");
+    test("reuses the live link of the server", async () => {
+      vi.spyOn(shareApi, "list").mockResolvedValue({
+        links: [{ token: "live-tok", role: "viewer", expiresAt: null }],
+      } as never);
       const createSpy = vi.spyOn(shareApi, "create");
-      const writeText = vi.fn().mockResolvedValue(undefined);
-      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
 
-      const { result } = setup();
-      await act(async () => {
-        await result.current.diagramActions.onEmbed("d1");
-      });
+      await embed();
 
       expect(createSpy).not.toHaveBeenCalled();
-      expect(writeText.mock.calls[0][0]).toContain("/embed/cached-tok");
+      expect(writeText.mock.calls[0][0]).toContain("/embed/live-tok");
+    });
+
+    test("does not reuse a link that will expire", async () => {
+      vi.spyOn(shareApi, "list").mockResolvedValue({
+        links: [{ token: "one-day", role: "viewer", expiresAt: "2999-01-01T00:00:00Z" }],
+      } as never);
+      vi.spyOn(shareApi, "create").mockResolvedValue({ shareLink: { token: "lasts" } } as never);
+
+      await embed();
+
+      expect(writeText.mock.calls[0][0]).toContain("/embed/lasts");
+    });
+
+    test("asks to copy in the click itself, before the link is ready", async () => {
+      const write = vi.fn(async ([item]: { data: Record<string, Promise<Blob>> }[]) => {
+        await item.data["text/plain"];
+      });
+      class FakeClipboardItem {
+        constructor(readonly data: Record<string, Promise<Blob>>) {}
+      }
+      vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+      let answer = (_: unknown) => {};
+      vi.spyOn(shareApi, "list").mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }) as never,
+      );
+      const { result, toast } = setup();
+
+      const done = result.current.diagramActions.onEmbed("d1");
+      expect(write).toHaveBeenCalledTimes(1);
+      answer({ links: [{ token: "live-tok", role: "viewer", expiresAt: null }] });
+      await act(async () => {
+        await done;
+      });
+
+      const copied = await write.mock.calls[0][0][0].data["text/plain"];
+      expect(await copied.text()).toContain("/embed/live-tok");
+      expect(toast.mock.calls).toEqual([["Embed code copied!"]]);
+      vi.unstubAllGlobals();
+    });
+
+    test("says why when there is no link to copy", async () => {
+      const reason = "Maximum of 20 share links per diagram reached. Delete unused links first.";
+      vi.spyOn(shareApi, "list").mockResolvedValue({ links: [] } as never);
+      vi.spyOn(shareApi, "create").mockRejectedValue({
+        response: { status: 409, data: { error: reason } },
+      });
+
+      const toast = await embed();
+
+      expect(writeText).not.toHaveBeenCalled();
+      expect(toast.mock.calls).toEqual([[`Could not create the embed link. ${reason}`, "error"]]);
+    });
+
+    test("does not say that it copied when the browser refused", async () => {
+      vi.spyOn(shareApi, "list").mockResolvedValue({
+        links: [{ token: "live-tok", role: "viewer", expiresAt: null }],
+      } as never);
+      writeText.mockRejectedValue(new Error("NotAllowedError"));
+
+      const toast = await embed();
+
+      expect(toast.mock.calls).toEqual([
+        [expect.stringContaining("Could not copy the embed code."), "error"],
+      ]);
     });
   });
 
-  describe("moveDiagram", () => {
-    test("says so when the diagram could not be moved", async () => {
-      vi.spyOn(diagramsApi, "move").mockRejectedValue(new Error("boom"));
-      const { result, toast, loadData } = setup();
+  describe("an action that the server refuses", () => {
+    const board: Diagram = {
+      id: "d1",
+      title: "Old",
+      workspaceId: "ws-1",
+      folderId: null,
+      thumbnail: null,
+      starred: false,
+    };
+    type Actions = ReturnType<typeof useDiagramActions>;
+
+    test.each<[string, () => void, (a: Actions) => Promise<unknown>, string]>([
+      [
+        "move",
+        () => vi.spyOn(diagramsApi, "move").mockRejectedValue({ response: { status: 403 } }),
+        (a) => a.diagramActions.onMove("d1", null, "ws-2"),
+        "Could not move the diagram.",
+      ],
+      [
+        "star",
+        () => vi.spyOn(diagramsApi, "toggleStar").mockRejectedValue({ response: { status: 403 } }),
+        (a) => a.diagramActions.onToggleStar("d1", true),
+        "Could not star the diagram.",
+      ],
+      [
+        "rename",
+        () => vi.spyOn(diagramsApi, "update").mockRejectedValue({ response: { status: 403 } }),
+        (a) => a.diagramActions.onRename("d1", "New"),
+        "Could not rename the diagram.",
+      ],
+      [
+        "new folder",
+        () => vi.spyOn(foldersApi, "create").mockRejectedValue({ response: { status: 403 } }),
+        (a) => a.createFolder("Inbox"),
+        "Could not create the folder.",
+      ],
+    ])("a failed %s says so and changes nothing", async (_name, refuse, run, message) => {
+      refuse();
+      const { result, toast, loadData, getDiagrams } = setup({ diagrams: [board] });
 
       await act(async () => {
-        await result.current.diagramActions.onMove("d1", null, "ws-2");
+        await run(result.current);
       });
 
-      expect(toast).toHaveBeenCalledWith("Could not move the diagram.", "error");
+      expect(toast.mock.calls).toEqual([
+        [`${message} You do not have permission to do that.`, "error"],
+      ]);
+      expect(getDiagrams()).toEqual([board]);
       expect(loadData).not.toHaveBeenCalled();
     });
   });
