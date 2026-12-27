@@ -1,5 +1,5 @@
 # The development stack of docker-compose.yml. Production uses the Dockerfile of each app.
-FROM node:26.15.0-slim
+FROM node:26.15.1-slim
 WORKDIR /app
 
 # For backups: pg_dump of the server's major, and Debian only has a newer one. The fonts are for board images.
