@@ -20,7 +20,7 @@ describe("TemplatesView", () => {
     vi.spyOn(templatesApi, "list")
       .mockRejectedValueOnce(new Error("boom"))
       .mockResolvedValueOnce({ templates: [mine] } as never);
-    renderWithProviders(<TemplatesView onStatusMessage={onStatusMessage} />);
+    renderWithProviders(<TemplatesView workspaceId="ws-team" onStatusMessage={onStatusMessage} />);
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Could not load your templates.",
@@ -34,7 +34,7 @@ describe("TemplatesView", () => {
   test("a failed delete is reported as an error and keeps the template", async () => {
     vi.spyOn(templatesApi, "list").mockResolvedValue({ templates: [mine] } as never);
     vi.spyOn(templatesApi, "delete").mockRejectedValue(new Error("boom"));
-    renderWithProviders(<TemplatesView onStatusMessage={onStatusMessage} />);
+    renderWithProviders(<TemplatesView workspaceId="ws-team" onStatusMessage={onStatusMessage} />);
 
     await userEvent.click(await screen.findByTitle("Delete template"));
 
@@ -42,5 +42,17 @@ describe("TemplatesView", () => {
       [expect.stringContaining("Could not delete the template."), "error"],
     ]);
     expect(screen.getByText("Mine")).toBeTruthy();
+  });
+
+  test("Use creates the board in the workspace that is open", async () => {
+    vi.spyOn(templatesApi, "list").mockResolvedValue({ templates: [mine] } as never);
+    const use = vi
+      .spyOn(templatesApi, "use")
+      .mockResolvedValue({ diagram: { id: "d1", title: "Mine" } });
+    renderWithProviders(<TemplatesView workspaceId="ws-team" onStatusMessage={onStatusMessage} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Use" }));
+
+    expect(use).toHaveBeenCalledWith("a", { title: "Mine", workspaceId: "ws-team" });
   });
 });
