@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateFolderUseCase } from "../../../application/use-cases/folders/create-folder";
 import type { ListFoldersUseCase } from "../../../application/use-cases/folders/list-folders";
 import type { RenameFolderUseCase } from "../../../application/use-cases/folders/rename-folder";
@@ -7,11 +8,11 @@ import type { DeleteFolderUseCase } from "../../../application/use-cases/folders
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams } from "../middleware/validate";
 
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  workspaceId: z.uuid().nullable().optional(),
+  workspaceId: uuid().nullable().optional(),
 });
 
 const renameSchema = z.object({

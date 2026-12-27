@@ -28,6 +28,7 @@ const REVOKED_REASONS = {
   "user-access": "access-changed",
   "diagram-access": "access-changed",
   "share-link": "share-link-revoked",
+  "share-link-role": "access-changed",
   diagram: "diagram-deleted",
 } as const;
 

@@ -52,8 +52,11 @@ export class UpdateWorkspaceMemberRoleUseCase {
     // Can't change owner's role
     if (targetUserId === workspace.ownerId) throw new ForbiddenError();
 
-    await this.workspaces.updateMemberRole(workspaceId, targetUserId, role);
+    const links = await this.workspaces.updateMemberRole(workspaceId, actorId, targetUserId, role);
     this.notifier.accessRevoked({ kind: "user-access", userId: targetUserId });
+    for (const shareToken of links) {
+      this.notifier.accessRevoked({ kind: "share-link-role", shareToken });
+    }
   }
 }
 
@@ -76,7 +79,10 @@ export class RemoveWorkspaceMemberUseCase {
       if (actorRole !== "admin") throw new ForbiddenError();
     }
 
-    await this.workspaces.removeMember(workspaceId, targetUserId);
+    const links = await this.workspaces.removeMember(workspaceId, actorId, targetUserId);
     this.notifier.accessRevoked({ kind: "user-access", userId: targetUserId });
+    for (const shareToken of links) {
+      this.notifier.accessRevoked({ kind: "share-link", shareToken });
+    }
   }
 }

@@ -138,8 +138,8 @@ export function WorkspaceSettingsContent({
     const ok = await confirm({
       title: isSelf ? "Leave Workspace" : "Remove Member",
       message: isSelf
-        ? "You will lose access to this workspace. You can be re-invited later."
-        : `Remove ${member?.userName ?? "this member"} from the workspace?`,
+        ? "You will lose access to this workspace. The diagrams, folders and templates that you created here stay, and pass to its owner. Your share links here stop working. You can be re-invited later."
+        : `Remove ${member?.userName ?? "this member"} from the workspace? The diagrams, folders and templates that they created here stay, and pass to its owner. Their share links here stop working.`,
       confirmLabel: isSelf ? "Leave" : "Remove",
       variant: "danger",
     });

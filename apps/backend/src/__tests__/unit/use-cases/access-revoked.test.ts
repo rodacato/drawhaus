@@ -38,6 +38,7 @@ function setup() {
           (s) => s.userId === event.userId && users.store.some((u) => u.id === s.userId),
         );
       case "share-link":
+      case "share-link-role":
         return shares.store.some((l) => l.token === event.shareToken);
       case "user-access":
       case "diagram-access":

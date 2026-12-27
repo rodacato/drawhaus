@@ -64,7 +64,7 @@ describe("template read access", () => {
   it("leaves the template to its creator alone once its workspace is deleted", async () => {
     const { creator, member, workspaceId, template } = await workspaceTemplate();
 
-    await workspaces.delete(workspaceId);
+    await workspaces.delete(workspaceId, creator);
 
     assert.equal((await getTemplate.execute(template.id, creator)).workspaceId, null);
     await assert.rejects(getTemplate.execute(template.id, member), isNotFound);

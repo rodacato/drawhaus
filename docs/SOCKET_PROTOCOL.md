@@ -31,15 +31,27 @@ the room and role. See [ADR-031](adr/031-socket-handshake-auth.md).
 Logout, a password reset, an admin disabling or deleting the user, account deletion and share-link
 revoke close the sockets that credential admitted, after the credential is deleted. Moving a diagram
 to the trash closes the sockets that have it open or are joining it. Deleting a workspace, or the account of its owner,
-closes its diagrams for each person who can no longer open them; a share link keeps working. Each closed socket first receives `access-revoked`, then
+closes its diagrams for each person who can no longer open them. Moving a diagram to another
+workspace, or transferring it, does the same for each person who can no longer open it or edit it.
+In all these cases a share link follows who made it: it ends when they can no longer open the
+diagram, becomes a viewer link when they can only read it, and its guests are closed. The links of
+the owner of the diagram keep working.
+
+A person who leaves a workspace, or is removed from it, loses their share links on its diagrams, and
+the guests of those links are closed. When a member becomes a viewer, their editor links there become
+viewer links, and the guests are closed so that they come back with the new role. In both cases all
+the sockets of the person are closed. Deleting an account closes everybody who has one of its
+diagrams open, and the guests of the links that it made on diagrams of other people.
+
+Each closed socket first receives `access-revoked`, then
 a server disconnect (`reason` on the client: `io server disconnect`), which Socket.IO does not retry:
 
-| `reason`             | When                                                                     |
-| -------------------- | ------------------------------------------------------------------------ |
-| `session-ended`      | The socket's session was logged out, or all of its user's sessions ended |
-| `share-link-revoked` | The socket was admitted with, or joined a board through, a deleted link  |
-| `access-changed`     | A role changed, or the person can no longer open the board               |
-| `diagram-deleted`    | The board went to the trash; everybody who had it open is closed         |
+| `reason`             | When                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| `session-ended`      | The socket's session was logged out, or all of its user's sessions ended             |
+| `share-link-revoked` | The socket was admitted with, or joined a board through, a deleted link              |
+| `access-changed`     | A role changed, also that of a link, or the person can no longer open the board      |
+| `diagram-deleted`    | The board went to the trash or its owner was deleted; everybody who had it is closed |
 
 Logout closes only that session's sockets. A share-link revoke does not close sockets that were
 admitted and joined with a session cookie. An expired session or link is not closed while

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateTagUseCase } from "../../../application/use-cases/tags/create-tag";
 import type { ListTagsUseCase } from "../../../application/use-cases/tags/list-tags";
 import type { DeleteTagUseCase } from "../../../application/use-cases/tags/delete-tag";
@@ -9,7 +10,7 @@ import type { UnassignTagUseCase } from "../../../application/use-cases/tags/una
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams } from "../middleware/validate";
 
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(50),
@@ -26,7 +27,7 @@ const updateSchema = z
   });
 
 const assignSchema = z.object({
-  diagramId: z.uuid(),
+  diagramId: uuid(),
 });
 
 export function createTagRoutes(

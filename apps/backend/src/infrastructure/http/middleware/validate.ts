@@ -49,6 +49,8 @@ export function validateParams(schema: ZodType) {
         .json({ error: "Invalid path parameters", details: formatIssues(parsed.error.issues) });
       return;
     }
+    // A schema can name only some of the parameters of its route.
+    req.params = { ...req.params, ...(parsed.data as Request["params"]) };
     next();
   };
 }

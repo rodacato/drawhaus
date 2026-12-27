@@ -1,5 +1,6 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { ListUsersUseCase } from "../../../application/use-cases/admin/list-users";
 import type { AdminUpdateUserUseCase } from "../../../application/use-cases/admin/update-user";
 import type { GetSiteSettingsUseCase } from "../../../application/use-cases/admin/get-site-settings";
@@ -24,7 +25,7 @@ import { formatWebhook, formatWebhookDelivery } from "../../serializers/webhook"
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams, validateQuery } from "../middleware/validate";
 
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
 import { requireAdmin } from "../middleware/require-admin";
 import {
   createBackup,

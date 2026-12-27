@@ -13,7 +13,8 @@ describe("TransferWorkspaceOwnershipUseCase", () => {
     const diagrams = new InMemoryDiagramRepository();
     const templates = new InMemoryTemplateRepository();
     const audit = new NoopAuditLogger();
-    const useCase = new TransferWorkspaceOwnershipUseCase(workspaces, diagrams, templates, audit);
+    workspaces.content = { diagrams: () => diagrams.store, templates: () => templates.store };
+    const useCase = new TransferWorkspaceOwnershipUseCase(workspaces, audit);
     return { workspaces, diagrams, templates, useCase };
   }
 

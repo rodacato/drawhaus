@@ -65,6 +65,8 @@ export type AccessRevoked =
   /** These diagrams, for this user. The user keeps the others, and what a share link gives. */
   | { kind: "diagram-access"; userId: string; diagramIds: string[] }
   | { kind: "share-link"; shareToken: string }
+  /** The link still works, but gives less than when its guests joined. */
+  | { kind: "share-link-role"; shareToken: string }
   | { kind: "diagram"; diagramId: string };
 
 export type RoleChanged = { userId: string; isAdmin: boolean };

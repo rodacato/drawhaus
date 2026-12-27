@@ -30,7 +30,7 @@ export class TransferTemplateOwnershipUseCase {
       }
     }
 
-    await this.templates.transferBulkOwnership(templateIds, newCreatorId);
+    await this.templates.transferBulkOwnership(templateIds, actorId, newCreatorId);
 
     this.audit.log({
       actor: actorId,

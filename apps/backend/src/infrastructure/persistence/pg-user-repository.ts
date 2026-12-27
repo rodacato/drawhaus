@@ -1,7 +1,7 @@
-import type { UserRepository } from "../../domain/ports/user-repository";
+import type { DeletedWithUser, UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
 import type { PoolClient } from "pg";
-import type { LostAccess } from "../../domain/entities/workspace";
+import type { AccessChange } from "../../domain/entities/workspace";
 import { LastAdminError } from "../../domain/errors";
 import { pool, withTransaction } from "../db";
 import { moveContentToPersonal } from "./personal-workspaces";
@@ -41,10 +41,11 @@ function toDomain(row: UserRow): User {
 
 /** Locks the active admins, so two of them who leave at the same time cannot both be let go. */
 async function assertAdminRemains(client: PoolClient, id: string, staysAsUser: boolean) {
-  const { rows: admins } = await client.query<{ id: string }>(
-    "SELECT id FROM users WHERE role = 'admin' AND disabled = false ORDER BY id FOR UPDATE",
+  const { rows: admins } = await client.query<{ leaves: boolean }>(
+    "SELECT id = $1 AS leaves FROM users WHERE role = 'admin' AND disabled = false ORDER BY id FOR UPDATE",
+    [id],
   );
-  if (admins.length !== 1 || admins[0].id !== id) return;
+  if (admins.length !== 1 || !admins[0].leaves) return;
   if (staysAsUser) throw new LastAdminError();
 
   const { rowCount } = await client.query("SELECT 1 FROM users WHERE id <> $1 LIMIT 1", [id]);
@@ -220,25 +221,43 @@ export class PgUserRepository implements UserRepository {
     });
   }
 
-  async delete(id: string, { moveContent } = { moveContent: false }): Promise<LostAccess[]> {
+  async delete(id: string, { moveContent } = { moveContent: false }): Promise<DeletedWithUser> {
     return withTransaction(async (client) => {
+      // One at a time: each one locks its user, and can need the user that the other one locked.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('delete-user'))");
       await assertAdminRemains(client, id, false);
-      let lost: LostAccess[] = [];
+      // Locked, so the user gets nothing new meanwhile, and no workspace is given to somebody else.
+      await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [id]);
+      let moved: AccessChange = { lost: [], links: { ended: [], readOnly: [] } };
       if (moveContent) {
-        // Locked, so the user gets no new workspace meanwhile, and none is given to somebody else.
-        await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [id]);
         const { rows } = await client.query<{ id: string }>(
-          "SELECT id FROM workspaces WHERE owner_id = $1 FOR UPDATE",
+          "SELECT id FROM workspaces WHERE owner_id = $1 ORDER BY id FOR UPDATE",
           [id],
         );
-        lost = await moveContentToPersonal(
+        moved = await moveContentToPersonal(
           client,
           rows.map((row) => row.id),
           id,
         );
       }
+      // Before the user, whose cascade does not say what went. The boards take their own links.
+      const { rows: boards } = await client.query<{ id: string; trashed: boolean }>(
+        "DELETE FROM diagrams WHERE owner_id = $1 RETURNING id, deleted_at IS NOT NULL AS trashed",
+        [id],
+      );
+      const { rows: links } = await client.query<{ id: string }>(
+        "DELETE FROM share_links WHERE created_by = $1 RETURNING id",
+        [id],
+      );
       await client.query("DELETE FROM users WHERE id = $1", [id]);
-      return lost;
+      return {
+        lost: moved.lost,
+        links: {
+          ended: [...moved.links.ended, ...links.map((link) => link.id)],
+          readOnly: moved.links.readOnly,
+        },
+        diagramIds: boards.filter((board) => !board.trashed).map((board) => board.id),
+      };
     });
   }
 }

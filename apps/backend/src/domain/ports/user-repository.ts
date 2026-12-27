@@ -1,5 +1,11 @@
-import type { LostAccess } from "../entities/workspace";
+import type { AccessChange } from "../entities/workspace";
 import type { User, UserRole } from "../entities/user";
+
+/** What other people can have open when a user is deleted. */
+export type DeletedWithUser = AccessChange & {
+  /** The boards of the user, without those in the trash. */
+  diagramIds: string[];
+};
 
 export interface UserRepository {
   findById(id: string): Promise<User | null>;
@@ -33,5 +39,5 @@ export interface UserRepository {
    * user goes to the personal workspace of each of them. Throws LastAdminError for the only
    * active admin while other users exist.
    */
-  delete(id: string, options?: { moveContent: boolean }): Promise<LostAccess[]>;
+  delete(id: string, options?: { moveContent: boolean }): Promise<DeletedWithUser>;
 }

@@ -15,7 +15,7 @@ export class DeleteWorkspaceUseCase {
     if (workspace.isPersonal) throw new ForbiddenError();
     if (workspace.ownerId !== userId) throw new ForbiddenError();
 
-    const lost = await this.workspaces.delete(workspaceId, { moveContent: true });
+    const lost = await this.workspaces.delete(workspaceId, userId, { moveContent: true });
     revokeLostAccess(this.notifier, lost);
   }
 }

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateSnapshotUseCase } from "../../../application/use-cases/snapshots/create-snapshot";
 import type { ListSnapshotsUseCase } from "../../../application/use-cases/snapshots/list-snapshots";
 import type { GetSnapshotUseCase } from "../../../application/use-cases/snapshots/get-snapshot";
@@ -11,8 +12,8 @@ import { validate, validateParams } from "../middleware/validate";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import { formatSnapshot, formatSnapshotFull } from "../../serializers/snapshot";
 
-const diagramIdParams = z.object({ diagramId: z.uuid() });
-const snapshotParams = z.object({ diagramId: z.uuid(), snapshotId: z.uuid() });
+const diagramIdParams = z.object({ diagramId: uuid() });
+const snapshotParams = z.object({ diagramId: uuid(), snapshotId: uuid() });
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),

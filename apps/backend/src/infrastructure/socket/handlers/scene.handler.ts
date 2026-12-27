@@ -1,5 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import { z } from "zod";
+import { roomId } from "../../uuid";
 import type {
   SaveSceneUseCase,
   SceneWriter,
@@ -28,14 +29,14 @@ const sceneIdSchema = z.string().nullish();
 const revisionSchema = z.number().int().nonnegative().nullish();
 
 const sceneUpdateSchema = z.object({
-  roomId: z.string(),
+  roomId: roomId(),
   sceneId: sceneIdSchema,
   elements: z.array(z.unknown()),
   revision: revisionSchema,
 });
 
 const sceneDeltaSchema = z.object({
-  roomId: z.string(),
+  roomId: roomId(),
   sceneId: sceneIdSchema,
   changed: z.array(z.looseObject({ version: z.number().optional() })),
   removedIds: z.array(z.string()),
@@ -43,7 +44,7 @@ const sceneDeltaSchema = z.object({
 });
 
 const saveSceneSchema = z.object({
-  roomId: z.string(),
+  roomId: roomId(),
   sceneId: sceneIdSchema,
   elements: z.array(z.unknown()),
   appState: z.record(z.string(), z.unknown()),

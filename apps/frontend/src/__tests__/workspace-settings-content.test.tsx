@@ -307,6 +307,24 @@ describe("WorkspaceSettingsContent", () => {
     expect(workspacesApi.removeMember).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["Remove member", "user-1"],
+    ["Leave", "user-2"],
+  ])("%s says what happens to the diagrams and the share links", async (button, ownerId) => {
+    mockGet(makeWorkspace({ ownerId }), [
+      makeMember({ userId: "user-1", role: "admin", userName: "Ana", userEmail: "ana@x.com" }),
+      makeMember({ userId: "user-2", role: "admin", userName: "Bob", userEmail: "bob@x.com" }),
+    ]);
+    confirmFn.mockResolvedValue(false);
+    const user = userEvent.setup();
+    render(<WorkspaceSettingsContent workspaceId="ws-1" onClose={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: button }));
+    await waitFor(() => expect(confirmFn).toHaveBeenCalled());
+    const { message } = confirmFn.mock.lastCall![0];
+    expect(message).toMatch(/diagrams, folders and templates that \w+ created here stay/);
+    expect(message).toMatch(/share links here stop working/);
+  });
+
   test("Member remove flow: confirm OK calls API and toasts", async () => {
     mockGet(makeWorkspace(), [
       makeMember({ userId: "user-1", role: "admin", userName: "Owner", userEmail: "owner@x.com" }),

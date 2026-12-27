@@ -142,9 +142,9 @@ every other emit. The credential is still gone, so the socket's next reconnect i
   credentials admitted, on every instance that shares the Redis adapter.
 - **Expiry closes nothing.** A session or link that expires has no write to hook into. Its socket
   stays open until it disconnects, and the reconnect is refused, as in ADR-031.
-- **Links deleted by cascade close nothing.** Deleting a user removes the links they created, and
-  deleting a diagram removes its links. Guests on those links stay connected until they reconnect.
-  Covering this means listing the links before the delete.
+- **Links deleted by cascade.** Deleting a user, or removing them from a workspace, lists the links
+  that go with them and closes their guests. Deleting a diagram for good from the trash closes
+  nothing: its room was already closed when it went to the trash.
 - **Changing a password does not end the user's other sessions**, so it closes no sockets. That is
   a product decision this ADR does not make.
 - A signed-in user who opened a board through a share link is admitted by their session. Logging out

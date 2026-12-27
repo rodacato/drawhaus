@@ -301,12 +301,15 @@ test("PATCH /api/admin/users/:id rejects admin disabling self", async () => {
   const app = buildBaseApp();
   const { cookie, userId } = await registerAdmin(app, "admin-self@example.com");
 
-  const res = await request(app)
-    .patch(`/api/admin/users/${userId}`)
-    .set("Cookie", cookie)
-    .send({ disabled: true });
+  for (const id of [userId, userId.toUpperCase()]) {
+    const res = await request(app)
+      .patch(`/api/admin/users/${id}`)
+      .set("Cookie", cookie)
+      .send({ disabled: true });
 
-  assert.equal(res.status, 400);
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /own account/i);
+  }
 });
 
 test("PATCH /api/admin/users/:id returns 400 for non-uuid id", async () => {

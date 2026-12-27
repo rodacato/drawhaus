@@ -1,6 +1,5 @@
-import type { LostAccess } from "../../domain/entities/workspace";
 import crypto from "crypto";
-import type { UserRepository } from "../../domain/ports/user-repository";
+import type { DeletedWithUser, UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
 import { LastAdminError } from "../../domain/errors";
 
@@ -96,10 +95,10 @@ export class InMemoryUserRepository implements UserRepository {
     if (staysAsUser || this.store.length > 1) throw new LastAdminError();
   }
 
-  /** It does not know the workspaces, so it reports nobody. */
-  async delete(id: string): Promise<LostAccess[]> {
+  /** It does not know the workspaces, diagrams or links, so it reports none. */
+  async delete(id: string): Promise<DeletedWithUser> {
     this.assertAdminRemains(id, false);
     this.store = this.store.filter((u) => u.id !== id);
-    return [];
+    return { lost: [], links: { ended: [], readOnly: [] }, diagramIds: [] };
   }
 }

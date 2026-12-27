@@ -1,5 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import { z } from "zod";
+import { roomId, uuid } from "../../uuid";
 import type { CreateCommentUseCase } from "../../../application/use-cases/comments/create-comment";
 import type { ReplyCommentUseCase } from "../../../application/use-cases/comments/reply-comment";
 import type { ResolveCommentUseCase } from "../../../application/use-cases/comments/resolve-comment";
@@ -26,21 +27,21 @@ function commenterId(socket: Socket, action: string): string | null {
 const commentBody = z.string().trim().min(1).max(5000);
 
 const commentCreateSchema = z.object({
-  roomId: z.string(),
+  roomId: roomId(),
   elementId: z.string().min(1).max(200),
   body: commentBody,
-  sceneId: z.uuid().nullish(),
+  sceneId: uuid().nullish(),
 });
 
-const commentReplySchema = z.object({ roomId: z.string(), threadId: z.uuid(), body: commentBody });
+const commentReplySchema = z.object({ roomId: roomId(), threadId: uuid(), body: commentBody });
 
 const commentResolveSchema = z.object({
-  roomId: z.string(),
-  threadId: z.uuid(),
+  roomId: roomId(),
+  threadId: uuid(),
   resolved: z.boolean(),
 });
 
-const commentDeleteSchema = z.object({ roomId: z.string(), threadId: z.uuid() });
+const commentDeleteSchema = z.object({ roomId: roomId(), threadId: uuid() });
 
 export function registerCommentHandlers(
   _io: Server,

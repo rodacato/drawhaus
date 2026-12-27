@@ -27,6 +27,7 @@ export function accessRoom(credential: SingleRoom): string {
     case "user-access":
       return `access:user:${credential.userId}`;
     case "share-link":
+    case "share-link-role":
       return `access:share-link:${digest(credential.shareToken)}`;
     case "diagram":
       return `access:diagram:${credential.diagramId}`;

@@ -4,6 +4,7 @@ export interface ShareRepository {
   /** Nothing while its diagram is in the trash. */
   findByToken(token: string): Promise<ShareLink | null>;
   findByDiagram(diagramId: string): Promise<ShareLink[]>;
+  /** Refuses who cannot edit the diagram at that moment, like the use case. */
   create(data: {
     diagramId: string;
     createdBy: string;

@@ -9,7 +9,7 @@ import {
   ConflictError,
   LastAdminError,
 } from "../../../domain/errors";
-import { revokeLostAccess } from "../../helpers/revoke-lost-access";
+import { revokeDeletedWithUser } from "../../helpers/revoke-lost-access";
 
 export class DeleteAccountUseCase {
   constructor(
@@ -58,7 +58,7 @@ export class DeleteAccountUseCase {
 
     this.audit.log({ actor: userId, action: "user.delete_account" });
     // Sessions go with the user row (ON DELETE CASCADE), so this is when they end.
-    const lost = await this.users.delete(userId, { moveContent: true }).catch((error: unknown) => {
+    const gone = await this.users.delete(userId, { moveContent: true }).catch((error: unknown) => {
       if (error instanceof LastAdminError) {
         this.audit.log({
           actor: userId,
@@ -69,6 +69,6 @@ export class DeleteAccountUseCase {
       throw error;
     });
     this.notifier.accessRevoked({ kind: "user-sessions", userId });
-    revokeLostAccess(this.notifier, lost);
+    revokeDeletedWithUser(this.notifier, gone);
   }
 }

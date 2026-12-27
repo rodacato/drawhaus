@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateWorkspaceUseCase } from "../../../application/use-cases/workspaces/create-workspace";
 import type { ListWorkspacesUseCase } from "../../../application/use-cases/workspaces/list-workspaces";
 import type { GetWorkspaceUseCase } from "../../../application/use-cases/workspaces/get-workspace";
@@ -18,7 +19,8 @@ import type { TransferWorkspaceOwnershipUseCase } from "../../../application/use
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams } from "../middleware/validate";
 
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
+const memberParams = z.object({ id: uuid(), userId: uuid() });
 
 const graphemes = new Intl.Segmenter();
 
@@ -187,7 +189,7 @@ export function createWorkspaceRoutes(
 
   router.patch(
     "/:id/members/:userId",
-    validateParams(uuidParams),
+    validateParams(memberParams),
     validate(roleSchema),
     asyncRoute(async (req, res) => {
       await useCases.updateMemberRole.execute(
@@ -202,7 +204,7 @@ export function createWorkspaceRoutes(
 
   router.delete(
     "/:id/members/:userId",
-    validateParams(uuidParams),
+    validateParams(memberParams),
     asyncRoute(async (req, res) => {
       await useCases.removeMember.execute(
         String(req.params.id),
@@ -215,7 +217,7 @@ export function createWorkspaceRoutes(
 
   // Transfer ownership
   const transferSchema = z.object({
-    newOwnerId: z.uuid(),
+    newOwnerId: uuid(),
     transferResources: z.boolean().optional(),
   });
 

@@ -1,5 +1,6 @@
 import type { Socket, Server } from "socket.io";
 import { z } from "zod";
+import { roomId } from "../../uuid";
 import {
   type SocketData,
   checkRateLimit,
@@ -13,7 +14,7 @@ const pointSchema = z.object({ x: z.number(), y: z.number() });
 
 // All positions are in the coordinates of the drawing, never of a screen.
 const pointerMoveSchema = z.object({
-  roomId: z.string(),
+  roomId: roomId(),
   pointer: pointSchema.extend({
     tool: z.enum(["pointer", "laser"]),
     renderCursor: z.boolean().optional(),
@@ -27,18 +28,18 @@ const pointerMoveSchema = z.object({
 });
 
 const selectionChangeSchema = z.object({
-  roomId: z.string(),
+  roomId: roomId(),
   elementIds: z.array(z.string().max(100)).max(500),
 });
 
 const viewportUpdateSchema = z.object({
-  roomId: z.string(),
+  roomId: roomId(),
   scrollX: z.number(),
   scrollY: z.number(),
   zoom: z.number(),
 });
 
-const requestViewportSchema = z.object({ roomId: z.string(), targetUserId: z.string() });
+const requestViewportSchema = z.object({ roomId: roomId(), targetUserId: z.string() });
 
 export function registerCursorHandlers(socket: Socket, io: Server) {
   onEvent(

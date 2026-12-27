@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { GetDriveStatusUseCase } from "../../../application/use-cases/drive/get-drive-status";
 import type { ToggleDriveBackupUseCase } from "../../../application/use-cases/drive/toggle-drive-backup";
 import type { DisconnectDriveUseCase } from "../../../application/use-cases/drive/disconnect-drive";
@@ -21,7 +22,7 @@ const toggleSchema = z.object({
 const importSchema = z.object({
   fileId: driveId,
   fileName: z.string().min(1),
-  workspaceId: z.uuid().nullable().optional(),
+  workspaceId: uuid().nullable().optional(),
 });
 
 const exportSchema = z.object({

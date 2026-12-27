@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateDiagramUseCase } from "../../../application/use-cases/diagrams/create-diagram";
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
@@ -17,7 +18,7 @@ import { validate, validateParams, validateQuery } from "../middleware/validate"
 
 // The cost of a search grows with the length of both the query and the text on the boards.
 const searchQuery = z.object({ q: z.string().trim().min(1).max(200) });
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
 import { ForbiddenError } from "../../../domain/errors";
 import type { SeenDiagram } from "../../../domain/entities/diagram";
 import type { Tag } from "../../../domain/entities/tag";
@@ -26,8 +27,8 @@ import type { TagRepository } from "../../../domain/ports/tag-repository";
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
-  workspaceId: z.uuid().nullable().optional(),
-  folderId: z.uuid().nullable().optional(),
+  workspaceId: uuid().nullable().optional(),
+  folderId: uuid().nullable().optional(),
   elements: z.array(z.unknown()).optional(),
   appState: z.record(z.string(), z.unknown()).optional(),
 });
@@ -44,15 +45,15 @@ const patchSchema = z
 
 // The payload of the socket's save-scene, without the room.
 const saveSceneSchema = z.object({
-  sceneId: z.uuid().nullish(),
+  sceneId: uuid().nullish(),
   elements: z.array(z.unknown()),
   appState: z.record(z.string(), z.unknown()),
   revision: z.number().int().nonnegative().nullish(),
 });
 
 const moveSchema = z.object({
-  folderId: z.uuid().nullable(),
-  workspaceId: z.uuid().optional(),
+  folderId: uuid().nullable(),
+  workspaceId: uuid().optional(),
 });
 
 function formatDiagram(d: SeenDiagram, tags?: Tag[]) {
@@ -264,8 +265,8 @@ export function createDiagramRoutes(
 
   // Transfer ownership (bulk)
   const transferSchema = z.object({
-    diagramIds: z.array(z.uuid()).min(1),
-    newOwnerId: z.uuid(),
+    diagramIds: z.array(uuid()).min(1),
+    newOwnerId: uuid(),
   });
 
   router.post(

@@ -5,6 +5,7 @@ export interface TemplateRepository {
   findByCreator(userId: string): Promise<Template[]>;
   findByWorkspace(workspaceId: string): Promise<Template[]>;
   findAll(): Promise<Template[]>;
+  /** Throws ForbiddenError when the creator is not a member of the workspace any more. */
   create(data: {
     creatorId: string;
     workspaceId?: string | null;
@@ -23,6 +24,10 @@ export interface TemplateRepository {
   delete(id: string): Promise<void>;
 
   // Ownership transfer
-  transferBulkOwnership(templateIds: string[], newCreatorId: string): Promise<void>;
-  findByCreatorInWorkspace(creatorId: string, workspaceId: string): Promise<Template[]>;
+  /** All or none: throws ConflictError when one of them cannot go to the new creator now. */
+  transferBulkOwnership(
+    templateIds: string[],
+    creatorId: string,
+    newCreatorId: string,
+  ): Promise<void>;
 }

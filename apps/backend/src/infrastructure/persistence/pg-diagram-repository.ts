@@ -5,8 +5,13 @@ import type {
   SeenDiagram,
   TrashedDiagram,
 } from "../../domain/entities/diagram";
+import type { AccessChange, LostAccess } from "../../domain/entities/workspace";
 import type { PoolClient } from "pg";
+import { ConflictError, ForbiddenError } from "../../domain/errors";
 import { pool, withTransaction } from "../db";
+import { findAccessRole, limitLinks } from "./diagram-access";
+import { lockMembership } from "./lock-membership";
+import { lockUsers } from "./lock-users";
 
 type DiagramRow = {
   id: string;
@@ -20,12 +25,6 @@ type DiagramRow = {
   created_via: string;
   created_at: string;
   updated_at: string;
-};
-
-type AccessRow = {
-  owner_id: string;
-  dm_role: "editor" | "viewer" | null;
-  wm_role: "admin" | "editor" | "viewer" | null;
 };
 
 const COLS =
@@ -209,22 +208,7 @@ export class PgDiagramRepository implements DiagramRepository {
   }
 
   async findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null> {
-    const { rows } = await pool.query<AccessRow>(
-      `SELECT d.owner_id, dm.role AS dm_role, wm.role AS wm_role
-       FROM diagrams d
-       LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $2
-       LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $2
-       WHERE d.id = $1 AND d.deleted_at IS NULL AND (d.owner_id = $2 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
-       LIMIT 1`,
-      [diagramId, userId],
-    );
-    if (!rows[0]) return null;
-    if (rows[0].owner_id === userId) return "owner";
-    // Highest privilege wins: diagram_members overrides workspace_members
-    if (rows[0].dm_role) return rows[0].dm_role;
-    // workspace admin → editor on diagrams (admin is a workspace-level concept)
-    if (rows[0].wm_role === "admin" || rows[0].wm_role === "editor") return "editor";
-    return "viewer";
+    return findAccessRole(pool, diagramId, userId);
   }
 
   async create(data: {
@@ -240,21 +224,26 @@ export class PgDiagramRepository implements DiagramRepository {
     const folderId = data.folderId ?? null;
     const workspaceId = data.workspaceId ?? null;
     const createdVia = data.createdVia ?? "ui";
-    const { rows } = await pool.query<DiagramRow>(
-      `INSERT INTO diagrams (owner_id, workspace_id, folder_id, title, elements, app_state, thumbnail, created_via)
+    return withTransaction(async (client) => {
+      if (workspaceId && !(await lockMembership(client, workspaceId, data.ownerId))) {
+        throw new ForbiddenError();
+      }
+      const { rows } = await client.query<DiagramRow>(
+        `INSERT INTO diagrams (owner_id, workspace_id, folder_id, title, elements, app_state, thumbnail, created_via)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLS}`,
-      [
-        data.ownerId,
-        workspaceId,
-        folderId,
-        data.title,
-        JSON.stringify(data.elements ?? []),
-        JSON.stringify(data.appState ?? {}),
-        data.thumbnail ?? null,
-        createdVia,
-      ],
-    );
-    return toDomain(rows[0]);
+        [
+          data.ownerId,
+          workspaceId,
+          folderId,
+          data.title,
+          JSON.stringify(data.elements ?? []),
+          JSON.stringify(data.appState ?? {}),
+          data.thumbnail ?? null,
+          createdVia,
+        ],
+      );
+      return toDomain(rows[0]);
+    });
   }
 
   async update(
@@ -304,11 +293,36 @@ export class PgDiagramRepository implements DiagramRepository {
     await pool.query("UPDATE diagrams SET folder_id = $1 WHERE id = $2", [folderId, id]);
   }
 
-  async moveToWorkspace(id: string, workspaceId: string | null): Promise<void> {
-    await pool.query("UPDATE diagrams SET workspace_id = $1, folder_id = NULL WHERE id = $2", [
-      workspaceId,
-      id,
-    ]);
+  async moveToWorkspace(id: string, ownerId: string, workspaceId: string): Promise<AccessChange> {
+    return withTransaction(async (client) => {
+      // The workspace goes before the diagram, as when a workspace is deleted or a member removed.
+      await client.query("SELECT 1 FROM workspaces WHERE id = $1 FOR KEY SHARE", [workspaceId]);
+      const { rowCount } = await client.query(
+        `SELECT 1 FROM diagrams d
+         WHERE d.id = $1 AND d.owner_id = $2 AND d.deleted_at IS NULL
+           AND EXISTS (SELECT 1 FROM workspace_members m
+                       WHERE m.workspace_id = $3 AND m.user_id = $2)
+         FOR UPDATE OF d`,
+        [id, ownerId, workspaceId],
+      );
+      if (!rowCount) throw new ConflictError("The diagram changed. Try again.");
+      const { rows: lost } = await client.query<LostAccess>(
+        `SELECT m.user_id AS "userId", array_agg(d.id) AS "diagramIds"
+         FROM diagrams d
+         JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.user_id <> d.owner_id
+         LEFT JOIN workspace_members n ON n.workspace_id = $2 AND n.user_id = m.user_id
+         WHERE d.id = $1 AND (n.role IS NULL OR (n.role = 'viewer' AND m.role <> 'viewer'))
+           AND NOT EXISTS (SELECT 1 FROM diagram_members dm
+                           WHERE dm.diagram_id = d.id AND dm.user_id = m.user_id)
+         GROUP BY m.user_id`,
+        [id, workspaceId],
+      );
+      await client.query("UPDATE diagrams SET workspace_id = $1, folder_id = NULL WHERE id = $2", [
+        workspaceId,
+        id,
+      ]);
+      return { lost, links: await limitLinks(client, [id]) };
+    });
   }
 
   async search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]> {
@@ -418,19 +432,38 @@ export class PgDiagramRepository implements DiagramRepository {
     return rowCount === 1;
   }
 
-  async transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void> {
-    if (diagramIds.length === 0) return;
-    await pool.query(`UPDATE diagrams SET owner_id = $1, updated_at = now() WHERE id = ANY($2)`, [
-      newOwnerId,
-      diagramIds,
-    ]);
-  }
-
-  async findByOwnerInWorkspace(ownerId: string, workspaceId: string): Promise<Diagram[]> {
-    const { rows } = await pool.query<DiagramRow>(
-      `SELECT ${COLS} FROM diagrams WHERE owner_id = $1 AND workspace_id = $2 ORDER BY updated_at DESC`,
-      [ownerId, workspaceId],
-    );
-    return rows.map(toDomain);
+  async transferBulkOwnership(
+    diagramIds: string[],
+    ownerId: string,
+    newOwnerId: string,
+  ): Promise<AccessChange> {
+    const ids = [...new Set(diagramIds)];
+    return withTransaction(async (client) => {
+      await lockUsers(client, [newOwnerId]);
+      await client.query(
+        `SELECT 1 FROM workspaces WHERE id IN (SELECT workspace_id FROM diagrams WHERE id = ANY($1))
+         ORDER BY id FOR KEY SHARE`,
+        [ids],
+      );
+      const { rowCount } = await client.query(
+        `UPDATE diagrams d SET owner_id = $3, updated_at = now()
+         WHERE d.id = ANY($1) AND d.owner_id = $2
+           AND (d.workspace_id IS NULL
+                OR EXISTS (SELECT 1 FROM workspace_members m
+                           WHERE m.workspace_id = d.workspace_id AND m.user_id = $3))`,
+        [ids, ownerId, newOwnerId],
+      );
+      if (rowCount !== ids.length) throw new ConflictError("The diagrams changed. Try again.");
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT d.id FROM diagrams d
+         LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $2
+         LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $2
+         WHERE d.id = ANY($1) AND d.deleted_at IS NULL AND COALESCE(dm.role, wm.role, 'viewer') = 'viewer'`,
+        [ids, ownerId],
+      );
+      const lost =
+        rows.length > 0 ? [{ userId: ownerId, diagramIds: rows.map((row) => row.id) }] : [];
+      return { lost, links: await limitLinks(client, ids) };
+    });
   }
 }

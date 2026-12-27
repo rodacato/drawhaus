@@ -72,9 +72,10 @@ function createApp() {
   const users = new InMemoryUserRepository();
   const sessions = new InMemorySessionRepository(() => users.store);
   workspaces = new InMemoryWorkspaceRepository();
-  workspaceInvitations = new InMemoryWorkspaceInvitationRepository();
+  workspaceInvitations = new InMemoryWorkspaceInvitationRepository(workspaces);
   diagrams = new InMemoryDiagramRepository();
   templates = new InMemoryTemplateRepository();
+  workspaces.content = { diagrams: () => diagrams.store, templates: () => templates.store };
   siteSettings = new InMemorySiteSettingsRepository();
   const hasher = new FakeHasher();
 
@@ -176,12 +177,7 @@ function createApp() {
         ),
         resolveInvite: new ResolveWorkspaceInviteUseCase(workspaces, workspaceInvitations),
         ensurePersonal: new EnsurePersonalWorkspaceUseCase(workspaces),
-        transferOwnership: new TransferWorkspaceOwnershipUseCase(
-          workspaces,
-          diagrams,
-          templates,
-          new NoopAuditLogger(),
-        ),
+        transferOwnership: new TransferWorkspaceOwnershipUseCase(workspaces, new NoopAuditLogger()),
       },
       requireAuth,
     ),
@@ -633,7 +629,7 @@ test("GET /invite/:token returns 404 when invitation has been used", async () =>
     invitedBy: "owner-id",
     expiresAt: new Date(Date.now() + 1_000_000),
   });
-  await workspaceInvitations.markUsed(invite.id);
+  await workspaceInvitations.accept(invite.id, "guest-id");
 
   const res = await request(app).get("/api/workspaces/invite/used-token");
   assert.equal(res.status, 404);
@@ -686,16 +682,19 @@ test("PATCH /:id/members/:userId updates a member's role when caller is admin", 
   const app = createApp();
   const { cookie, userId } = await registerAndGetUser(app, "wrole@example.com");
   const ws = await workspaces.create({ name: "Team", ownerId: userId });
-  await workspaces.addMember(ws.id, "victim-id", "viewer");
+  await workspaces.addMember(ws.id, "22222222-2222-4222-8222-22222222222a", "viewer");
 
   const res = await request(app)
-    .patch(`/api/workspaces/${ws.id}/members/victim-id`)
+    .patch(`/api/workspaces/${ws.id}/members/22222222-2222-4222-8222-22222222222a`)
     .set("Cookie", cookie)
     .send({ role: "editor" });
 
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
-  assert.equal(await workspaces.findMemberRole(ws.id, "victim-id"), "editor");
+  assert.equal(
+    await workspaces.findMemberRole(ws.id, "22222222-2222-4222-8222-22222222222a"),
+    "editor",
+  );
 });
 
 test("PATCH /:id/members/:userId returns 403 when caller is not an admin", async () => {
@@ -703,10 +702,10 @@ test("PATCH /:id/members/:userId returns 403 when caller is not an admin", async
   const { cookie, userId } = await registerAndGetUser(app, "wrole403@example.com");
   const ws = await workspaces.create({ name: "Team", ownerId: "owner-id" });
   await workspaces.addMember(ws.id, userId, "editor");
-  await workspaces.addMember(ws.id, "victim-id", "viewer");
+  await workspaces.addMember(ws.id, "22222222-2222-4222-8222-22222222222a", "viewer");
 
   const res = await request(app)
-    .patch(`/api/workspaces/${ws.id}/members/victim-id`)
+    .patch(`/api/workspaces/${ws.id}/members/22222222-2222-4222-8222-22222222222a`)
     .set("Cookie", cookie)
     .send({ role: "admin" });
 
@@ -724,6 +723,46 @@ test("PATCH /:id/members/:userId returns 403 when trying to change the owner's r
     .send({ role: "viewer" });
 
   assert.equal(res.status, 403);
+});
+
+test("an id in upper case is the same id for every rule of a workspace", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "wcase@example.com");
+  const ws = await workspaces.create({ name: "Team", ownerId: userId });
+  const member = "22222222-2222-4222-8222-22222222222a";
+  await workspaces.addMember(ws.id, member, "viewer");
+  const membersUrl = `/api/workspaces/${ws.id.toUpperCase()}/members`;
+  const owner = userId.toUpperCase();
+
+  const demotion = await request(app)
+    .patch(`${membersUrl}/${owner}`)
+    .set("Cookie", cookie)
+    .send({ role: "viewer" });
+  const removal = await request(app).delete(`${membersUrl}/${owner}`).set("Cookie", cookie);
+  const transfer = await request(app)
+    .post(`/api/workspaces/${ws.id}/transfer-ownership`)
+    .set("Cookie", cookie)
+    .send({ newOwnerId: owner });
+  const promotion = await request(app)
+    .patch(`${membersUrl}/${member.toUpperCase()}`)
+    .set("Cookie", cookie)
+    .send({ role: "editor" });
+
+  assert.deepEqual([demotion.status, removal.status, transfer.status], [403, 403, 403]);
+  assert.equal(promotion.status, 200);
+  assert.equal(await workspaces.findMemberRole(ws.id, member), "editor");
+});
+
+test("a member id that is not a UUID gets a 400", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "wbadid@example.com");
+  const ws = await workspaces.create({ name: "Team", ownerId: userId });
+
+  const res = await request(app)
+    .delete(`/api/workspaces/${ws.id}/members/someone`)
+    .set("Cookie", cookie);
+
+  assert.equal(res.status, 400);
 });
 
 test("PATCH /:id/members/:userId returns 400 on invalid role", async () => {
@@ -745,15 +784,18 @@ test("DELETE /:id/members/:userId removes a member when caller is admin", async 
   const app = createApp();
   const { cookie, userId } = await registerAndGetUser(app, "wrm@example.com");
   const ws = await workspaces.create({ name: "Team", ownerId: userId });
-  await workspaces.addMember(ws.id, "victim-id", "editor");
+  await workspaces.addMember(ws.id, "22222222-2222-4222-8222-22222222222a", "editor");
 
   const res = await request(app)
-    .delete(`/api/workspaces/${ws.id}/members/victim-id`)
+    .delete(`/api/workspaces/${ws.id}/members/22222222-2222-4222-8222-22222222222a`)
     .set("Cookie", cookie);
 
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
-  assert.equal(await workspaces.findMemberRole(ws.id, "victim-id"), null);
+  assert.equal(
+    await workspaces.findMemberRole(ws.id, "22222222-2222-4222-8222-22222222222a"),
+    null,
+  );
 });
 
 test("DELETE /:id/members/:userId lets a non-admin member leave themselves", async () => {
@@ -790,10 +832,10 @@ test("DELETE /:id/members/:userId returns 403 when a non-admin tries to remove s
   const { cookie, userId } = await registerAndGetUser(app, "wrm403@example.com");
   const ws = await workspaces.create({ name: "Team", ownerId: "owner-id" });
   await workspaces.addMember(ws.id, userId, "viewer");
-  await workspaces.addMember(ws.id, "victim-id", "editor");
+  await workspaces.addMember(ws.id, "22222222-2222-4222-8222-22222222222a", "editor");
 
   const res = await request(app)
-    .delete(`/api/workspaces/${ws.id}/members/victim-id`)
+    .delete(`/api/workspaces/${ws.id}/members/22222222-2222-4222-8222-22222222222a`)
     .set("Cookie", cookie);
 
   assert.equal(res.status, 403);
