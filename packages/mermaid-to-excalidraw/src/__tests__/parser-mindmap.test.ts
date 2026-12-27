@@ -103,6 +103,44 @@ describe("parseMermaidMindmap", () => {
     assert.equal(ast.root.children[0].label, "Important");
   });
 
+  it("gives an icon or classes on their own line to the node above", () => {
+    const { root } = parseMermaidMindmap(`mindmap
+  Root
+    Docs
+    ::icon(fa fa-book)
+    :::urgent large
+      Guide
+    Bugs
+      ::icon(fa fa-bug)
+      Open`);
+
+    const [docs, bugs, ...others] = root!.children;
+    assert.deepEqual(others, []);
+    assert.deepEqual(
+      [docs.label, docs.icon, bugs.label, bugs.icon],
+      ["Docs", "fa fa-book", "Bugs", "fa fa-bug"],
+    );
+    assert.deepEqual(
+      [docs, bugs].map((node) => node.children.map((child) => child.label)),
+      [["Guide"], ["Open"]],
+    );
+  });
+
+  it("strips several classes and an icon beside a node", () => {
+    const { root } = parseMermaidMindmap(`mindmap
+  Root
+    [Docs]:::urgent large
+    Bugs ::icon(fa fa-bug) :::my-class`);
+
+    assert.deepEqual(
+      root!.children.map(({ label, shape, icon }) => [label, shape, icon]),
+      [
+        ["Docs", "square", undefined],
+        ["Bugs", "default", "fa fa-bug"],
+      ],
+    );
+  });
+
   it("handles empty mindmap", () => {
     const ast = parseMermaidMindmap(`mindmap`);
     assert.equal(ast.root, null);

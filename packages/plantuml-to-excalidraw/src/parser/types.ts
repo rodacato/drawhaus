@@ -168,6 +168,10 @@ export interface ComponentNode {
   name: string;
   alias: string | null;
   container: string | null;
+  /** Only named in a relation. It can be the name of a container. */
+  implicit?: boolean;
+  /** Named in brackets in a relation, so it is not the name of a container. */
+  isComponent?: boolean;
 }
 
 export type ContainerKind =
@@ -176,8 +180,10 @@ export type ContainerKind =
 export interface ComponentContainer {
   kind: ContainerKind;
   name: string;
+  alias: string | null;
   children: ComponentNode[];
   childContainers: ComponentContainer[];
+  interfaces: ComponentInterface[];
 }
 
 export interface ComponentInterface {
@@ -193,6 +199,8 @@ export interface ComponentRelation {
   right: string;
   relationType: ComponentRelationType;
   label: string | null;
+  /** The ends that are written as an interface: `() "Name"`. */
+  interfaceEnds?: ("left" | "right")[];
 }
 
 // ── Deployment Diagram ─────────────────────────────────────────
@@ -226,6 +234,10 @@ export interface DeploymentNode {
   name: string;
   label: string | null;
   children: DeploymentNode[];
+  /** Only named in a relation. It can be the name of a container. */
+  implicit?: boolean;
+  /** Named in brackets in a relation, so it is not the name of a container. */
+  isComponent?: boolean;
 }
 
 export interface DeploymentRelation {

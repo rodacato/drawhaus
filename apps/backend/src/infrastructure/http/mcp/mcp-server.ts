@@ -106,8 +106,10 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
       description:
         "Adds, changes or removes shapes and connections of a board, and leaves everything else " +
         "where it is, also what a person drew or moved. Call view first, and send " +
-        "the ids that it shows in brackets, not the texts. If one change does not fit, nothing " +
-        "is saved. The server places what you add. The previous content stays in the version history. " +
+        "the ids that it shows in brackets, not the texts. A participant of a sequence diagram, a " +
+        "class or an entity is one thing: its id renames or removes all of it. If one change " +
+        "does not fit, nothing is saved. The server places what you add. The previous content stays " +
+        "in the version history. " +
         "The answer names what is hard to read around what you touched.",
       inputSchema: editSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },

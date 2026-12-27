@@ -7,9 +7,11 @@ import { elementsFromSkeletons } from "@/lib/excalidraw";
  * Convert Mermaid code into Excalidraw elements ready for the canvas.
  */
 export async function mermaidToElements(code: string) {
-  const { parseMermaidToExcalidraw } = await import("@drawhaus/mermaid-to-excalidraw");
-  const { elements: skeletons } = await parseMermaidToExcalidraw(code);
-  return elementsFromSkeletons(skeletons);
+  const { parseMermaidToExcalidraw, withImportIds } =
+    await import("@drawhaus/mermaid-to-excalidraw");
+  // The ids say what each element is, so an agent can edit a participant or a class as one thing.
+  const skeletons = withImportIds(await parseMermaidToExcalidraw(code));
+  return elementsFromSkeletons(skeletons, { keepIds: true });
 }
 
 /**

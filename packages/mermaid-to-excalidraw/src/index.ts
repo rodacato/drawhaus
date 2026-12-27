@@ -7,6 +7,7 @@
  *   (definition, config?) → { elements, files?, diagramType }
  */
 
+export { withImportIds } from "./stable-ids.js";
 export { detectDiagramType } from "./detect.js";
 export { registerConverter, hasConverter, listConverters } from "./converter/registry.js";
 export type {

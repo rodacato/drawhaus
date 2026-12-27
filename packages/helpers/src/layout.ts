@@ -1,4 +1,10 @@
 import dagre from "@dagrejs/dagre";
+import {
+  orderContainers,
+  rowsOf,
+  straightenContainers,
+  type ContainedGraph,
+} from "./container-order.js";
 
 export interface LayoutNode {
   id: string;
@@ -10,6 +16,9 @@ export interface LayoutEdge {
   source: string;
   target: string;
   id?: string;
+  /** The room that its labels need in the middle. */
+  width?: number;
+  height?: number;
 }
 
 export interface NodePosition {
@@ -21,12 +30,16 @@ export interface NodePosition {
 
 export interface EdgePosition {
   points: Array<{ x: number; y: number }>;
+  /** The middle of the room for the labels, when the edge asked for it. */
+  labelAt?: { x: number; y: number };
 }
 
 export interface LayoutResult {
   nodes: Map<string, NodePosition>;
   edges: Map<string, EdgePosition>;
 }
+
+const EDGE_SPACING = 30;
 
 /** What `customOrder` gets. The types of dagre do not resolve in an ES module, and end up as `any`. */
 interface RankedGraph {
@@ -63,21 +76,51 @@ function declaredOrder(graph: RankedGraph, order: (graph: RankedGraph) => void):
   }
 }
 
+interface PlacedGraph {
+  graph(): { width?: number };
+  nodes(): string[];
+  node(id: string): { x: number; y: number };
+  edges(): unknown[];
+  edge(edge: unknown): { x?: number; points?: { x: number }[] };
+}
+
+/** What `declaredOrder` does, for a graph with containers: once everything has its place. */
+function mirrorToDeclared(graph: PlacedGraph, nodes: LayoutNode[]): void {
+  const placed = nodes.map(({ id }) => graph.node(id));
+  let turned = 0;
+  placed.forEach((node, i) => {
+    for (const later of placed.slice(i + 1)) {
+      if (Math.abs(node.y - later.y) < 1) turned += node.x > later.x ? 1 : -1;
+    }
+  });
+  if (turned <= 0) return;
+  const width = graph.graph().width ?? 0;
+  for (const id of graph.nodes()) graph.node(id).x = width - graph.node(id).x;
+  for (const edge of graph.edges()) {
+    const label = graph.edge(edge);
+    for (const point of label.points ?? []) point.x = width - point.x;
+    if (label.x !== undefined) label.x = width - label.x;
+  }
+}
+
 export function layoutGraph(
   nodes: LayoutNode[],
   edges: LayoutEdge[],
   direction: "TB" | "LR" = "TB",
   nodeSpacing = 80,
   rankSpacing = 120,
+  /** The container of each node, and of each container. The result places the containers too. */
+  parents: ReadonlyMap<string, string> = new Map(),
 ): LayoutResult {
-  const g = new dagre.graphlib.Graph();
+  const isCompound = parents.size > 0;
+  const g = new dagre.graphlib.Graph({ compound: isCompound });
   g.setGraph({
     rankdir: direction,
     nodesep: nodeSpacing,
     ranksep: rankSpacing,
     marginx: 40,
     marginy: 40,
-    edgesep: 30,
+    edgesep: EDGE_SPACING,
   });
   g.setDefaultEdgeLabel(() => ({}));
 
@@ -85,15 +128,31 @@ export function layoutGraph(
     g.setNode(node.id, { width: node.width, height: node.height });
   }
 
+  for (const container of new Set(parents.values())) g.setNode(container, {});
+  for (const [child, container] of parents) g.setParent(child, container);
+
   for (const edge of edges) {
     g.setEdge(edge.source, edge.target, {
       id: edge.id,
       minlen: 1,
       weight: 1,
+      ...(edge.width && { width: edge.width, height: edge.height ?? 0, labelpos: "c" }),
     });
   }
 
-  dagre.layout(g, { customOrder: declaredOrder });
+  // Turning the ranks around would also turn the borders of the containers.
+  if (isCompound) {
+    let rows: ReturnType<typeof rowsOf> = [];
+    dagre.layout(g, {
+      customOrder: (graph: ContainedGraph, order: (graph: ContainedGraph) => void) => {
+        orderContainers(graph, order);
+        rows = rowsOf(graph, { nodesep: nodeSpacing, edgesep: EDGE_SPACING });
+      },
+    });
+    // The borders of a container are only straight lines in this direction.
+    if (direction === "TB") straightenContainers(g, rows);
+    mirrorToDeclared(g, nodes);
+  } else dagre.layout(g, { customOrder: declaredOrder });
 
   const nodePositions = new Map<string, NodePosition>();
   for (const nodeId of g.nodes()) {
@@ -119,6 +178,7 @@ export function layoutGraph(
           { x: 0, y: 0 },
           { x: 0, y: 0 },
         ],
+        ...(edgeData.x !== undefined && { labelAt: { x: edgeData.x, y: edgeData.y } }),
       });
     }
   }

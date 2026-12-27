@@ -1,4 +1,9 @@
 // PlantUML Component Diagram PEG Grammar
+{{
+  function allInterfaces(container) {
+    return [...container.interfaces, ...container.childContainers.flatMap(allInterfaces)];
+  }
+}}
 
 Diagram
   = _ startuml? _ elements:ElementList _ enduml? _ {
@@ -8,47 +13,50 @@ Diagram
       const relations = [];
       const componentMap = new Map();
 
-      function ensureComponent(name) {
+      function declare(key, c) {
+        const known = componentMap.get(key);
+        if (!known) {
+          componentMap.set(key, c);
+          components.push(c);
+        } else if (known.implicit && !c.implicit) {
+          componentMap.set(key, c);
+          components[components.indexOf(known)] = c;
+        }
+      }
+
+      function ensureComponent(name, isComponent) {
         if (!componentMap.has(name)) {
-          const c = { name, alias: null, container: null };
+          const c = { name, alias: null, container: null, implicit: true };
           componentMap.set(name, c);
           components.push(c);
         }
+        const known = componentMap.get(name);
+        if (known.implicit && isComponent) known.isComponent = true;
+      }
+      function addRelation({ relation, bracketed }) {
+        ensureComponent(relation.left, bracketed.left);
+        ensureComponent(relation.right, bracketed.right);
+        relations.push(relation);
       }
 
       for (const el of elements) {
         if (!el) continue;
         if (el.type === "component") {
           const c = el.value;
-          const key = c.alias || c.name;
-          if (!componentMap.has(key)) {
-            componentMap.set(key, c);
-            components.push(c);
-          }
+          declare(c.alias || c.name, c);
         } else if (el.type === "container") {
           containers.push(el.value);
           // Register children as components
           for (const child of el.value.children) {
-            const key = child.alias || child.name;
-            if (!componentMap.has(key)) {
-              componentMap.set(key, child);
-              components.push(child);
-            }
+            declare(child.alias || child.name, child);
           }
+          interfaces.push(...allInterfaces(el.value));
           // Collect relations from inside containers
-          if (el.value.relations) {
-            for (const r of el.value.relations) {
-              ensureComponent(r.left);
-              ensureComponent(r.right);
-              relations.push(r);
-            }
-          }
+          el.relations.forEach(addRelation);
         } else if (el.type === "interface") {
           interfaces.push(el.value);
         } else if (el.type === "relation") {
-          ensureComponent(el.value.left);
-          ensureComponent(el.value.right);
-          relations.push(el.value);
+          addRelation(el.value);
         }
       }
 
@@ -87,15 +95,17 @@ HideDirective
 
 // --- Containers: package, node, cloud, database, folder, frame ---
 Container
-  = kind:ContainerKind __ name:ContainerName _ "{" _ body:ContainerBody _ "}" {
+  = kind:ContainerKind __ name:ContainerName alias:ContainerAlias? _ "{" _ body:ContainerBody _ "}" {
       return {
         type: "container",
+        relations: body.relations,
         value: {
           kind,
           name,
+          alias,
           children: body.children,
           childContainers: body.childContainers,
-          relations: body.relations
+          interfaces: body.interfaces
         }
       };
     }
@@ -113,16 +123,30 @@ ContainerName
   = QuotedString
   / Identifier
 
+ContainerAlias
+  = __ "as" __ alias:Identifier { return alias; }
+
 ContainerBody
   = elements:(ContainerElement _)* {
       const parsed = elements.map(e => e[0]);
       const children = [];
       const childContainers = [];
+      const interfaces = [];
       const relations = [];
       const childMap = new Map();
+      function declareChild(key, c) {
+        const known = childMap.get(key);
+        if (!known) {
+          childMap.set(key, c);
+          children.push(c);
+        } else if (known.implicit && !c.implicit) {
+          childMap.set(key, c);
+          children[children.indexOf(known)] = c;
+        }
+      }
       function ensureChild(name) {
         if (!childMap.has(name)) {
-          const c = { name, alias: null, container: null };
+          const c = { name, alias: null, container: null, implicit: true };
           childMap.set(name, c);
           children.push(c);
         }
@@ -130,30 +154,22 @@ ContainerBody
       for (const el of parsed) {
         if (!el) continue;
         if (el.type === "component") {
-          const key = el.value.alias || el.value.name;
-          if (!childMap.has(key)) {
-            childMap.set(key, el.value);
-            children.push(el.value);
-          }
+          declareChild(el.value.alias || el.value.name, el.value);
         } else if (el.type === "container") {
           childContainers.push(el.value);
           for (const child of el.value.children) {
-            const key = child.alias || child.name;
-            if (!childMap.has(key)) {
-              childMap.set(key, child);
-              children.push(child);
-            }
+            declareChild(child.alias || child.name, child);
           }
-          if (el.value.relations) {
-            for (const r of el.value.relations) relations.push(r);
-          }
+          relations.push(...el.relations);
+        } else if (el.type === "interface") {
+          interfaces.push(el.value);
         } else if (el.type === "relation") {
-          ensureChild(el.value.left);
-          ensureChild(el.value.right);
+          ensureChild(el.value.relation.left);
+          ensureChild(el.value.relation.right);
           relations.push(el.value);
         }
       }
-      return { children, childContainers, relations };
+      return { children, childContainers, interfaces, relations };
     }
 
 ContainerElement
@@ -217,18 +233,24 @@ Relation
       return {
         type: "relation",
         value: {
-          left,
-          right,
-          relationType: arrow,
-          label: label || null
+          relation: {
+            left: left.name,
+            right: right.name,
+            relationType: arrow,
+            label: label || null,
+            ...((left.isInterface || right.isInterface) && {
+              interfaceEnds: [left.isInterface && "left", right.isInterface && "right"].filter(Boolean)
+            })
+          },
+          bracketed: { left: left.isComponent, right: right.isComponent }
         }
       };
     }
 
 RelationTarget
-  = "[" name:$([^\]]+) "]" { return name.trim(); }
-  / "()" _ name:QuotedString { return name; }
-  / name:Identifier { return name; }
+  = "[" name:$([^\]]+) "]" { return { name: name.trim(), isComponent: true }; }
+  / "()" _ name:QuotedString { return { name, isComponent: false, isInterface: true }; }
+  / name:Identifier { return { name, isComponent: false }; }
 
 RelationArrow
   = "..>" { return "dependency"; }

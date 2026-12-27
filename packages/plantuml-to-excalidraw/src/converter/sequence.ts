@@ -14,6 +14,10 @@ const PARTICIPANT_GAP = 40;
 const BASE_MESSAGE_SPACING = 50;
 const MARGIN = 40;
 const LIFELINE_EXTEND = 30;
+const LOOP_WIDTH = 40;
+const LOOP_HEIGHT = 24;
+const LOOP_LABEL_GAP = 8;
+const LOOP_LABEL_FONT_SIZE = 16;
 
 // ── Public API ──────────────────────────────────────────────────
 
@@ -63,6 +67,15 @@ export function mapSequenceDiagram(
         const key = `${s}-${s + 1}`;
         pairGaps.set(key, Math.max(pairGaps.get(key) ?? 0, perSpan));
       }
+    } else if (minIdx < participantOrder.length - 1) {
+      // The loop and its label go between this line and the next one.
+      const [own, next] = [minIdx, minIdx + 1].map((idx) => {
+        return participantWidths.get(participantOrder[idx])!;
+      });
+      const labelWidth = msg.label.length * CHAR_WIDTH;
+      const needed = LOOP_WIDTH + LOOP_LABEL_GAP + labelWidth + PADDING_X - (own + next) / 2;
+      const key = `${minIdx}-${minIdx + 1}`;
+      pairGaps.set(key, Math.max(pairGaps.get(key) ?? 0, needed));
     }
   }
 
@@ -129,25 +142,51 @@ export function mapSequenceDiagram(
 
     const isReturn = msg.arrowType === "return";
 
+    const isLoop = msg.from === msg.to;
+
     skeletons.push(
       createArrow({
-        points: [
-          { x: fromX, y },
-          { x: toX, y },
-        ],
-        label: msg.label || undefined,
+        points: isLoop
+          ? loopPoints(fromX, y)
+          : [
+              { x: fromX, y },
+              { x: toX, y },
+            ],
+        // The loop is too small for a label over it.
+        label: isLoop ? undefined : msg.label || undefined,
         endArrowhead: "arrow",
         strokeStyle: isReturn ? "dashed" : "solid",
         strokeColor: theme.sequenceMessage.stroke,
         strokeWidth: theme.sequenceMessage.strokeWidth,
       }),
     );
+    if (isLoop && msg.label) {
+      skeletons.push(
+        createText({
+          x: fromX + LOOP_WIDTH + LOOP_LABEL_GAP,
+          y: y - (LOOP_LABEL_FONT_SIZE * 1.25) / 2,
+          text: msg.label,
+          fontSize: LOOP_LABEL_FONT_SIZE,
+          color: theme.sequenceMessage.stroke,
+        }),
+      );
+    }
   }
 
   return skeletons;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────
+
+function loopPoints(x: number, y: number): { x: number; y: number }[] {
+  const [top, bottom] = [y - LOOP_HEIGHT / 2, y + LOOP_HEIGHT / 2];
+  return [
+    { x, y: top },
+    { x: x + LOOP_WIDTH, y: top },
+    { x: x + LOOP_WIDTH, y: bottom },
+    { x, y: bottom },
+  ];
+}
 
 function renderParticipantBox(
   p: SequenceParticipant,

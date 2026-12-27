@@ -8,6 +8,7 @@ const {
   plantumlParseCalls,
   convertCalls,
   mermaidSkeletons,
+  namedSkeletons,
   plantumlSkeletons,
 } = vi.hoisted(() => ({
   loaded: { excalidraw: false, mermaidParser: false },
@@ -16,6 +17,7 @@ const {
   plantumlParseCalls: [] as string[],
   convertCalls: [] as unknown[],
   mermaidSkeletons: [{ kind: "rect", id: "r1" }],
+  namedSkeletons: [{ kind: "rect", id: "~import/r1" }],
   plantumlSkeletons: [{ kind: "ellipse" }],
 }));
 
@@ -26,6 +28,8 @@ vi.mock("@drawhaus/mermaid-to-excalidraw", () => {
       mermaidParseCalls.push(code);
       return { elements: mermaidSkeletons };
     },
+    withImportIds: ({ elements }: { elements: unknown }) =>
+      elements === mermaidSkeletons ? namedSkeletons : [],
   };
 });
 
@@ -40,9 +44,9 @@ vi.mock("@drawhaus/plantuml-to-excalidraw", () => ({
 vi.mock("@excalidraw/excalidraw", () => {
   loaded.excalidraw = true;
   return {
-    convertToExcalidrawElements: (skel: unknown) => {
-      convertCalls.push(skel);
-      return [{ converted: skel === mermaidSkeletons ? "mermaid" : "plantuml" }];
+    convertToExcalidrawElements: (skel: unknown, options: unknown) => {
+      convertCalls.push([skel, options]);
+      return [{ converted: skel === namedSkeletons ? "mermaid" : "plantuml" }];
     },
   };
 });
@@ -68,7 +72,11 @@ describe("diagram-code/convert-to-excalidraw", () => {
       diagramType: "sequence",
     });
 
-    assert.deepEqual(convertCalls, [mermaidSkeletons, plantumlSkeletons]);
+    // Excalidraw replaces every id unless it is told to keep them.
+    assert.deepEqual(convertCalls, [
+      [namedSkeletons, { regenerateIds: false }],
+      [plantumlSkeletons, { regenerateIds: true }],
+    ]);
   });
 
   test("a PlantUML parse failure rejects with the parser's own error and converts nothing", async () => {

@@ -28,7 +28,7 @@ export function setBox(board: Board, id: string, box: Box): void {
   const text = board.textIn(id);
   if (text) board.update(String(text.id), placeIn(board.get(id), text));
 
-  for (const el of [...board.all()]) if (isLinear(el)) reattach(board, el, id, box);
+  for (const el of [...board.all()]) if (isLinear(el)) reattach(board, el, id, before, box);
 }
 
 /** Where a text goes in its shape, with the alignment that it has. */
@@ -53,26 +53,90 @@ function shift(board: Board, el: El, dx: number, dy: number): void {
 }
 
 /** Moves the end of an arrow that a larger box now covers to the border of the box. */
-function reattach(board: Board, arrow: El, id: string, box: Box): void {
+function reattach(board: Board, arrow: El, id: string, before: Box, box: Box): void {
+  const moved = reattached(board, arrow, id, before, box);
+  if (!moved || moved === "covered") return;
+  board.update(String(arrow.id), pathOf(moved.points));
+  for (const { text, dx, dy } of moved.texts) shift(board, text, dx, dy);
+}
+
+type Moved = { points: Point[]; isLoop?: boolean; texts: { text: El; dx: number; dy: number }[] };
+
+/** Where an arrow and its texts go when a shape takes this box. Nothing when they stay. */
+export function reattached(
+  board: Board,
+  arrow: El,
+  id: string,
+  from: Box,
+  box: Box,
+): Moved | "covered" | undefined {
   const [atStart, atEnd] = [arrow.startBinding, arrow.endBinding].map(
     (binding) => (binding as El | null | undefined)?.elementId === id,
   );
-  if (atStart === atEnd) return;
+  if (!atStart && !atEnd) return undefined;
+  if (atStart && atEnd) return withLoop(board, arrow, from, box);
 
   const [x, y] = [num(arrow.x), num(arrow.y)];
   const points = pointsOf(arrow).map(([px, py]): Point => [x + px, y + py]);
   const before = middleOf(points);
-  const [end, next] = atStart ? [0, 1] : [points.length - 1, points.length - 2];
-  const [px, py] = points[end];
-  if (!overlaps(grow(box, -2), { x: px, y: py, width: 0, height: 0 })) return;
-  const border = entryPoint([points[next], points[end]], box);
-  if (!border) return;
+  if (atStart) points.reverse();
+  const isCovered = ([px, py]: Point) =>
+    overlaps(grow(box, -2), { x: px, y: py, width: 0, height: 0 });
+  const [oldX, oldY] = points[points.length - 1];
+  if (!isCovered([oldX, oldY])) return undefined;
+  // The larger box can also cover the last bends.
+  while (points.length > 2 && isCovered(points[points.length - 2])) points.pop();
+  const border = entryPoint([points[points.length - 2], points[points.length - 1]], box);
+  if (!border) return "covered";
 
-  points[end] = border;
-  board.update(String(arrow.id), pathOf(points));
-  const text = board.textIn(String(arrow.id));
+  points[points.length - 1] = border;
+  if (atStart) points.reverse();
   const after = middleOf(points);
-  if (text) shift(board, text, after[0] - before[0], after[1] - before[1]);
+  const terminals = board.terminalsOf(String(arrow.id));
+  const label = board.textIn(String(arrow.id));
+  return {
+    points,
+    texts: [
+      ...(atStart ? terminals.start : terminals.end).map((textId) => {
+        return { text: board.get(textId), dx: border[0] - oldX, dy: border[1] - oldY };
+      }),
+      ...(label ? [{ text: label, dx: after[0] - before[0], dy: after[1] - before[1] }] : []),
+    ],
+  };
+}
+
+/** An arrow from a shape to itself stays at the same border. */
+function withLoop(board: Board, arrow: El, before: Box, box: Box): Moved | undefined {
+  const points = pointsOf(arrow).map(([x, y]): Point => [num(arrow.x) + x, num(arrow.y) + y]);
+  const middle = points[Math.floor(points.length / 2)];
+  const sides = [
+    {
+      out: middle[0] - before.x - before.width,
+      dx: box.x + box.width - before.x - before.width,
+      dy: 0,
+    },
+    { out: before.x - middle[0], dx: box.x - before.x, dy: 0 },
+    {
+      out: middle[1] - before.y - before.height,
+      dx: 0,
+      dy: box.y + box.height - before.y - before.height,
+    },
+    { out: before.y - middle[1], dx: 0, dy: box.y - before.y },
+  ];
+  const { dx, dy } = sides.reduce((best, side) => (side.out > best.out ? side : best));
+  if (dx === 0 && dy === 0) return undefined;
+  const { start, end } = board.terminalsOf(String(arrow.id));
+  const label = board.textIn(String(arrow.id));
+  const texts = [
+    ...start.map((id) => board.get(id)),
+    ...end.map((id) => board.get(id)),
+    ...(label ? [label] : []),
+  ];
+  return {
+    points: points.map(([x, y]) => [x + dx, y + dy]),
+    isLoop: true,
+    texts: texts.map((text) => ({ text, dx, dy })),
+  };
 }
 
 /** The place, size and points of a line, from the points where they are on the board. */

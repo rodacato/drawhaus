@@ -32,7 +32,7 @@ Object.assign(globalThis, {
 });
 
 const { parseWithRoom } = await import("./spacing.js");
-const { withStableIds } = await import("./stable-ids.js");
+const { withStableIds } = await import("../stable-ids.js");
 
 parentPort!.on("message", async (request: WorkerRequest) => {
   parentPort!.postMessage(await reply(request));
