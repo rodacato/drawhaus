@@ -39,8 +39,13 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
   }
 }
 
-export async function runMigrations(databaseUrl = config.databaseUrl): Promise<void> {
-  if (config.nodeEnv === "production") {
+export const MIGRATIONS_DIR = path.resolve(__dirname, "../migrations");
+
+export async function runMigrations(
+  databaseUrl = config.databaseUrl,
+  { backup = config.nodeEnv === "production" } = {},
+): Promise<void> {
+  if (backup) {
     try {
       const { createBackup } = await import("./services/backup-service");
       await createBackup();
@@ -52,7 +57,7 @@ export async function runMigrations(databaseUrl = config.databaseUrl): Promise<v
 
   await runner({
     databaseUrl,
-    dir: path.resolve(__dirname, "../migrations"),
+    dir: MIGRATIONS_DIR,
     migrationsTable: "schema_migrations",
     direction: "up",
     log: (msg: string) => logger.info(msg),

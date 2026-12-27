@@ -25,7 +25,13 @@ import { validate, validateParams, validateQuery } from "../middleware/validate"
 
 const uuidParams = z.object({ id: z.uuid() });
 import { requireAdmin } from "../middleware/require-admin";
-import { createBackup, listBackups, getBackupConfig } from "../../services/backup-service";
+import {
+  createBackup,
+  listBackups,
+  getBackupConfig,
+  PgToolError,
+} from "../../services/backup-service";
+import { logger } from "../../logger";
 
 const updateUserSchema = z
   .object({
@@ -278,10 +284,14 @@ export function createAdminRoutes(
   router.post(
     "/backups/trigger",
     asyncRoute(async (_req, res) => {
-      const result = await createBackup();
-      return res.status(201).json({
-        backup: { filename: result.filename, size: result.size, durationMs: result.durationMs },
-      });
+      try {
+        const { filename, size, durationMs } = await createBackup();
+        return res.status(201).json({ backup: { filename, size, durationMs } });
+      } catch (err) {
+        if (!(err instanceof PgToolError)) throw err;
+        logger.error({ err }, "manual backup failed");
+        return res.status(503).json({ error: err.message });
+      }
     }),
   );
 

@@ -6,7 +6,7 @@
  *   npm run db:restore --workspace=backend -- drawhaus_2026-03-13T03-00-00.sql.gz
  *   npm run db:restore --workspace=backend -- latest
  *
- * Pass "latest" to restore the most recent backup.
+ * Pass "latest" to restore the most recent backup. Stop the backend first.
  */
 
 import {
@@ -45,11 +45,11 @@ async function main() {
 
   const cfg = await getBackupConfig();
   console.log(`🔄 Restoring from: ${cfg.backupDir}/${filename}`);
-  console.log("   ⚠️  This will overwrite the current database!\n");
+  console.log("   ⚠️  This will overwrite the current database! Stop the backend first.\n");
 
   await restoreBackup(filename);
 
-  console.log("✅ Database restored successfully");
+  console.log("✅ Database restored, with the schema of this version");
   process.exit(0);
 }
 

@@ -232,6 +232,56 @@ kamal accessory exec postgres --reuse --raw \
 
 `--reuse` runs the command in the container already up on the server, so it needs no registry login, and `--raw` keeps Kamal's log prefixes out of the dump.
 
+### Restore a backup
+
+> **Not run yet on a server.** The restore command is tested against PostgreSQL 16. The Kamal steps are written from `config/deploy.backend.yml` and the source of Kamal 2.13.0.
+
+A restore replaces the whole database with the backup and then runs the pending migrations, so a backup made before an upgrade works too. Everything created after that backup is lost. The backups are in the `drawhaus-backups` volume, mounted at `/data/backups`. They do not include the uploads volume.
+
+The backend has to be stopped, so the restore runs in a new container instead of `--reuse`. That needs a registry login: use a machine prepared as in the emergency part of [Step 4](#step-4-first-deploy-setup), with a `KAMAL_REGISTRY_PASSWORD` that has at least `read:packages`.
+
+1. With the backend still up, write down its version and choose a backup by its name. Every backend boot writes a new backup, so `latest` is often a copy of the data you want to replace.
+
+   ```bash
+   kamal app version -c config/deploy.backend.yml
+   kamal app exec --reuse 'ls -l /data/backups' -c config/deploy.backend.yml
+   ```
+
+2. Save the current data too, in case you need to come back to it. `--keep-old` matters: without it, this deletes the backups older than the retention, and yours can be one of them.
+
+   ```bash
+   kamal app exec --reuse 'node dist/scripts/db-backup.js --keep-old' -c config/deploy.backend.yml
+   ```
+
+3. Stop the backend. The app is down from here until step 5.
+
+   ```bash
+   kamal app stop -c config/deploy.backend.yml
+   ```
+
+4. Restore in a new container, which gets the same environment and volumes:
+
+   ```bash
+   kamal app exec --version <version> \
+     'node dist/scripts/db-restore.js drawhaus_2026-03-13T03-00-00.sql.gz' \
+     -c config/deploy.backend.yml
+   ```
+
+5. Start the backend again. Without `--version`, Kamal looks for a container named after your local commit.
+
+   ```bash
+   kamal app start --version <version> -c config/deploy.backend.yml
+   curl https://$API_HOST/health
+   ```
+
+When the restore fails, the command ends with an error that says whether the database changed:
+
+- **"The database was not changed"**: the data is as it was. Fix the cause and repeat step 4, or go to step 5 to keep the current data.
+- **"The data was restored, but the migrations ... were not applied"**: the backup is in place with its old schema. Starting the backend runs the migrations again; if they fail there too, its logs say why.
+- **"Something else is using the database"**: the restore waits 10 seconds for a lock and gives up. Check that no backend container is still running.
+
+A restore does not close the sessions of a running backend, and can work while it is up. Stop it anyway: whoever has a board open would save their copy over the restored one.
+
 ### Rollback
 
 ```bash
@@ -257,15 +307,15 @@ kamal app details -c config/deploy.frontend.yml
 
 ## Key Config Files
 
-| File                           | Purpose                                         |
-| ------------------------------ | ----------------------------------------------- |
-| `config/deploy.backend.yml`    | Kamal config for backend (includes accessories) |
-| `config/deploy.frontend.yml`   | Kamal config for frontend                       |
-| `.kamal/secrets`               | Secret env var references                       |
+| File                              | Purpose                                         |
+| --------------------------------- | ----------------------------------------------- |
+| `config/deploy.backend.yml`       | Kamal config for backend (includes accessories) |
+| `config/deploy.frontend.yml`      | Kamal config for frontend                       |
+| `.kamal/secrets`                  | Secret env var references                       |
 | `.github/workflows/cd-deploy.yml` | CI/CD deploy workflow                           |
-| `.github/workflows/ci.yml`     | CI tests (runs on PRs and master)               |
-| `apps/backend/Dockerfile`      | Backend multi-stage build                       |
-| `apps/frontend/Dockerfile`     | Frontend multi-stage build (nginx)              |
+| `.github/workflows/ci.yml`        | CI tests (runs on PRs and master)               |
+| `apps/backend/Dockerfile`         | Backend multi-stage build                       |
+| `apps/frontend/Dockerfile`        | Frontend multi-stage build (nginx)              |
 
 ---
 
