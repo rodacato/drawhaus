@@ -1,5 +1,6 @@
 import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { BoardVisitor } from "../../../application/helpers/board-visitor";
 import type { GetBoardFileUseCase } from "../../../application/use-cases/board-files/get-board-file";
 import type { SaveBoardFileUseCase } from "../../../application/use-cases/board-files/save-board-file";
@@ -10,7 +11,7 @@ import { asyncPublicRoute, type AuthedRequest } from "../middleware/async-handle
 import { validateParams } from "../middleware/validate";
 
 const fileId = z.string().regex(/^[\w-]{1,64}$/);
-const diagramParams = z.object({ diagramId: z.uuid(), fileId });
+const diagramParams = z.object({ diagramId: uuid(), fileId });
 const sharedParams = z.object({ token: z.string().min(1), fileId });
 
 const readImage = express.raw({ type: [...BOARD_FILE_TYPES], limit: MAX_PAYLOAD_BYTES });

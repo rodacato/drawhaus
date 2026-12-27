@@ -9,7 +9,7 @@ import type { WorkspaceRole } from "../../../domain/entities/workspace";
 
 async function setup() {
   const workspaces = new InMemoryWorkspaceRepository();
-  const invitations = new InMemoryWorkspaceInvitationRepository();
+  const invitations = new InMemoryWorkspaceInvitationRepository(workspaces);
   const settings = new InMemorySiteSettingsRepository();
   const ws = await workspaces.create({ name: "Acme", ownerId: "owner-1" });
   const invite = (role: WorkspaceRole, token = `tok-${role}`) =>

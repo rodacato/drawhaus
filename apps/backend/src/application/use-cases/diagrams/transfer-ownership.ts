@@ -2,7 +2,9 @@ import type { DiagramRepository } from "../../../domain/ports/diagram-repository
 import type { UserRepository } from "../../../domain/ports/user-repository";
 import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
 import type { AuditLogger } from "../../../domain/ports/audit-logger";
+import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import { NotFoundError, ForbiddenError } from "../../../domain/errors";
+import { revokeLostAccess } from "../../helpers/revoke-lost-access";
 
 export class TransferDiagramOwnershipUseCase {
   constructor(
@@ -10,6 +12,7 @@ export class TransferDiagramOwnershipUseCase {
     private readonly workspaces: WorkspaceRepository,
     private readonly users: UserRepository,
     private readonly audit: AuditLogger,
+    private readonly notifier: RealtimeNotifier,
   ) {}
 
   async execute(diagramIds: string[], actorId: string, newOwnerId: string) {
@@ -30,7 +33,8 @@ export class TransferDiagramOwnershipUseCase {
       }
     }
 
-    await this.diagrams.transferBulkOwnership(diagramIds, newOwnerId);
+    const lost = await this.diagrams.transferBulkOwnership(diagramIds, actorId, newOwnerId);
+    revokeLostAccess(this.notifier, lost);
 
     this.audit.log({
       actor: actorId,

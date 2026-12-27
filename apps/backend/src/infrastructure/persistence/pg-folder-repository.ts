@@ -1,6 +1,8 @@
 import type { FolderRepository } from "../../domain/ports/folder-repository";
 import type { Folder } from "../../domain/entities/folder";
-import { pool } from "../db";
+import { ForbiddenError } from "../../domain/errors";
+import { pool, withTransaction } from "../db";
+import { lockMembership } from "./lock-membership";
 
 type FolderRow = {
   id: string;
@@ -52,13 +54,19 @@ export class PgFolderRepository implements FolderRepository {
     workspaceId?: string | null;
     name: string;
   }): Promise<Folder> {
-    const { rows } = await pool.query<FolderRow>(
-      `INSERT INTO folders (owner_id, workspace_id, name)
-       VALUES ($1, $2, $3)
-       RETURNING ${COLS}`,
-      [data.ownerId, data.workspaceId ?? null, data.name],
-    );
-    return toDomain(rows[0]);
+    const { ownerId, workspaceId = null, name } = data;
+    return withTransaction(async (client) => {
+      if (workspaceId && !(await lockMembership(client, workspaceId, ownerId))) {
+        throw new ForbiddenError();
+      }
+      const { rows } = await client.query<FolderRow>(
+        `INSERT INTO folders (owner_id, workspace_id, name)
+         VALUES ($1, $2, $3)
+         RETURNING ${COLS}`,
+        [ownerId, workspaceId, name],
+      );
+      return toDomain(rows[0]);
+    });
   }
 
   async rename(id: string, name: string): Promise<Folder | null> {

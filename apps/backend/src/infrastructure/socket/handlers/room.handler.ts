@@ -1,6 +1,7 @@
 import type { Server, Socket } from "socket.io";
 import { parseCookie } from "cookie";
 import { z } from "zod";
+import { roomId } from "../../uuid";
 import type { JoinRoomUseCase } from "../../../application/use-cases/realtime/join-room";
 import type { JoinRoomGuestUseCase } from "../../../application/use-cases/realtime/join-room-guest";
 import type { CreateSnapshotUseCase } from "../../../application/use-cases/snapshots/create-snapshot";
@@ -23,7 +24,7 @@ type RoomUseCases = {
   createSnapshot: CreateSnapshotUseCase;
 };
 
-const joinRoomSchema = z.object({ roomId: z.string() });
+const joinRoomSchema = z.object({ roomId: roomId() });
 
 const joinRoomGuestSchema = z.object({
   shareToken: z.string(),
@@ -35,10 +36,20 @@ function formatScene(s: { id: string; name: string; sortOrder: number }) {
 }
 
 export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomUseCases) {
+  // A join that fails must not take the access rooms from another one that is still running.
+  const joining = new Map<string, number>();
+  const startJoin = (roomId: string) => joining.set(roomId, (joining.get(roomId) ?? 0) + 1);
+  const endJoin = (roomId: string) => {
+    const others = (joining.get(roomId) ?? 1) - 1;
+    if (others > 0) joining.set(roomId, others);
+    else joining.delete(roomId);
+  };
+
   onEvent(socket, "join-room", joinRoomSchema, async ({ roomId }) => {
     const { accountId } = socket.data as SocketData;
     const accessRooms = [accessRoom({ kind: "diagram", diagramId: roomId })];
     if (accountId) accessRooms.push(diagramAccessRoom(accountId, roomId));
+    startJoin(roomId);
     try {
       const cookieHeader = socket.handshake.headers.cookie;
       const token = cookieHeader ? (parseCookie(cookieHeader)[config.cookieName] ?? null) : null;
@@ -87,21 +98,27 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
         users: await getRoomPresenceUsers(io, roomId),
       });
     } catch (error: unknown) {
-      if (!socket.rooms.has(roomId)) {
+      if (!socket.rooms.has(roomId) && joining.get(roomId) === 1) {
         await Promise.all(accessRooms.map((room) => socket.leave(room)));
       }
       logger.error({ err: error }, "join-room failed");
       socket.emit("room-error", { message: "Join failed" });
+    } finally {
+      endJoin(roomId);
     }
   });
 
   onEvent(socket, "join-room-guest", joinRoomGuestSchema, async ({ shareToken, guestName }) => {
+    let diagramId: string | null = null;
     try {
       const name = (guestName ?? "").trim().slice(0, 50) || "Guest";
       // Joined before the lookup, so a revoke that commits after it still finds this socket.
       await socket.join(accessRoom({ kind: "share-link", shareToken }));
-      const diagramId = await useCases.joinRoomGuest.diagramOf(shareToken);
-      if (diagramId) await socket.join(accessRoom({ kind: "diagram", diagramId }));
+      diagramId = await useCases.joinRoomGuest.diagramOf(shareToken);
+      if (diagramId) {
+        startJoin(diagramId);
+        await socket.join(accessRoom({ kind: "diagram", diagramId }));
+      }
       const result = await useCases.joinRoomGuest.execute(shareToken);
 
       const roomId = result.diagramId;
@@ -148,6 +165,8 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
     } catch (error: unknown) {
       logger.error({ err: error }, "join-room-guest failed");
       socket.emit("room-error", { message: "Invalid or expired share link" });
+    } finally {
+      if (diagramId) endJoin(diagramId);
     }
   });
 

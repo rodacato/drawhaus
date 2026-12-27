@@ -1,13 +1,19 @@
 import type { FolderRepository } from "../../../domain/ports/folder-repository";
-import { NotFoundError, ForbiddenError } from "../../../domain/errors";
+import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
+import { requireFolderOwner } from "../../helpers/require-folder-owner";
 
 export class DeleteFolderUseCase {
-  constructor(private readonly folders: FolderRepository) {}
+  constructor(
+    private readonly folders: FolderRepository,
+    private readonly workspaces: WorkspaceRepository,
+  ) {}
 
   async execute(folderId: string, userId: string) {
-    const folder = await this.folders.findById(folderId);
-    if (!folder) throw new NotFoundError("Folder");
-    if (folder.ownerId !== userId) throw new ForbiddenError();
+    await requireFolderOwner(
+      { folders: this.folders, workspaces: this.workspaces },
+      folderId,
+      userId,
+    );
     await this.folders.delete(folderId);
   }
 }

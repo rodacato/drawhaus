@@ -3,17 +3,24 @@ import assert from "node:assert/strict";
 import { TransferDiagramOwnershipUseCase } from "../../../application/use-cases/diagrams/transfer-ownership";
 import { InMemoryDiagramRepository } from "../../fakes/in-memory-diagram-repository";
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
-import { InMemoryWorkspaceRepository } from "../../fakes/in-memory-workspace-repository";
+import { FakeRealtimeNotifier } from "../../fakes/fake-realtime-notifier";
 import { NoopAuditLogger } from "../../fakes/noop-audit-logger";
 import { ForbiddenError, NotFoundError } from "../../../domain/errors";
 
 describe("TransferDiagramOwnershipUseCase", () => {
   function setup() {
     const diagrams = new InMemoryDiagramRepository();
-    const workspaces = new InMemoryWorkspaceRepository();
+    const { workspaces } = diagrams;
     const users = new InMemoryUserRepository();
     const audit = new NoopAuditLogger();
-    const useCase = new TransferDiagramOwnershipUseCase(diagrams, workspaces, users, audit);
+    const notifier = new FakeRealtimeNotifier();
+    const useCase = new TransferDiagramOwnershipUseCase(
+      diagrams,
+      workspaces,
+      users,
+      audit,
+      notifier,
+    );
     for (const id of ["owner-1", "member-2", "anyone", "new-owner", "outsider"]) {
       users.store.push({
         id,
@@ -29,8 +36,27 @@ describe("TransferDiagramOwnershipUseCase", () => {
         createdAt: new Date(),
       });
     }
-    return { diagrams, workspaces, users, useCase };
+    return { diagrams, workspaces, users, notifier, useCase };
   }
+
+  it("closes the diagram for a former owner who can only read it now, and not for an editor", async () => {
+    const { diagrams, workspaces, notifier, useCase } = setup();
+    const ws = await workspaces.create({ name: "Team", ownerId: "member-2" });
+    const transfer = async (role: "viewer" | "editor") => {
+      await workspaces.addMember(ws.id, "owner-1", role);
+      const d = await diagrams.create({ title: "D", ownerId: "owner-1", workspaceId: ws.id });
+      await useCase.execute([d.id], "owner-1", "member-2");
+      return d.id;
+    };
+
+    await transfer("editor");
+    assert.deepEqual(notifier.accessesRevoked, []);
+
+    const id = await transfer("viewer");
+    assert.deepEqual(notifier.accessesRevoked, [
+      { kind: "diagram-access", userId: "owner-1", diagramIds: [id] },
+    ]);
+  });
 
   it("owner can transfer diagram ownership", async () => {
     const { diagrams, workspaces, useCase } = setup();

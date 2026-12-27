@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import { NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
 import { label, nodeId } from "../public-api/draw-input";
 
@@ -7,7 +8,7 @@ const kind = z.enum(NODE_KINDS).optional().describe("Sets the color or the shape
 
 export const editSchema = z
   .strictObject({
-    diagramId: z.uuid().describe("The last part of the URL of the board."),
+    diagramId: uuid().describe("The last part of the URL of the board."),
     nodes: z
       .array(
         z.strictObject({

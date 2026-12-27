@@ -322,19 +322,19 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 
 ### Diagrams
 
-| Method   | Endpoint                      | Description                                |
-| -------- | ----------------------------- | ------------------------------------------ |
-| `GET`    | `/api/diagrams`               | List diagrams (filter by folder/workspace) |
-| `GET`    | `/api/diagrams/search`        | Search by title and by the text on a board |
-| `POST`   | `/api/diagrams`               | Create diagram (default: personal space)   |
-| `GET`    | `/api/diagrams/:id`           | Get diagram                                |
-| `PATCH`  | `/api/diagrams/:id`           | Update diagram                             |
-| `POST`   | `/api/diagrams/:id/scene`     | Merge a save from an open board            |
-| `DELETE` | `/api/diagrams/:id`           | Move diagram to the trash                  |
-| `PUT`    | `/api/diagrams/:id/thumbnail` | Update thumbnail                           |
-| `POST`   | `/api/diagrams/:id/move`      | Move to folder                             |
-| `PATCH`  | `/api/diagrams/:id/star`      | Star or unstar it, only for yourself       |
-| `POST`   | `/api/diagrams/:id/duplicate` | Duplicate diagram                          |
+| Method   | Endpoint                      | Description                                                          |
+| -------- | ----------------------------- | -------------------------------------------------------------------- |
+| `GET`    | `/api/diagrams`               | List diagrams (filter by folder/workspace)                           |
+| `GET`    | `/api/diagrams/search`        | Search by title and by the text on a board                           |
+| `POST`   | `/api/diagrams`               | Create diagram (default: personal space)                             |
+| `GET`    | `/api/diagrams/:id`           | Get diagram                                                          |
+| `PATCH`  | `/api/diagrams/:id`           | Update diagram                                                       |
+| `POST`   | `/api/diagrams/:id/scene`     | Merge a save from an open board                                      |
+| `DELETE` | `/api/diagrams/:id`           | Move diagram to the trash                                            |
+| `PUT`    | `/api/diagrams/:id/thumbnail` | Update thumbnail                                                     |
+| `POST`   | `/api/diagrams/:id/move`      | Move to a folder or a workspace; share links of who loses access end |
+| `PATCH`  | `/api/diagrams/:id/star`      | Star or unstar it, only for yourself                                 |
+| `POST`   | `/api/diagrams/:id/duplicate` | Duplicate diagram                                                    |
 
 ### Comments
 
@@ -349,12 +349,12 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 
 ### Folders
 
-| Method   | Endpoint           | Description   |
-| -------- | ------------------ | ------------- |
-| `GET`    | `/api/folders`     | List folders  |
-| `POST`   | `/api/folders`     | Create folder |
-| `PATCH`  | `/api/folders/:id` | Rename folder |
-| `DELETE` | `/api/folders/:id` | Delete folder |
+| Method   | Endpoint           | Description                                         |
+| -------- | ------------------ | --------------------------------------------------- |
+| `GET`    | `/api/folders`     | List folders                                        |
+| `POST`   | `/api/folders`     | Create folder                                       |
+| `PATCH`  | `/api/folders/:id` | Rename folder (who made it, while in its workspace) |
+| `DELETE` | `/api/folders/:id` | Delete folder (who made it, while in its workspace) |
 
 ### Trash
 
@@ -386,18 +386,18 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 
 ### Workspaces
 
-| Method   | Endpoint                                 | Description                                  |
-| -------- | ---------------------------------------- | -------------------------------------------- |
-| `GET`    | `/api/workspaces`                        | List workspaces                              |
-| `POST`   | `/api/workspaces`                        | Create workspace                             |
-| `GET`    | `/api/workspaces/:id`                    | Get workspace                                |
-| `PATCH`  | `/api/workspaces/:id`                    | Update workspace                             |
-| `DELETE` | `/api/workspaces/:id`                    | Delete workspace                             |
-| `POST`   | `/api/workspaces/:id/invite`             | Invite member                                |
-| `PATCH`  | `/api/workspaces/:id/members/:userId`    | Update member role                           |
-| `DELETE` | `/api/workspaces/:id/members/:userId`    | Remove member                                |
-| `POST`   | `/api/workspaces/:id/transfer-ownership` | Transfer workspace ownership to admin member |
-| `GET`    | `/api/workspaces/owned-shared`           | List owned workspaces with other members     |
+| Method   | Endpoint                                 | Description                                                                                                                                   |
+| -------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/workspaces`                        | List workspaces                                                                                                                               |
+| `POST`   | `/api/workspaces`                        | Create workspace                                                                                                                              |
+| `GET`    | `/api/workspaces/:id`                    | Get workspace                                                                                                                                 |
+| `PATCH`  | `/api/workspaces/:id`                    | Update workspace                                                                                                                              |
+| `DELETE` | `/api/workspaces/:id`                    | Delete workspace                                                                                                                              |
+| `POST`   | `/api/workspaces/:id/invite`             | Invite member; the invitation ends if who made it stops being an admin                                                                        |
+| `PATCH`  | `/api/workspaces/:id/members/:userId`    | Update member role; a lower one ends their pending invitations, and makes the editor links of a new viewer read-only                          |
+| `DELETE` | `/api/workspaces/:id/members/:userId`    | Remove member, or leave: their diagrams, folders and templates pass to the workspace owner, and their share links and pending invitations end |
+| `POST`   | `/api/workspaces/:id/transfer-ownership` | Transfer workspace ownership to admin member, with its owner's diagrams and templates if asked, all or none                                   |
+| `GET`    | `/api/workspaces/owned-shared`           | List owned workspaces with other members                                                                                                      |
 
 ### Share
 
@@ -427,7 +427,7 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 | `POST`   | `/api/templates/:id/use`            | Create a new diagram from a template you can read (default: personal space)    |
 | `PATCH`  | `/api/templates/:id`                | Update custom template (title, description, category)                          |
 | `DELETE` | `/api/templates/:id`                | Delete custom template                                                         |
-| `POST`   | `/api/templates/transfer-ownership` | Bulk transfer template ownership                                               |
+| `POST`   | `/api/templates/transfer-ownership` | Bulk transfer template ownership, all or none                                  |
 
 ### Snapshots
 
@@ -442,9 +442,9 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 
 ### Diagrams — Transfer
 
-| Method | Endpoint                           | Description                     |
-| ------ | ---------------------------------- | ------------------------------- |
-| `POST` | `/api/diagrams/transfer-ownership` | Bulk transfer diagram ownership |
+| Method | Endpoint                           | Description                                                                   |
+| ------ | ---------------------------------- | ----------------------------------------------------------------------------- |
+| `POST` | `/api/diagrams/transfer-ownership` | Bulk transfer diagram ownership, all or none (409 when one changed meanwhile) |
 
 ### Drive
 

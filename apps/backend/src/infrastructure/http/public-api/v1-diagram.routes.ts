@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateDiagramUseCase } from "../../../application/use-cases/diagrams/create-diagram";
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
 import type { GetDiagramImageUseCase } from "../../../application/use-cases/diagrams/get-diagram-image";
@@ -13,11 +14,11 @@ import type { ApiKeyAuthedRequest } from "./middleware/require-api-key";
 import { ForbiddenError } from "../../../domain/errors";
 import { expandLabels, validateElements } from "@drawhaus/helpers";
 
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
-  folderId: z.uuid().nullable().optional(),
+  folderId: uuid().nullable().optional(),
   elements: z.array(z.unknown()).optional(),
   appState: z.record(z.string(), z.unknown()).optional(),
 });
@@ -33,7 +34,7 @@ const patchSchema = z
   });
 
 const listQuerySchema = z.object({
-  folderId: z.uuid().optional(),
+  folderId: uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });

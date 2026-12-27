@@ -52,16 +52,16 @@ export async function countRows(table: string, where = "true", params: unknown[]
   return rows[0].count;
 }
 
-/** Resolves once a query in the test database is blocked waiting on a lock. */
-export async function waitForLockWaiter(): Promise<void> {
+/** Resolves once `count` queries in the test database are blocked waiting on a lock. */
+export async function waitForLockWaiter(count = 1): Promise<void> {
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     const { rows } = await pool.query<{ waiting: number }>(
       `SELECT count(*)::int AS waiting FROM pg_stat_activity
        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
     );
-    if (rows[0].waiting > 0) return;
+    if (rows[0].waiting >= count) return;
     await sleep(10);
   }
-  throw new Error("No query started waiting on a lock");
+  throw new Error(`Fewer than ${count} queries started waiting on a lock`);
 }

@@ -2,11 +2,12 @@ import crypto from "crypto";
 import type { WorkspaceRepository } from "../../domain/ports/workspace-repository";
 import {
   PERSONAL_WORKSPACE,
-  type LostAccess,
+  type AccessChange,
   type Workspace,
   type WorkspaceMember,
   type WorkspaceRole,
 } from "../../domain/entities/workspace";
+import { ConflictError } from "../../domain/errors";
 
 export class InMemoryWorkspaceRepository implements WorkspaceRepository {
   store: Workspace[] = [];
@@ -78,10 +79,10 @@ export class InMemoryWorkspaceRepository implements WorkspaceRepository {
   }
 
   /** It does not know the diagrams, so it reports nobody. */
-  async delete(id: string): Promise<LostAccess[]> {
+  async delete(id: string): Promise<AccessChange> {
     this.store = this.store.filter((w) => w.id !== id);
     this.members = this.members.filter((m) => m.workspaceId !== id);
-    return [];
+    return { lost: [], links: { ended: [], readOnly: [] } };
   }
 
   async findMemberRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
@@ -111,15 +112,27 @@ export class InMemoryWorkspaceRepository implements WorkspaceRepository {
     }
   }
 
-  async updateMemberRole(workspaceId: string, userId: string, role: WorkspaceRole): Promise<void> {
+  /** What the links of a member do in Postgres. It does not know them, so a test says which. */
+  linksOf: (userId: string) => string[] = () => [];
+
+  async updateMemberRole(
+    workspaceId: string,
+    _actorId: string,
+    userId: string,
+    role: WorkspaceRole,
+  ): Promise<string[]> {
     const member = this.members.find((m) => m.workspaceId === workspaceId && m.userId === userId);
-    if (member) member.role = role;
+    if (!member) return [];
+    member.role = role;
+    return role === "viewer" ? this.linksOf(userId) : [];
   }
 
-  async removeMember(workspaceId: string, userId: string): Promise<void> {
+  async removeMember(workspaceId: string, _actorId: string, userId: string): Promise<string[]> {
+    const count = this.members.length;
     this.members = this.members.filter(
       (m) => !(m.workspaceId === workspaceId && m.userId === userId),
     );
+    return this.members.length < count ? this.linksOf(userId) : [];
   }
 
   async countByOwner(userId: string): Promise<number> {
@@ -130,23 +143,35 @@ export class InMemoryWorkspaceRepository implements WorkspaceRepository {
     return this.members.filter((m) => m.workspaceId === workspaceId).length;
   }
 
-  async transferOwnership(workspaceId: string, newOwnerId: string): Promise<void> {
-    const workspace = this.store.find((w) => w.id === workspaceId);
-    if (!workspace) return;
-    const oldOwnerId = workspace.ownerId;
+  /** What is in the workspaces, for a test that transfers one with its content. */
+  content: {
+    diagrams: () => { ownerId: string; workspaceId: string | null }[];
+    templates: () => { creatorId: string; workspaceId: string | null; isBuiltIn: boolean }[];
+  } = { diagrams: () => [], templates: () => [] };
+
+  async transferOwnership(
+    workspaceId: string,
+    ownerId: string,
+    newOwnerId: string,
+    { withContent }: { withContent: boolean },
+  ): Promise<{ diagramCount: number; templateCount: number }> {
+    const workspace = this.store.find((w) => w.id === workspaceId && w.ownerId === ownerId);
+    if (!workspace || (await this.findMemberRole(workspaceId, newOwnerId)) !== "admin") {
+      throw new ConflictError("The workspace changed. Try again.");
+    }
     workspace.ownerId = newOwnerId;
     workspace.updatedAt = new Date();
+    if (!withContent) return { diagramCount: 0, templateCount: 0 };
 
-    // Ensure new owner is admin
-    await this.addMember(workspaceId, newOwnerId, "admin");
-
-    // Demote old owner to admin (keep as member)
-    if (oldOwnerId !== newOwnerId) {
-      const oldMember = this.members.find(
-        (m) => m.workspaceId === workspaceId && m.userId === oldOwnerId,
-      );
-      if (oldMember) oldMember.role = "admin";
-    }
+    const diagrams = this.content
+      .diagrams()
+      .filter((d) => d.workspaceId === workspaceId && d.ownerId === ownerId);
+    const templates = this.content
+      .templates()
+      .filter((t) => t.workspaceId === workspaceId && t.creatorId === ownerId && !t.isBuiltIn);
+    for (const diagram of diagrams) diagram.ownerId = newOwnerId;
+    for (const template of templates) template.creatorId = newOwnerId;
+    return { diagramCount: diagrams.length, templateCount: templates.length };
   }
 
   async findOwnedSharedWorkspaces(userId: string): Promise<Workspace[]> {

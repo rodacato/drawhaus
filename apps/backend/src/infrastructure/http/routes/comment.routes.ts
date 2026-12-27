@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { ListCommentsUseCase } from "../../../application/use-cases/comments/list-comments";
 import type { CreateCommentUseCase } from "../../../application/use-cases/comments/create-comment";
 import type { ReplyCommentUseCase } from "../../../application/use-cases/comments/reply-comment";
@@ -11,13 +12,13 @@ import { validate, validateParams } from "../middleware/validate";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import { formatReply, formatThread } from "../../serializers/comment";
 
-const diagramIdParams = z.object({ diagramId: z.uuid() });
-const threadParams = z.object({ diagramId: z.uuid(), threadId: z.uuid() });
+const diagramIdParams = z.object({ diagramId: uuid() });
+const threadParams = z.object({ diagramId: uuid(), threadId: uuid() });
 
 const createSchema = z.object({
   elementId: z.string().min(1).max(200),
   body: z.string().trim().min(1).max(5000),
-  sceneId: z.uuid().nullish(),
+  sceneId: uuid().nullish(),
 });
 
 const replySchema = z.object({

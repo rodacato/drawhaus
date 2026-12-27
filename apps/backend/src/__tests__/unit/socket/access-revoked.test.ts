@@ -481,6 +481,65 @@ describe("closing open sockets — a person who can no longer open a diagram", (
     await assertOpen(owner, "the owner of the diagram");
   });
 
+  it("closes somebody who joined with the id in upper case", async () => {
+    const { bob, diagram } = await sharedBoard();
+    const member = await open({ cookie: await bob.signIn() });
+    const answer = joined(member.socket);
+    member.socket.emit("join-room", { roomId: diagram.id.toUpperCase() });
+    assert.partialDeepStrictEqual(await answer, { roomId: diagram.id });
+
+    revoke(bob.user.id, diagram.id);
+
+    await assertClosedFor(member, "access-changed");
+  });
+
+  it("closes somebody whose first join failed while a second one was running", async () => {
+    const { ada, diagram } = await sharedBoard();
+    const eve = await person("Eve");
+    const joining = await open({ cookie: await eve.signIn() });
+    const failed = new Promise((resolve) => joining.socket.once("room-error", resolve));
+    const first = diagrams.hold();
+    joining.socket.emit("join-room", { roomId: diagram.id });
+    await first.started;
+    diagrams.members.push({ diagramId: diagram.id, userId: eve.user.id, role: "editor" });
+    const second = diagrams.hold();
+    joining.socket.emit("join-room", { roomId: diagram.id });
+    await second.started;
+
+    first.release();
+    await failed;
+    const done = joined(joining.socket);
+    second.release();
+    await done;
+    const owner = await joinBoard(await open({ cookie: await ada.signIn() }), diagram.id);
+    revoke(eve.user.id, diagram.id);
+
+    await assertClosedFor(joining, "access-changed");
+    await assertOpen(owner, "the owner of the diagram");
+  });
+
+  it("closes the guests of a link that became read-only, who come back as viewers", async () => {
+    const { ada, diagram } = await sharedBoard();
+    const link = await shares.create({
+      diagramId: diagram.id,
+      createdBy: ada.user.id,
+      role: "editor",
+      expiresAt: null,
+    });
+    const guest = await joinViaLink(await open({ shareToken: link.token }), link.token);
+    const owner = await joinBoard(await open({ cookie: await ada.signIn() }), diagram.id);
+
+    link.role = "viewer";
+    notifier.accessRevoked({ kind: "share-link-role", shareToken: link.token });
+
+    await assertClosedFor(guest, "access-changed");
+    await assertOpen(owner, "the owner of the diagram");
+    const back = await open({ shareToken: link.token });
+    const answer = joined(back.socket);
+    back.socket.emit("join-room-guest", { shareToken: link.token, guestName: "Guest" });
+    assert.partialDeepStrictEqual(await answer, { role: "viewer" });
+  });
+
   it("closes somebody who was still joining", async () => {
     const { bob, diagram } = await sharedBoard();
     const joining = await open({ cookie: await bob.signIn() });

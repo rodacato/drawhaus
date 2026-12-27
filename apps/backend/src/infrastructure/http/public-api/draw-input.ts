@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import { NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
 import type { DiagramSource } from "../../../domain/ports/diagram-drawer";
 
@@ -21,7 +22,7 @@ export const label = z.string().trim().min(1).max(300);
 /** One flat object, so that an error names the field that is wrong. `/v1/draw` and MCP share it. */
 export const drawSchema = z
   .strictObject({
-    diagramId: z.uuid().optional().describe("Diagram to redraw. Leave it out to create one."),
+    diagramId: uuid().optional().describe("Diagram to redraw. Leave it out to create one."),
     title: z
       .string()
       .trim()

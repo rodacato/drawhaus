@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import type { ShareRepository } from "../../domain/ports/share-repository";
 import type { ShareLink } from "../../domain/entities/share-link";
-import { pool } from "../db";
+import type { PoolClient } from "pg";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../domain/errors";
+import { pool, withTransaction } from "../db";
+import { findAccessRole } from "./diagram-access";
+import { lockMembership } from "./lock-membership";
+import { lockUsers } from "./lock-users";
 
 type ShareRow = {
   id: string;
@@ -21,6 +26,23 @@ function toDomain(row: ShareRow): ShareLink {
     expiresAt: row.expires_at ? new Date(row.expires_at) : null,
     createdAt: new Date(row.created_at),
   };
+}
+
+/** Until the commit, this person keeps their access: no removal, demotion, move or transfer. */
+async function requireLockedEditAccess(client: PoolClient, diagramId: string, userId: string) {
+  const find = "SELECT workspace_id FROM diagrams WHERE id = $1";
+  type Row = { workspace_id: string | null };
+  const { rows: found } = await client.query<Row>(find, [diagramId]);
+  const workspaceId = found[0]?.workspace_id ?? null;
+  if (workspaceId) await lockMembership(client, workspaceId, userId);
+  else await lockUsers(client, [userId]);
+  const { rows } = await client.query<Row>(`${find} FOR SHARE`, [diagramId]);
+  if (rows[0] && rows[0].workspace_id !== workspaceId) {
+    throw new ConflictError("The diagram changed. Try again.");
+  }
+  const role = await findAccessRole(client, diagramId, userId);
+  if (!role) throw new NotFoundError("Diagram");
+  if (role === "viewer") throw new ForbiddenError();
 }
 
 export class PgShareRepository implements ShareRepository {
@@ -49,13 +71,16 @@ export class PgShareRepository implements ShareRepository {
     expiresAt: Date | null;
   }): Promise<ShareLink> {
     const token = crypto.randomBytes(24).toString("base64url");
-    const { rows } = await pool.query<ShareRow>(
-      `INSERT INTO share_links (id, diagram_id, created_by, role, expires_at)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, diagram_id, created_by, role, expires_at, created_at`,
-      [token, data.diagramId, data.createdBy, data.role, data.expiresAt?.toISOString() ?? null],
-    );
-    return toDomain(rows[0]);
+    return withTransaction(async (client) => {
+      await requireLockedEditAccess(client, data.diagramId, data.createdBy);
+      const { rows } = await client.query<ShareRow>(
+        `INSERT INTO share_links (id, diagram_id, created_by, role, expires_at)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, diagram_id, created_by, role, expires_at, created_at`,
+        [token, data.diagramId, data.createdBy, data.role, data.expiresAt?.toISOString() ?? null],
+      );
+      return toDomain(rows[0]);
+    });
   }
 
   async delete(token: string): Promise<void> {

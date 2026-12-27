@@ -1,6 +1,9 @@
 import type { TemplateRepository } from "../../domain/ports/template-repository";
 import type { Template } from "../../domain/entities/template";
-import { pool } from "../db";
+import { ConflictError, ForbiddenError } from "../../domain/errors";
+import { pool, withTransaction } from "../db";
+import { lockMembership } from "./lock-membership";
+import { lockUsers } from "./lock-users";
 
 type TemplateRow = {
   id: string;
@@ -81,22 +84,28 @@ export class PgTemplateRepository implements TemplateRepository {
     appState: Record<string, unknown>;
     thumbnail?: string | null;
   }): Promise<Template> {
-    const { rows } = await pool.query<TemplateRow>(
-      `INSERT INTO templates (creator_id, workspace_id, title, description, category, elements, app_state, thumbnail)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING ${COLS}`,
-      [
-        data.creatorId,
-        data.workspaceId ?? null,
-        data.title,
-        data.description,
-        data.category,
-        JSON.stringify(data.elements),
-        JSON.stringify(data.appState),
-        data.thumbnail ?? null,
-      ],
-    );
-    return toDomain(rows[0]);
+    const workspaceId = data.workspaceId ?? null;
+    return withTransaction(async (client) => {
+      if (workspaceId && !(await lockMembership(client, workspaceId, data.creatorId))) {
+        throw new ForbiddenError();
+      }
+      const { rows } = await client.query<TemplateRow>(
+        `INSERT INTO templates (creator_id, workspace_id, title, description, category, elements, app_state, thumbnail)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING ${COLS}`,
+        [
+          data.creatorId,
+          workspaceId,
+          data.title,
+          data.description,
+          data.category,
+          JSON.stringify(data.elements),
+          JSON.stringify(data.appState),
+          data.thumbnail ?? null,
+        ],
+      );
+      return toDomain(rows[0]);
+    });
   }
 
   async update(
@@ -148,19 +157,28 @@ export class PgTemplateRepository implements TemplateRepository {
     await pool.query("DELETE FROM templates WHERE id = $1", [id]);
   }
 
-  async transferBulkOwnership(templateIds: string[], newCreatorId: string): Promise<void> {
-    if (templateIds.length === 0) return;
-    await pool.query(
-      `UPDATE templates SET creator_id = $1, updated_at = now() WHERE id = ANY($2)`,
-      [newCreatorId, templateIds],
-    );
-  }
-
-  async findByCreatorInWorkspace(creatorId: string, workspaceId: string): Promise<Template[]> {
-    const { rows } = await pool.query<TemplateRow>(
-      `SELECT ${COLS} FROM templates WHERE creator_id = $1 AND workspace_id = $2 ORDER BY updated_at DESC`,
-      [creatorId, workspaceId],
-    );
-    return rows.map(toDomain);
+  async transferBulkOwnership(
+    templateIds: string[],
+    creatorId: string,
+    newCreatorId: string,
+  ): Promise<void> {
+    const ids = [...new Set(templateIds)];
+    await withTransaction(async (client) => {
+      await lockUsers(client, [newCreatorId]);
+      await client.query(
+        `SELECT 1 FROM workspaces WHERE id IN (SELECT workspace_id FROM templates WHERE id = ANY($1))
+         ORDER BY id FOR KEY SHARE`,
+        [ids],
+      );
+      const { rowCount } = await client.query(
+        `UPDATE templates t SET creator_id = $3, updated_at = now()
+         WHERE t.id = ANY($1) AND t.creator_id = $2 AND NOT t.is_built_in
+           AND (t.workspace_id IS NULL
+                OR EXISTS (SELECT 1 FROM workspace_members m
+                           WHERE m.workspace_id = t.workspace_id AND m.user_id = $3))`,
+        [ids, creatorId, newCreatorId],
+      );
+      if (rowCount !== ids.length) throw new ConflictError("The templates changed. Try again.");
+    });
   }
 }

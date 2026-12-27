@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as Sentry from "@sentry/node";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import { describeBoard, quoteText } from "@drawhaus/helpers";
 import { layoutProblems, NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
 import type { ListOpenCommentsUseCase } from "../../../application/use-cases/comments/list-open-comments";
@@ -140,9 +141,8 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
         "redraw with nodes, keep those ids, and send a shape that holds others as a group. What is only near, and not attached, is marked as " +
         "guessed: ask the person when it matters.",
       inputSchema: {
-        diagramId: z.uuid().describe("The last part of the URL of the board."),
-        threadId: z
-          .uuid()
+        diagramId: uuid().describe("The last part of the URL of the board."),
+        threadId: uuid()
           .optional()
           .describe("Shows only this comment thread, to read one that was cut."),
       },
@@ -172,7 +172,7 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
         "Returns a picture of the board as the person sees it, to check that nothing overlaps or " +
         "to understand a drawing made by hand. It has no ids and no comments: for those, and to " +
         "read the texts, use view. Images that a person pasted on the board appear as empty boxes.",
-      inputSchema: { diagramId: z.uuid().describe("The last part of the URL of the board.") },
+      inputSchema: { diagramId: uuid().describe("The last part of the URL of the board.") },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ diagramId }) =>
@@ -194,8 +194,8 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
         "by the agent. Only the person marks a comment as resolved. If they ask for a change, " +
         "change the diagram first, wait for its result, and say here what changed.",
       inputSchema: {
-        diagramId: z.uuid().describe("The last part of the URL of the board."),
-        threadId: z.uuid().describe("The id of the thread that view shows."),
+        diagramId: uuid().describe("The last part of the URL of the board."),
+        threadId: uuid().describe("The id of the thread that view shows."),
         message: z.string().trim().min(1).max(5000),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

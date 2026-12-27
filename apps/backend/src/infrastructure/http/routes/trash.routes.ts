@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { DeleteForeverUseCase } from "../../../application/use-cases/trash/delete-forever";
 import type { ListTrashUseCase } from "../../../application/use-cases/trash/list-trash";
 import type { RestoreDiagramUseCase } from "../../../application/use-cases/trash/restore-diagram";
@@ -7,7 +8,7 @@ import { purgeDate } from "../../../domain/entities/diagram";
 import { asyncRoute } from "../middleware/async-handler";
 import { validateParams } from "../middleware/validate";
 
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
 
 export function createTrashRoutes(
   useCases: {

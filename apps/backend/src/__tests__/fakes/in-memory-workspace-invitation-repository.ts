@@ -1,10 +1,13 @@
 import crypto from "node:crypto";
 import type { WorkspaceInvitationRepository } from "../../domain/ports/workspace-invitation-repository";
 import type { WorkspaceInvitation } from "../../domain/entities/workspace-invitation";
-import type { WorkspaceRole } from "../../domain/entities/workspace";
+import type { WorkspaceRepository } from "../../domain/ports/workspace-repository";
+import { ROLE_RANK, type WorkspaceRole } from "../../domain/entities/workspace";
 
 export class InMemoryWorkspaceInvitationRepository implements WorkspaceInvitationRepository {
   store: WorkspaceInvitation[] = [];
+
+  constructor(private readonly workspaces: WorkspaceRepository) {}
 
   async create(data: {
     workspaceId: string;
@@ -33,10 +36,19 @@ export class InMemoryWorkspaceInvitationRepository implements WorkspaceInvitatio
     return this.store.find((i) => i.token === token) ?? null;
   }
 
-  async markUsed(id: string): Promise<boolean> {
+  async accept(id: string, userId: string): Promise<WorkspaceRole | null> {
     const invite = this.store.find((i) => i.id === id);
-    if (!invite || invite.usedAt) return false;
+    if (!invite || invite.usedAt || invite.expiresAt <= new Date()) return null;
     invite.usedAt = new Date();
-    return true;
+    this.store = this.store.filter(
+      (i) =>
+        i.usedAt ||
+        i.workspaceId !== invite.workspaceId ||
+        i.email.toLowerCase() !== invite.email.toLowerCase(),
+    );
+    const current = await this.workspaces.findMemberRole(invite.workspaceId, userId);
+    if (current && ROLE_RANK[current] >= ROLE_RANK[invite.role]) return current;
+    await this.workspaces.addMember(invite.workspaceId, userId, invite.role);
+    return invite.role;
   }
 }

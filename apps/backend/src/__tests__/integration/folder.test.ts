@@ -123,8 +123,8 @@ function createApp() {
       {
         create: new CreateFolderUseCase(folders, workspaces),
         list: new ListFoldersUseCase(folders, workspaces),
-        rename: new RenameFolderUseCase(folders),
-        delete: new DeleteFolderUseCase(folders),
+        rename: new RenameFolderUseCase(folders, workspaces),
+        delete: new DeleteFolderUseCase(folders, workspaces),
       },
       requireAuth,
     ),
@@ -261,6 +261,33 @@ test("DELETE /api/folders/:id returns 403 when not owner", async () => {
 
   const res = await request(app).delete(`/api/folders/${folderId}`).set("Cookie", intruderCookie);
   assert.equal(res.status, 403);
+});
+
+test("a folder in a workspace is changed by who made it, and only while they are in it", async () => {
+  const app = createApp();
+  const makerCookie = await registerAndGetCookie(app, "fmaker@example.com");
+  const { ownerId } = (
+    await request(app).post("/api/folders").set("Cookie", makerCookie).send({ name: "Own" })
+  ).body.folder;
+  const ws = await workspaces.create({ name: "Team", ownerId: "team-owner" });
+  await workspaces.addMember(ws.id, ownerId, "editor");
+  const folder = await folders.create({ ownerId, workspaceId: ws.id, name: "Team's" });
+  const rename = () =>
+    request(app)
+      .patch(`/api/folders/${folder.id}`)
+      .set("Cookie", makerCookie)
+      .send({ name: "New" });
+
+  assert.equal((await rename()).status, 200);
+
+  await workspaces.removeMember(ws.id, ownerId, ownerId);
+
+  assert.equal((await rename()).status, 403);
+  const deletion = await request(app)
+    .delete(`/api/folders/${folder.id}`)
+    .set("Cookie", makerCookie);
+  assert.equal(deletion.status, 403);
+  assert.ok(await folders.findById(folder.id));
 });
 
 test("POST /api/folders rejects empty name with 400", async () => {

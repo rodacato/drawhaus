@@ -103,7 +103,7 @@ describe("deleting a workspace", () => {
       await diagrams.create({ title: "M", ownerId: member, workspaceId, folderId: folder.id }),
     ];
 
-    await workspaces.delete(workspaceId);
+    await workspaces.delete(workspaceId, owner);
 
     for (const diagram of created) {
       const after = await diagrams.findById(diagram.id);
@@ -122,7 +122,7 @@ describe("deleting a workspace", () => {
     const membersDiagram = await diagrams.create({ title: "M", ownerId: member, workspaceId });
     assert.equal(await diagrams.findAccessRole(membersDiagram.id, owner), "editor");
 
-    await workspaces.delete(workspaceId);
+    await workspaces.delete(workspaceId, owner);
 
     assert.equal(await diagrams.findAccessRole(membersDiagram.id, owner), null);
     assert.equal(await diagrams.findAccessRole(ownersDiagram.id, member), null);

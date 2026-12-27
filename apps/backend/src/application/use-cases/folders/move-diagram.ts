@@ -3,13 +3,16 @@ import type { FolderRepository } from "../../../domain/ports/folder-repository";
 import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
 import { NotFoundError, ForbiddenError } from "../../../domain/errors";
 import { folderFitsTarget } from "../../../domain/policies/access-policy";
+import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import { requireOwnerAccess } from "../../helpers/require-access";
+import { revokeLostAccess } from "../../helpers/revoke-lost-access";
 
 export class MoveDiagramUseCase {
   constructor(
     private readonly diagrams: DiagramRepository,
     private readonly folders: FolderRepository,
     private readonly workspaces: WorkspaceRepository,
+    private readonly notifier: RealtimeNotifier,
   ) {}
 
   async execute(diagramId: string, userId: string, folderId: string | null, workspaceId?: string) {
@@ -22,7 +25,8 @@ export class MoveDiagramUseCase {
       if (!workspace) throw new NotFoundError("Workspace");
       const memberRole = await this.workspaces.findMemberRole(workspaceId, userId);
       if (!memberRole) throw new ForbiddenError();
-      await this.diagrams.moveToWorkspace(diagramId, workspaceId);
+      const lost = await this.diagrams.moveToWorkspace(diagramId, userId, workspaceId);
+      revokeLostAccess(this.notifier, lost);
       return;
     }
 

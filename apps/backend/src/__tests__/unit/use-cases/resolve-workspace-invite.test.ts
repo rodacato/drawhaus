@@ -7,7 +7,7 @@ import { NotFoundError, ExpiredError } from "../../../domain/errors";
 
 function setup() {
   const workspaces = new InMemoryWorkspaceRepository();
-  const invitations = new InMemoryWorkspaceInvitationRepository();
+  const invitations = new InMemoryWorkspaceInvitationRepository(workspaces);
   const useCase = new ResolveWorkspaceInviteUseCase(workspaces, invitations);
   return { workspaces, invitations, useCase };
 }
@@ -55,7 +55,7 @@ describe("ResolveWorkspaceInviteUseCase", () => {
       token: "t2",
       expiresAt: new Date(Date.now() + 1_000_000),
     });
-    await invitations.markUsed(invite.id);
+    await invitations.accept(invite.id, "guest-1");
 
     await assert.rejects(
       () => useCase.execute("t2"),

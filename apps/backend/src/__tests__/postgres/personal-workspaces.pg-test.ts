@@ -291,6 +291,7 @@ describe("what other people have in a workspace that is deleted", () => {
   async function sharedWorkspace() {
     const [owner, former] = [await createUser("Owner"), await createUser("Former")];
     const workspaceId = await createWorkspace(owner);
+    await addWorkspaceMember(workspaceId, former, "editor");
     const ofOwner = await folders.create({ ownerId: owner, workspaceId, name: "Owner's" });
     const ofFormer = await folders.create({ ownerId: former, workspaceId, name: "Former's" });
     const create = (ownerId: string, folderId: string) =>
@@ -300,6 +301,8 @@ describe("what other people have in a workspace that is deleted", () => {
     const trashed = await create(former, ofFormer.id);
     await diagrams.trash(trashed.id);
     const ownersOwn = await create(owner, ofOwner.id);
+    // Only the membership goes: this is about content whose owner is not a member.
+    await pool.query("DELETE FROM workspace_members WHERE user_id = $1", [former]);
     return { owner, former, workspaceId, ofOwner, ofFormer, kept, unfiled, trashed, ownersOwn };
   }
 

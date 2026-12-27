@@ -1,8 +1,9 @@
 import type { Server, Socket } from "socket.io";
 import { z } from "zod";
+import { roomId } from "../../uuid";
 import { type SocketData, canEdit, onEvent } from "../helpers";
 
-const roomSchema = z.object({ roomId: z.string() });
+const roomSchema = z.object({ roomId: roomId() });
 
 /**
  * Lock handlers are now no-ops for backwards compatibility.

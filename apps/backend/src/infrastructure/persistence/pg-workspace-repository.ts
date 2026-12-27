@@ -1,11 +1,16 @@
 import type { WorkspaceRepository } from "../../domain/ports/workspace-repository";
-import type {
-  LostAccess,
-  Workspace,
-  WorkspaceMember,
-  WorkspaceRole,
+import {
+  ROLE_RANK,
+  type AccessChange,
+  type Workspace,
+  type WorkspaceMember,
+  type WorkspaceRole,
 } from "../../domain/entities/workspace";
+import type { PoolClient } from "pg";
+import { ConflictError, ForbiddenError } from "../../domain/errors";
 import { pool, withTransaction } from "../db";
+import { findRole } from "./lock-membership";
+import { lockUsers } from "./lock-users";
 import { insertPersonalWorkspaces, moveContentToPersonal } from "./personal-workspaces";
 
 type WorkspaceRow = {
@@ -44,6 +49,49 @@ function toDomain(row: WorkspaceRow): Workspace {
 }
 
 const COLS = "id, name, description, owner_id, is_personal, color, icon, created_at, updated_at";
+
+/** Stops what is new in the workspace, and returns its owner, whose place nobody can change. */
+async function lockForMemberChange(
+  client: PoolClient,
+  { workspaceId, actorId, userId }: { workspaceId: string; actorId: string; userId: string },
+  { allowSelf }: { allowSelf: boolean },
+): Promise<string> {
+  const find = `SELECT owner_id, owner_id = $2 AS is_target, $2::uuid = $3::uuid AS is_self
+                FROM workspaces WHERE id = $1`;
+  type Row = { owner_id: string; is_target: boolean; is_self: boolean };
+  const params = [workspaceId, userId, actorId];
+  const { rows: found } = await client.query<Row>(find, params);
+  const ownerId = found[0]?.owner_id;
+  if (ownerId) await lockUsers(client, [ownerId, actorId, userId]);
+  const { rows } = await client.query<Row>(`${find} FOR UPDATE`, params);
+  if (!ownerId || rows[0]?.owner_id !== ownerId) {
+    throw new ConflictError("The workspace changed. Try again.");
+  }
+  if (rows[0].is_target) throw new ForbiddenError();
+  if (allowSelf && rows[0].is_self) return ownerId;
+  // After the lock, so it sees a removal or a demotion of the actor that was running.
+  if ((await findRole(client, workspaceId, actorId)) !== "admin") throw new ForbiddenError();
+  return ownerId;
+}
+
+/** An invitation is valid only while who made it is an admin. */
+async function deleteInvitationsBy(client: PoolClient, workspaceId: string, userId: string) {
+  await client.query(
+    `DELETE FROM workspace_invitations
+     WHERE workspace_id = $1 AND invited_by = $2 AND used_at IS NULL`,
+    [workspaceId, userId],
+  );
+}
+
+/** An invitation from before a removal or a demotion does not undo it. */
+async function deleteInvitationsFor(client: PoolClient, workspaceId: string, userId: string) {
+  await client.query(
+    `DELETE FROM workspace_invitations i USING users u
+     WHERE i.workspace_id = $1 AND u.id = $2 AND lower(i.email) = lower(u.email)
+       AND i.used_at IS NULL`,
+    [workspaceId, userId],
+  );
+}
 
 export class PgWorkspaceRepository implements WorkspaceRepository {
   async findById(id: string): Promise<Workspace | null> {
@@ -156,21 +204,35 @@ export class PgWorkspaceRepository implements WorkspaceRepository {
     await insertPersonalWorkspaces(pool, [userId]);
   }
 
-  async delete(id: string, { moveContent } = { moveContent: false }): Promise<LostAccess[]> {
+  async delete(
+    id: string,
+    ownerId: string,
+    { moveContent } = { moveContent: false },
+  ): Promise<AccessChange> {
     return withTransaction(async (client) => {
-      const lost = moveContent ? await moveContentToPersonal(client, [id]) : [];
+      // Users go first, and moving what is theirs to their workspace needs them.
+      const { rows: owners } = await client.query<{ owner_id: string }>(
+        `SELECT owner_id FROM diagrams WHERE workspace_id = $1
+         UNION SELECT owner_id FROM folders WHERE workspace_id = $1`,
+        [id],
+      );
+      await lockUsers(client, [ownerId, ...owners.map((row) => row.owner_id)]);
+      const { rowCount: owned } = await client.query(
+        "SELECT 1 FROM workspaces WHERE id = $1 AND owner_id = $2 FOR UPDATE",
+        [id, ownerId],
+      );
+      if (!owned) throw new ConflictError("The workspace changed. Try again.");
+      const change = moveContent
+        ? await moveContentToPersonal(client, [id])
+        : { lost: [], links: { ended: [], readOnly: [] } };
       // Diagrams and folders that are still in it get workspace_id = NULL (ON DELETE SET NULL)
       await client.query("DELETE FROM workspaces WHERE id = $1", [id]);
-      return lost;
+      return change;
     });
   }
 
   async findMemberRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
-    const { rows } = await pool.query<{ role: WorkspaceRole }>(
-      `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
-      [workspaceId, userId],
-    );
-    return rows[0]?.role ?? null;
+    return findRole(pool, workspaceId, userId);
   }
 
   async findMembers(
@@ -203,18 +265,70 @@ export class PgWorkspaceRepository implements WorkspaceRepository {
     );
   }
 
-  async updateMemberRole(workspaceId: string, userId: string, role: WorkspaceRole): Promise<void> {
-    await pool.query(
-      `UPDATE workspace_members SET role = $1 WHERE workspace_id = $2 AND user_id = $3`,
-      [role, workspaceId, userId],
-    );
+  async updateMemberRole(
+    workspaceId: string,
+    actorId: string,
+    userId: string,
+    role: WorkspaceRole,
+  ): Promise<string[]> {
+    return withTransaction(async (client) => {
+      const who = { workspaceId, actorId, userId };
+      await lockForMemberChange(client, who, { allowSelf: false });
+      const before = await findRole(client, workspaceId, userId);
+      if (!before) return [];
+      await client.query(
+        `UPDATE workspace_members SET role = $1 WHERE workspace_id = $2 AND user_id = $3`,
+        [role, workspaceId, userId],
+      );
+      if (role !== "admin") await deleteInvitationsBy(client, workspaceId, userId);
+      if (ROLE_RANK[role] < ROLE_RANK[before]) {
+        await deleteInvitationsFor(client, workspaceId, userId);
+      }
+      if (role !== "viewer") return [];
+      const { rows } = await client.query<{ id: string }>(
+        `UPDATE share_links s SET role = 'viewer' FROM diagrams d
+         WHERE d.id = s.diagram_id AND d.workspace_id = $1 AND s.created_by = $2
+           AND s.role = 'editor'
+         RETURNING s.id`,
+        [workspaceId, userId],
+      );
+      return rows.map((row) => row.id);
+    });
   }
 
-  async removeMember(workspaceId: string, userId: string): Promise<void> {
-    await pool.query(`DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, [
-      workspaceId,
-      userId,
-    ]);
+  async removeMember(workspaceId: string, actorId: string, userId: string): Promise<string[]> {
+    return withTransaction(async (client) => {
+      const who = { workspaceId, actorId, userId };
+      const ownerId = await lockForMemberChange(client, who, { allowSelf: true });
+      const { rowCount } = await client.query(
+        `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+        [workspaceId, userId],
+      );
+      if (!rowCount) return [];
+      await deleteInvitationsBy(client, workspaceId, userId);
+      await deleteInvitationsFor(client, workspaceId, userId);
+      await client.query(
+        `UPDATE folders SET owner_id = $3 WHERE workspace_id = $1 AND owner_id = $2`,
+        [workspaceId, userId, ownerId],
+      );
+      await client.query(
+        `UPDATE templates SET creator_id = $3
+         WHERE workspace_id = $1 AND creator_id = $2 AND NOT is_built_in`,
+        [workspaceId, userId, ownerId],
+      );
+      // Those in the trash too, so somebody can still restore them.
+      await client.query(
+        `UPDATE diagrams SET owner_id = $3 WHERE workspace_id = $1 AND owner_id = $2`,
+        [workspaceId, userId, ownerId],
+      );
+      const { rows } = await client.query<{ id: string }>(
+        `DELETE FROM share_links s USING diagrams d
+         WHERE d.id = s.diagram_id AND d.workspace_id = $1 AND s.created_by = $2
+         RETURNING s.id`,
+        [workspaceId, userId],
+      );
+      return rows.map((row) => row.id);
+    });
   }
 
   async countByOwner(userId: string): Promise<number> {
@@ -233,36 +347,47 @@ export class PgWorkspaceRepository implements WorkspaceRepository {
     return Number.parseInt(rows[0].count, 10);
   }
 
-  async transferOwnership(workspaceId: string, newOwnerId: string): Promise<void> {
-    await withTransaction(async (client) => {
-      // Get current owner before transfer
-      const { rows: wsRows } = await client.query<{ owner_id: string }>(
-        `SELECT owner_id FROM workspaces WHERE id = $1`,
-        [workspaceId],
+  async transferOwnership(
+    workspaceId: string,
+    ownerId: string,
+    newOwnerId: string,
+    { withContent }: { withContent: boolean },
+  ): Promise<{ diagramCount: number; templateCount: number }> {
+    return withTransaction(async (client) => {
+      await lockUsers(client, [ownerId, newOwnerId]);
+      const { rowCount: owned } = await client.query(
+        "SELECT 1 FROM workspaces WHERE id = $1 AND owner_id = $2 FOR UPDATE",
+        [workspaceId, ownerId],
       );
-      const oldOwnerId = wsRows[0]?.owner_id;
+      // After the lock, so it sees a removal or a demotion that was running.
+      const { rowCount: isAdmin } = await client.query(
+        "SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 AND role = 'admin'",
+        [workspaceId, newOwnerId],
+      );
+      if (!owned || !isAdmin) throw new ConflictError("The workspace changed. Try again.");
 
-      // Transfer ownership
       await client.query(`UPDATE workspaces SET owner_id = $1, updated_at = now() WHERE id = $2`, [
         newOwnerId,
         workspaceId,
       ]);
-
-      // Ensure new owner is admin
+      // The former owner stays as an admin, so nobody loses access.
       await client.query(
-        `INSERT INTO workspace_members (workspace_id, user_id, role)
-         VALUES ($1, $2, 'admin')
-         ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = 'admin'`,
-        [workspaceId, newOwnerId],
+        `UPDATE workspace_members SET role = 'admin' WHERE workspace_id = $1 AND user_id = $2`,
+        [workspaceId, ownerId],
       );
+      if (!withContent) return { diagramCount: 0, templateCount: 0 };
 
-      // Demote old owner to admin (keep as member, don't remove)
-      if (oldOwnerId && oldOwnerId !== newOwnerId) {
-        await client.query(
-          `UPDATE workspace_members SET role = 'admin' WHERE workspace_id = $1 AND user_id = $2`,
-          [workspaceId, oldOwnerId],
-        );
-      }
+      const { rowCount: diagramCount } = await client.query(
+        `UPDATE diagrams SET owner_id = $3, updated_at = now()
+         WHERE workspace_id = $1 AND owner_id = $2`,
+        [workspaceId, ownerId, newOwnerId],
+      );
+      const { rowCount: templateCount } = await client.query(
+        `UPDATE templates SET creator_id = $3, updated_at = now()
+         WHERE workspace_id = $1 AND creator_id = $2 AND NOT is_built_in`,
+        [workspaceId, ownerId, newOwnerId],
+      );
+      return { diagramCount: diagramCount ?? 0, templateCount: templateCount ?? 0 };
     });
   }
 

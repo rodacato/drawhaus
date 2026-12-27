@@ -6,7 +6,8 @@ import type {
   SeenDiagram,
   TrashedDiagram,
 } from "../../domain/entities/diagram";
-import type { WorkspaceRole } from "../../domain/entities/workspace";
+import type { AccessChange, WorkspaceRole } from "../../domain/entities/workspace";
+import { ConflictError } from "../../domain/errors";
 import { InMemorySceneRepository } from "./in-memory-scene-repository";
 import { InMemorySnapshotRepository } from "./in-memory-snapshot-repository";
 import { InMemoryWorkspaceRepository } from "./in-memory-workspace-repository";
@@ -161,12 +162,39 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     if (diagram) diagram.folderId = folderId;
   }
 
-  async moveToWorkspace(id: string, workspaceId: string | null): Promise<void> {
-    const diagram = this.store.find((d) => d.id === id);
-    if (diagram) {
+  /** It does not know the links, so it reports none. */
+  private async lostBy(
+    diagramIds: string[],
+    userIds: string[],
+    change: () => void,
+  ): Promise<AccessChange> {
+    const rank = { owner: 2, editor: 2, viewer: 1 };
+    const ranks = async (userId: string) => {
+      const roles = await Promise.all(diagramIds.map((id) => this.findAccessRole(id, userId)));
+      return roles.map((role) => (role ? rank[role] : 0));
+    };
+    const before = await Promise.all(userIds.map(ranks));
+    change();
+    const after = await Promise.all(userIds.map(ranks));
+    const lost = userIds
+      .map((userId, u) => ({
+        userId,
+        diagramIds: diagramIds.filter((_, d) => after[u][d] < before[u][d]),
+      }))
+      .filter((person) => person.diagramIds.length > 0);
+    return { lost, links: { ended: [], readOnly: [] } };
+  }
+
+  async moveToWorkspace(id: string, ownerId: string, workspaceId: string): Promise<AccessChange> {
+    const diagram = this.store.find((d) => d.id === id && d.ownerId === ownerId);
+    if (!diagram) throw new ConflictError("The diagram changed. Try again.");
+    const people = this.workspaces.members
+      .filter((m) => m.workspaceId === diagram.workspaceId)
+      .map((m) => m.userId);
+    return this.lostBy([id], people, () => {
       diagram.workspaceId = workspaceId;
       diagram.folderId = null;
-    }
+    });
   }
 
   async search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]> {
@@ -245,15 +273,17 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     return this.hasStar(id, userId);
   }
 
-  async transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void> {
-    for (const d of [...this.store, ...this.trashed]) {
-      if (diagramIds.includes(d.id)) d.ownerId = newOwnerId;
+  async transferBulkOwnership(
+    diagramIds: string[],
+    ownerId: string,
+    newOwnerId: string,
+  ): Promise<AccessChange> {
+    const found = [...this.store, ...this.trashed].filter((d) => diagramIds.includes(d.id));
+    if (found.length < new Set(diagramIds).size || found.some((d) => d.ownerId !== ownerId)) {
+      throw new ConflictError("The diagrams changed. Try again.");
     }
-  }
-
-  async findByOwnerInWorkspace(ownerId: string, workspaceId: string): Promise<Diagram[]> {
-    return [...this.store, ...this.trashed].filter(
-      (d) => d.ownerId === ownerId && d.workspaceId === workspaceId,
-    );
+    return this.lostBy(diagramIds, [ownerId], () => {
+      for (const d of found) d.ownerId = newOwnerId;
+    });
   }
 }

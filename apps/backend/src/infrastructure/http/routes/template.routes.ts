@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateTemplateUseCase } from "../../../application/use-cases/templates/create-template";
 import type { GetTemplateUseCase } from "../../../application/use-cases/templates/get-template";
 import type { ListTemplatesUseCase } from "../../../application/use-cases/templates/list-templates";
@@ -11,13 +12,13 @@ import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams } from "../middleware/validate";
 import type { Template } from "../../../domain/entities/template";
 
-const uuidParams = z.object({ id: z.uuid() });
+const uuidParams = z.object({ id: uuid() });
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(500).optional(),
   category: z.string().trim().min(1).max(50).optional(),
-  workspaceId: z.uuid().nullable().optional(),
+  workspaceId: uuid().nullable().optional(),
   elements: z.array(z.unknown()),
   appState: z.record(z.string(), z.unknown()),
   thumbnail: z.string().nullable().optional(),
@@ -36,8 +37,8 @@ const updateSchema = z
 
 const useSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
-  workspaceId: z.uuid().nullable().optional(),
-  folderId: z.uuid().nullable().optional(),
+  workspaceId: uuid().nullable().optional(),
+  folderId: uuid().nullable().optional(),
 });
 
 function formatTemplate(t: Template) {
@@ -171,8 +172,8 @@ export function createTemplateRoutes(
 
   // Transfer ownership (bulk)
   const transferSchema = z.object({
-    templateIds: z.array(z.uuid()).min(1),
-    newCreatorId: z.uuid(),
+    templateIds: z.array(uuid()).min(1),
+    newCreatorId: uuid(),
   });
 
   router.post(

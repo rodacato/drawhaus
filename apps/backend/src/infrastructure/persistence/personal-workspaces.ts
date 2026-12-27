@@ -1,5 +1,10 @@
 import type { Pool, PoolClient } from "pg";
-import { PERSONAL_WORKSPACE, type LostAccess } from "../../domain/entities/workspace";
+import {
+  PERSONAL_WORKSPACE,
+  type AccessChange,
+  type LostAccess,
+} from "../../domain/entities/workspace";
+import { limitLinks } from "./diagram-access";
 
 /** Creates the ones that are missing. It waits for another call that is creating the same one. */
 export async function insertPersonalWorkspaces(
@@ -28,7 +33,7 @@ export async function moveContentToPersonal(
   client: PoolClient,
   workspaceIds: string[],
   leavingUserId: string | null = null,
-): Promise<LostAccess[]> {
+): Promise<AccessChange> {
   // Waits for what is being created in them, and stops anything new.
   await client.query("SELECT 1 FROM workspaces WHERE id = ANY($1) FOR UPDATE", [workspaceIds]);
   const { rows: lost } = await client.query<LostAccess>(
@@ -51,8 +56,8 @@ export async function moveContentToPersonal(
     [workspaceIds, leavingUserId],
   );
   const ownerIds = rows.map((row) => row.owner_id);
-  if (ownerIds.length > 0) await moveToPersonal(client, workspaceIds, ownerIds);
-  return lost;
+  const moved = ownerIds.length > 0 ? await moveToPersonal(client, workspaceIds, ownerIds) : [];
+  return { lost, links: await limitLinks(client, moved) };
 }
 
 async function moveToPersonal(client: PoolClient, workspaceIds: string[], ownerIds: string[]) {
@@ -64,13 +69,15 @@ async function moveToPersonal(client: PoolClient, workspaceIds: string[], ownerI
        AND p.owner_id = f.owner_id AND p.is_personal`,
     [workspaceIds, ownerIds],
   );
-  await client.query(
+  const { rows } = await client.query<{ id: string }>(
     `UPDATE diagrams d
      SET workspace_id = p.id,
          folder_id = (SELECT f.id FROM folders f WHERE f.id = d.folder_id AND f.workspace_id = p.id)
      FROM workspaces p
      WHERE d.workspace_id = ANY($1) AND d.owner_id = ANY($2)
-       AND p.owner_id = d.owner_id AND p.is_personal`,
+       AND p.owner_id = d.owner_id AND p.is_personal
+     RETURNING d.id`,
     [workspaceIds, ownerIds],
   );
+  return rows.map((row) => row.id);
 }

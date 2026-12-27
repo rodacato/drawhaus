@@ -308,12 +308,13 @@ export function createUseCases(repos: Repositories, services: Services) {
   // Folders
   const createFolder = new CreateFolderUseCase(repos.folderRepo, repos.workspaceRepo);
   const listFolders = new ListFoldersUseCase(repos.folderRepo, repos.workspaceRepo);
-  const renameFolder = new RenameFolderUseCase(repos.folderRepo);
-  const deleteFolder = new DeleteFolderUseCase(repos.folderRepo);
+  const renameFolder = new RenameFolderUseCase(repos.folderRepo, repos.workspaceRepo);
+  const deleteFolder = new DeleteFolderUseCase(repos.folderRepo, repos.workspaceRepo);
   const moveDiagram = new MoveDiagramUseCase(
     repos.diagramRepo,
     repos.folderRepo,
     repos.workspaceRepo,
+    services.realtimeNotifier,
   );
 
   // Share
@@ -499,8 +500,6 @@ export function createUseCases(repos: Repositories, services: Services) {
   // Ownership Transfer
   const transferWorkspaceOwnership = new TransferWorkspaceOwnershipUseCase(
     repos.workspaceRepo,
-    repos.diagramRepo,
-    repos.templateRepo,
     services.auditLogger,
   );
   const transferDiagramOwnership = new TransferDiagramOwnershipUseCase(
@@ -508,6 +507,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.workspaceRepo,
     repos.userRepo,
     services.auditLogger,
+    services.realtimeNotifier,
   );
   const transferTemplateOwnership = new TransferTemplateOwnershipUseCase(
     repos.templateRepo,

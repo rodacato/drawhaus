@@ -1,4 +1,5 @@
 import type { Diagram, DiagramRole, SeenDiagram, TrashedDiagram } from "../entities/diagram";
+import type { AccessChange } from "../entities/workspace";
 
 export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
   /**
@@ -17,6 +18,7 @@ export interface DiagramRepository {
     workspaceId?: string,
   ): Promise<SeenDiagram[]>;
   findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null>;
+  /** Throws ForbiddenError when the owner is not in the workspace any more. */
   create(data: {
     title: string;
     ownerId: string;
@@ -36,7 +38,8 @@ export interface DiagramRepository {
     options?: { snapshotBy?: string },
   ): Promise<Diagram | null>;
   moveTo(id: string, folderId: string | null): Promise<void>;
-  moveToWorkspace(id: string, workspaceId: string | null): Promise<void>;
+  /** Throws ConflictError when the owner lost the diagram, or their place in that workspace. */
+  moveToWorkspace(id: string, ownerId: string, workspaceId: string): Promise<AccessChange>;
   updateThumbnail(id: string, thumbnail: string): Promise<void>;
   /** Does nothing when the thumbnail is no longer `previous`: somebody saved a newer one. */
   replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void>;
@@ -62,7 +65,10 @@ export interface DiagramRepository {
   isStarred(id: string, userId: string): Promise<boolean>;
 
   // Ownership transfer
-  transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void>;
-  /** Also those in the trash, so a new owner gets them too. */
-  findByOwnerInWorkspace(ownerId: string, workspaceId: string): Promise<Diagram[]>;
+  /** All or none: ConflictError when one is no longer theirs, or the new owner cannot have it. */
+  transferBulkOwnership(
+    diagramIds: string[],
+    ownerId: string,
+    newOwnerId: string,
+  ): Promise<AccessChange>;
 }

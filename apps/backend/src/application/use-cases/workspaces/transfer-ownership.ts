@@ -1,14 +1,10 @@
 import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
-import type { DiagramRepository } from "../../../domain/ports/diagram-repository";
-import type { TemplateRepository } from "../../../domain/ports/template-repository";
 import type { AuditLogger } from "../../../domain/ports/audit-logger";
 import { NotFoundError, ForbiddenError } from "../../../domain/errors";
 
 export class TransferWorkspaceOwnershipUseCase {
   constructor(
     private readonly workspaces: WorkspaceRepository,
-    private readonly diagrams: DiagramRepository,
-    private readonly templates: TemplateRepository,
     private readonly audit: AuditLogger,
   ) {}
 
@@ -28,39 +24,17 @@ export class TransferWorkspaceOwnershipUseCase {
     const newOwnerRole = await this.workspaces.findMemberRole(workspaceId, newOwnerId);
     if (newOwnerRole !== "admin") throw new ForbiddenError();
 
-    await this.workspaces.transferOwnership(workspaceId, newOwnerId);
-
-    let diagramCount = 0;
-    let templateCount = 0;
-
-    if (transferResources) {
-      const diagrams = await this.diagrams.findByOwnerInWorkspace(actorId, workspaceId);
-      if (diagrams.length > 0) {
-        await this.diagrams.transferBulkOwnership(
-          diagrams.map((d) => d.id),
-          newOwnerId,
-        );
-        diagramCount = diagrams.length;
-      }
-
-      const templates = await this.templates.findByCreatorInWorkspace(actorId, workspaceId);
-      const transferable = templates.filter((t) => !t.isBuiltIn);
-      if (transferable.length > 0) {
-        await this.templates.transferBulkOwnership(
-          transferable.map((t) => t.id),
-          newOwnerId,
-        );
-        templateCount = transferable.length;
-      }
-    }
+    const counts = await this.workspaces.transferOwnership(workspaceId, actorId, newOwnerId, {
+      withContent: transferResources,
+    });
 
     this.audit.log({
       actor: actorId,
       action: "workspace.transfer_ownership",
       target: newOwnerId,
-      meta: { workspaceId, transferResources, diagramCount, templateCount },
+      meta: { workspaceId, transferResources, ...counts },
     });
 
-    return { diagramCount, templateCount };
+    return counts;
   }
 }

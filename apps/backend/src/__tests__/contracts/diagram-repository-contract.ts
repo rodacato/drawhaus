@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import type { DiagramRepository } from "../../domain/ports/diagram-repository";
 import type { Diagram } from "../../domain/entities/diagram";
 import type { WorkspaceRole } from "../../domain/entities/workspace";
+import { ConflictError } from "../../domain/errors";
 
 export type DiagramRepositoryFixture = {
   repo: DiagramRepository;
@@ -361,6 +362,57 @@ export const diagramRepositoryContract: ContractCase[] = [
       assert.deepEqual(await ids("conciliacion", workspaceId), []);
       assert.deepEqual(await ids("otra cosa"), [onBoard.id]);
       assert.deepEqual(await f.repo.search(await f.createUser(), "otra cosa"), []);
+    },
+  },
+  {
+    name: "moveToWorkspace: reports who can no longer open or edit the diagram",
+    run: async (f) => {
+      const [owner, editor, demoted, reader, shared] = await Promise.all(
+        Array.from({ length: 5 }, () => f.createUser()),
+      );
+      const [from, to] = [await f.createWorkspace(owner), await f.createWorkspace(owner)];
+      for (const id of [editor, demoted, shared]) await f.addWorkspaceMember(from, id, "editor");
+      await f.addWorkspaceMember(from, reader, "viewer");
+      for (const id of [demoted, reader]) await f.addWorkspaceMember(to, id, "viewer");
+      const { id } = await f.repo.create({ title: "D", ownerId: owner, workspaceId: from });
+      await f.addDiagramMember(id, shared, "editor");
+
+      const { lost } = await f.repo.moveToWorkspace(id, owner, to);
+
+      assert.deepEqual(
+        new Map(lost.map((l) => [l.userId, l.diagramIds])),
+        new Map([
+          [editor, [id]],
+          [demoted, [id]],
+        ]),
+      );
+      assert.equal((await f.repo.findById(id))!.workspaceId, to);
+      await assert.rejects(f.repo.moveToWorkspace(id, editor, from), ConflictError);
+    },
+  },
+  {
+    name: "transferBulkOwnership: reports a former owner who cannot edit, and moves all or none",
+    run: async (f) => {
+      const [owner, next] = [await f.createUser(), await f.createUser()];
+      const workspaceId = await f.createWorkspace(next);
+      await f.addWorkspaceMember(workspaceId, owner, "viewer");
+      const create = (ownerId: string) => f.repo.create({ title: "D", ownerId, workspaceId });
+      const [first, shared, others] = [
+        await create(owner),
+        await create(owner),
+        await create(next),
+      ];
+      await f.addDiagramMember(shared.id, owner, "editor");
+
+      await assert.rejects(
+        f.repo.transferBulkOwnership([first.id, others.id], owner, next),
+        ConflictError,
+      );
+      assert.equal((await f.repo.findById(first.id))!.ownerId, owner);
+
+      const { lost } = await f.repo.transferBulkOwnership([first.id, shared.id], owner, next);
+      assert.deepEqual(lost, [{ userId: owner, diagramIds: [first.id] }]);
+      assert.equal((await f.repo.findById(shared.id))!.ownerId, next);
     },
   },
   {

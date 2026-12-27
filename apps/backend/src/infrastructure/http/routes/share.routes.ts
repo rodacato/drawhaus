@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { uuid } from "../../uuid";
 import type { CreateShareLinkUseCase } from "../../../application/use-cases/share/create-link";
 import type { ResolveLinkUseCase } from "../../../application/use-cases/share/resolve-link";
 import type { ListLinksUseCase } from "../../../application/use-cases/share/list-links";
@@ -7,7 +8,7 @@ import type { DeleteLinkUseCase } from "../../../application/use-cases/share/del
 import { asyncRoute, asyncPublicRoute } from "../middleware/async-handler";
 import { validate, validateParams } from "../middleware/validate";
 
-const diagramIdParams = z.object({ diagramId: z.uuid() });
+const diagramIdParams = z.object({ diagramId: uuid() });
 const tokenParams = z.object({ token: z.string().min(1) });
 
 const createSchema = z.object({
