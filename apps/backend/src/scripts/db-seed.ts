@@ -106,10 +106,10 @@ async function seed() {
     }
   }
 
-  // Ensure registration is open for development
-  await pool.query(`UPDATE site_settings SET registration_open = true WHERE id = 1`).catch(() => {
-    // site_settings may not have data yet
-  });
+  // The seeded admin is what the setup wizard would create; registration stays open for development.
+  await pool.query(
+    "UPDATE site_settings SET registration_open = true, setup_completed = true WHERE id = true",
+  );
 
   console.log("\n🌱 Seed complete!\n");
   console.log("  Accounts:");

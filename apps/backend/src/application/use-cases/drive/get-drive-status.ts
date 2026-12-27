@@ -1,3 +1,4 @@
+import { grantsDrive } from "../../../domain/entities/oauth-token";
 import type { OAuthTokenRepository } from "../../../domain/ports/oauth-token-repository";
 import type { DriveBackupRepository } from "../../../domain/ports/drive-backup-repository";
 
@@ -13,7 +14,7 @@ export class GetDriveStatusUseCase {
     scopes: string;
   }> {
     const token = await this.oauthTokens.findByUserAndProvider(userId, "google");
-    const hasDriveScope = !!token && token.scopes.includes("drive.file");
+    const hasDriveScope = !!token && grantsDrive(token.scopes);
 
     const settings = await this.driveBackupRepo.getSettings(userId);
 

@@ -18,6 +18,11 @@ export type DriveFileListItem = {
   size?: string;
 };
 
+/** Drive has no such file or folder, or this connection cannot see it: Google does not say which. */
+export class DriveFileMissingError extends Error {}
+
+export const DRIVE_BACKUP_FOLDER = "Drawhaus Backups";
+
 export interface GoogleDriveService {
   createFolder(accessToken: string, name: string, parentId: string | null): Promise<DriveFolder>;
   findFolder(

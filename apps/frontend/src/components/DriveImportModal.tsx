@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { driveApi, type DriveFileItem } from "@/api/drive";
+import { isDriveDisconnected } from "@/lib/api-error";
 import { formatSize, formatDate } from "@/lib/format-utils";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -55,8 +56,9 @@ export function DriveImportModal({ open, workspaceId, onClose, onImported }: Pro
       const result = await driveApi.listFiles(folderId);
       setFiles(result.files);
       setCurrentFolderId(result.currentFolderId);
-    } catch {
-      setError("Could not load Drive files.");
+    } catch (err: unknown) {
+      if (isDriveDisconnected(err)) setDriveConnected(false);
+      else setError("Could not load Drive files.");
       setFiles([]);
     } finally {
       setLoading(false);
@@ -90,8 +92,9 @@ export function DriveImportModal({ open, workspaceId, onClose, onImported }: Pro
       });
       onImported(result.diagramId);
       onClose();
-    } catch {
-      setError(`Failed to import "${file.name}".`);
+    } catch (err: unknown) {
+      if (isDriveDisconnected(err)) setDriveConnected(false);
+      else setError(`Failed to import "${file.name}".`);
     } finally {
       setImporting(null);
     }

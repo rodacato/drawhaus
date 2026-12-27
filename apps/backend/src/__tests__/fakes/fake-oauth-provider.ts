@@ -5,11 +5,15 @@ import type {
 } from "../../domain/ports/oauth-provider";
 
 export class FakeOAuthProvider implements OAuthProviderPort {
-  isEnabled = false;
+  enabled = false;
   tokens: OAuthTokens = { accessToken: "fake-access-token", scopes: "" };
   profile: OAuthProfile = { providerId: "fake-id", email: null, name: null, avatarUrl: null };
 
-  getAuthorizationUrl(state: string): string {
+  async isEnabled(): Promise<boolean> {
+    return this.enabled;
+  }
+
+  async getAuthorizationUrl(state: string): Promise<string> {
     return `https://oauth.test/authorize?state=${state}`;
   }
 

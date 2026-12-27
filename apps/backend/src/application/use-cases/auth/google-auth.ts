@@ -2,9 +2,16 @@ import crypto from "node:crypto";
 import type { UserRepository } from "../../../domain/ports/user-repository";
 import type { SessionRepository } from "../../../domain/ports/session-repository";
 import type { OAuthTokenRepository } from "../../../domain/ports/oauth-token-repository";
+import type { DriveBackupRepository } from "../../../domain/ports/drive-backup-repository";
 import type { SiteSettingsRepository } from "../../../domain/ports/site-settings-repository";
-import type { OAuthProviderPort, OAuthProfile } from "../../../domain/ports/oauth-provider";
-import { ConflictError, ForbiddenError } from "../../../domain/errors";
+import type {
+  OAuthProviderPort,
+  OAuthProfile,
+  OAuthTokens,
+} from "../../../domain/ports/oauth-provider";
+import { grantsDrive } from "../../../domain/entities/oauth-token";
+import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
+import { ConflictError, DriveTokenError, ForbiddenError } from "../../../domain/errors";
 import { config } from "../../../infrastructure/config";
 
 export class GoogleAuthUseCase {
@@ -14,17 +21,21 @@ export class GoogleAuthUseCase {
     private readonly oauthTokens: OAuthTokenRepository,
     private readonly siteSettings: SiteSettingsRepository,
     private readonly provider: OAuthProviderPort,
+    private readonly driveBackups: DriveBackupRepository,
   ) {}
 
-  get isEnabled(): boolean {
-    return this.provider.isEnabled;
+  isEnabled(): Promise<boolean> {
+    return this.provider.isEnabled();
   }
 
   generateStateToken(): string {
     return crypto.randomBytes(32).toString("hex");
   }
 
-  getAuthorizationUrl(state: string, scopes: string[] = ["openid", "email", "profile"]): string {
+  getAuthorizationUrl(
+    state: string,
+    scopes: string[] = ["openid", "email", "profile"],
+  ): Promise<string> {
     return this.provider.getAuthorizationUrl(state, scopes);
   }
 
@@ -37,14 +48,7 @@ export class GoogleAuthUseCase {
       throw new ForbiddenError();
     }
 
-    await this.oauthTokens.upsert({
-      userId: user.id,
-      provider: "google",
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      tokenExpiresAt: tokens.tokenExpiresAt,
-      scopes: tokens.scopes,
-    });
+    await this.storeTokens(user.id, tokens);
 
     const session = await this.sessions.create(user.id);
 
@@ -96,8 +100,7 @@ export class GoogleAuthUseCase {
     });
 
     if (isFirstUser) {
-      await this.users.adminUpdate(created.id, { role: "admin" });
-      created.role = "admin";
+      await makeFirstUserAdmin(this.users, this.siteSettings, created);
     }
 
     return created;
@@ -117,6 +120,16 @@ export class GoogleAuthUseCase {
       avatarUrl: (await this.users.findById(userId))?.avatarUrl ?? profile.avatarUrl ?? null,
     });
 
+    await this.storeTokens(userId, tokens);
+  }
+
+  /** Tokens without Drive never replace a stored connection that has it. */
+  private async storeTokens(userId: string, tokens: OAuthTokens): Promise<void> {
+    if (!grantsDrive(tokens.scopes)) {
+      const stored = await this.oauthTokens.findByUserAndProvider(userId, "google");
+      if (stored && grantsDrive(stored.scopes)) return;
+    }
+
     await this.oauthTokens.upsert({
       userId,
       provider: "google",
@@ -129,13 +142,10 @@ export class GoogleAuthUseCase {
 
   async handleDriveCallback(code: string, userId: string): Promise<void> {
     const tokens = await this.provider.exchangeCode(code);
-    await this.oauthTokens.upsert({
-      userId,
-      provider: "google",
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      tokenExpiresAt: tokens.tokenExpiresAt,
-      scopes: tokens.scopes,
-    });
+    // Google lets the person untick Drive on its page and still sends them back with a code.
+    if (!grantsDrive(tokens.scopes)) throw new DriveTokenError("Google did not grant Drive access");
+    await this.storeTokens(userId, tokens);
+    // This account or client may not see the stored folder; the next backup finds it by its name.
+    await this.driveBackups.setRootFolder(userId, null);
   }
 }

@@ -128,6 +128,50 @@ describe("DeleteAccountUseCase", () => {
     assert.equal(audit.events[0].meta?.count, 1);
   });
 
+  async function createAdmin(users: InMemoryUserRepository, email: string) {
+    const admin = await users.create({ email, name: "Admin", passwordHash: null });
+    await users.adminUpdate(admin.id, { role: "admin" });
+    return admin;
+  }
+
+  it("keeps the only active admin while other users exist, and audits the denial", async () => {
+    const { users, audit, useCase } = setup();
+    const admin = await createAdmin(users, "admin@example.com");
+    const disabled = await createAdmin(users, "disabled@example.com");
+    await users.adminUpdate(disabled.id, { disabled: true });
+
+    await assert.rejects(
+      () => useCase.execute(admin.id, null),
+      (err: unknown) => err instanceof ConflictError && /an admin first/.test(err.message),
+    );
+
+    assert.equal(users.store.length, 2);
+    assert.equal(audit.events.at(-1)?.action, "user.delete_account.denied");
+    assert.deepEqual(audit.events.at(-1)?.meta, { reason: "last_admin" });
+  });
+
+  it("lets an admin go when another active admin stays", async () => {
+    const { users, useCase } = setup();
+    const admin = await createAdmin(users, "admin@example.com");
+    const other = await createAdmin(users, "other@example.com");
+
+    await useCase.execute(admin.id, null);
+
+    assert.deepEqual(
+      users.store.map((u) => u.id),
+      [other.id],
+    );
+  });
+
+  it("lets the only admin go when they are the only user", async () => {
+    const { users, useCase } = setup();
+    const admin = await createAdmin(users, "admin@example.com");
+
+    await useCase.execute(admin.id, null);
+
+    assert.equal(users.store.length, 0);
+  });
+
   it("records the audit log BEFORE deleting the user", async () => {
     const { users, audit, useCase } = setup();
     const user = await users.create({

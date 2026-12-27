@@ -4,7 +4,7 @@ import { logger } from "../logger";
 const CACHE_TTL = 60_000;
 
 export class ConfigProvider {
-  private readonly cache = new Map<string, { value: string; time: number }>();
+  private readonly cache = new Map<string, { value: string; time: number; fromDb: boolean }>();
 
   constructor(private readonly secretsRepo: IntegrationSecretsRepository | null) {}
 
@@ -20,17 +20,22 @@ export class ConfigProvider {
       try {
         const dbValue = await this.secretsRepo.get(key);
         if (dbValue) {
-          this.cache.set(key, { value: dbValue, time: Date.now() });
+          this.cache.set(key, { value: dbValue, time: Date.now(), fromDb: true });
           return dbValue;
         }
       } catch (err) {
-        logger.warn({ err, key }, "ConfigProvider: DB read failed, falling back to env");
+        logger.warn(
+          { err, key },
+          "ConfigProvider: DB read failed, using the last known value or env",
+        );
+        // Not cached, so the next read asks the database again.
+        return cached?.fromDb ? cached.value : (process.env[key] ?? "");
       }
     }
 
     // Fallback to env var
     const envValue = process.env[key] ?? "";
-    this.cache.set(key, { value: envValue, time: Date.now() });
+    this.cache.set(key, { value: envValue, time: Date.now(), fromDb: false });
     return envValue;
   }
 

@@ -14,8 +14,8 @@ export type OAuthProfile = {
 };
 
 export interface OAuthProviderPort {
-  readonly isEnabled: boolean;
-  getAuthorizationUrl(state: string, scopes?: string[]): string;
+  isEnabled(): Promise<boolean>;
+  getAuthorizationUrl(state: string, scopes?: string[]): Promise<string>;
   exchangeCode(code: string): Promise<OAuthTokens>;
   fetchUserInfo(accessToken: string): Promise<OAuthProfile>;
 }

@@ -6,6 +6,8 @@ export interface DriveBackupRepository {
     userId: string,
     data: { enabled: boolean; rootFolderId?: string | null },
   ): Promise<DriveBackupSettings>;
+  /** False when the settings are gone, because Drive was disconnected; it never creates them. */
+  setRootFolder(userId: string, rootFolderId: string | null): Promise<boolean>;
   deleteSettings(userId: string): Promise<void>;
 
   getFileMapping(

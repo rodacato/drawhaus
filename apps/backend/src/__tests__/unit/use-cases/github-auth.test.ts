@@ -6,6 +6,7 @@ import { InMemorySessionRepository } from "../../fakes/in-memory-session-reposit
 import { InMemoryOAuthTokenRepository } from "../../fakes/in-memory-oauth-token-repository";
 import { InMemorySiteSettingsRepository } from "../../fakes/in-memory-site-settings-repository";
 import { GitHubOAuthProvider } from "../../../infrastructure/services/github-oauth-provider";
+import { ConfigProvider } from "../../../infrastructure/services/config-provider";
 import { ConflictError, ForbiddenError } from "../../../domain/errors";
 import { config } from "../../../infrastructure/config";
 
@@ -37,12 +38,7 @@ function installFetchMock(handler: FetchHandler) {
   });
 }
 
-const ORIGINAL_CONFIG = {
-  githubClientId: config.githubClientId,
-  githubClientSecret: config.githubClientSecret,
-  githubRedirectUri: config.githubRedirectUri,
-  frontendUrl: config.frontendUrl,
-};
+const ORIGINAL_FRONTEND_URL = config.frontendUrl;
 
 function setOAuthConfig(values: {
   clientId?: string;
@@ -51,18 +47,17 @@ function setOAuthConfig(values: {
   frontendUrl?: string;
 }) {
   const mutable = config as unknown as Record<string, string>;
-  if (values.clientId !== undefined) mutable.githubClientId = values.clientId;
-  if (values.clientSecret !== undefined) mutable.githubClientSecret = values.clientSecret;
-  if (values.redirectUri !== undefined) mutable.githubRedirectUri = values.redirectUri;
+  if (values.clientId !== undefined) process.env.GH_CLIENT_ID = values.clientId;
+  if (values.clientSecret !== undefined) process.env.GH_CLIENT_SECRET = values.clientSecret;
+  if (values.redirectUri !== undefined) process.env.GH_REDIRECT_URI = values.redirectUri;
   if (values.frontendUrl !== undefined) mutable.frontendUrl = values.frontendUrl;
 }
 
 function restoreConfig() {
-  const mutable = config as unknown as Record<string, string>;
-  mutable.githubClientId = ORIGINAL_CONFIG.githubClientId;
-  mutable.githubClientSecret = ORIGINAL_CONFIG.githubClientSecret;
-  mutable.githubRedirectUri = ORIGINAL_CONFIG.githubRedirectUri;
-  mutable.frontendUrl = ORIGINAL_CONFIG.frontendUrl;
+  delete process.env.GH_CLIENT_ID;
+  delete process.env.GH_CLIENT_SECRET;
+  delete process.env.GH_REDIRECT_URI;
+  (config as unknown as Record<string, string>).frontendUrl = ORIGINAL_FRONTEND_URL;
 }
 
 function setup() {
@@ -70,7 +65,7 @@ function setup() {
   const sessions = new InMemorySessionRepository(() => users.store);
   const oauthTokens = new InMemoryOAuthTokenRepository();
   const siteSettings = new InMemorySiteSettingsRepository();
-  const provider = new GitHubOAuthProvider();
+  const provider = new GitHubOAuthProvider(new ConfigProvider(null));
   const useCase = new GitHubAuthUseCase(users, sessions, oauthTokens, siteSettings, provider);
   return { users, sessions, oauthTokens, siteSettings, useCase };
 }
@@ -129,32 +124,32 @@ describe("GitHubAuthUseCase", () => {
   });
 
   describe("isEnabled", () => {
-    it("returns true when all GitHub OAuth env vars are set", () => {
+    it("returns true when all GitHub OAuth env vars are set", async () => {
       setOAuthConfig({
         clientId: "client-id",
         clientSecret: "client-secret",
         redirectUri: "https://app.test/callback",
       });
       const { useCase } = setup();
-      assert.equal(useCase.isEnabled, true);
+      assert.equal(await useCase.isEnabled(), true);
     });
 
-    it("returns false when client id is missing", () => {
+    it("returns false when client id is missing", async () => {
       setOAuthConfig({ clientId: "", clientSecret: "s", redirectUri: "r" });
       const { useCase } = setup();
-      assert.equal(useCase.isEnabled, false);
+      assert.equal(await useCase.isEnabled(), false);
     });
 
-    it("returns false when client secret is missing", () => {
+    it("returns false when client secret is missing", async () => {
       setOAuthConfig({ clientId: "id", clientSecret: "", redirectUri: "r" });
       const { useCase } = setup();
-      assert.equal(useCase.isEnabled, false);
+      assert.equal(await useCase.isEnabled(), false);
     });
 
-    it("returns false when redirect uri is missing", () => {
+    it("returns false when redirect uri is missing", async () => {
       setOAuthConfig({ clientId: "id", clientSecret: "s", redirectUri: "" });
       const { useCase } = setup();
-      assert.equal(useCase.isEnabled, false);
+      assert.equal(await useCase.isEnabled(), false);
     });
   });
 
@@ -175,14 +170,14 @@ describe("GitHubAuthUseCase", () => {
   });
 
   describe("getAuthorizationUrl", () => {
-    it("builds a GitHub authorize URL with required params", () => {
+    it("builds a GitHub authorize URL with required params", async () => {
       setOAuthConfig({
         clientId: "my-client-id",
         clientSecret: "secret",
         redirectUri: "https://app.test/auth/github/callback",
       });
       const { useCase } = setup();
-      const url = useCase.getAuthorizationUrl("state-abc");
+      const url = await useCase.getAuthorizationUrl("state-abc");
       const parsed = new URL(url);
       assert.equal(parsed.origin, "https://github.com");
       assert.equal(parsed.pathname, "/login/oauth/authorize");
@@ -206,11 +201,13 @@ describe("GitHubAuthUseCase", () => {
       });
     });
 
-    it("creates the first user and promotes them to admin", async () => {
+    it("creates the first user, promotes them to admin and completes the setup", async () => {
       installFetchMock(buildHandler());
-      const { users, sessions, oauthTokens, useCase } = setup();
+      const { users, sessions, oauthTokens, siteSettings, useCase } = setup();
 
       const result = await useCase.handleCallback("code123");
+
+      assert.equal((await siteSettings.get()).setupCompleted, true);
 
       assert.equal(users.store.length, 1);
       const created = users.store[0];

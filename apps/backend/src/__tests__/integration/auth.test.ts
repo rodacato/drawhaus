@@ -30,11 +30,13 @@ import { NoopAuditLogger } from "../fakes/noop-audit-logger";
 import { InMemoryDriveBackupRepository } from "../fakes/in-memory-drive-backup-repository";
 import { InMemorySiteSettingsRepository } from "../fakes/in-memory-site-settings-repository";
 import { FakeOAuthProvider } from "../fakes/fake-oauth-provider";
+import { GOOGLE_DRIVE_SCOPE } from "../../domain/entities/oauth-token";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 
 let users: InMemoryUserRepository;
 let sessions: InMemorySessionRepository;
 let oauthTokens: InMemoryOAuthTokenRepository;
+let googleProvider: FakeOAuthProvider;
 
 function createApp(emailService: EmailService = new NoopEmailService()) {
   users = new InMemoryUserRepository();
@@ -76,12 +78,15 @@ function createApp(emailService: EmailService = new NoopEmailService()) {
     new InMemoryWorkspaceRepository(),
     new FakeRealtimeNotifier(),
   );
+  googleProvider = new FakeOAuthProvider();
+  googleProvider.tokens = { ...googleProvider.tokens, scopes: GOOGLE_DRIVE_SCOPE };
   const googleAuth = new GoogleAuthUseCase(
     users,
     sessions,
     oauthTokens,
     new InMemorySiteSettingsRepository(),
-    new FakeOAuthProvider(),
+    googleProvider,
+    new InMemoryDriveBackupRepository(),
   );
   const githubAuth = new GitHubAuthUseCase(
     users,
@@ -373,6 +378,22 @@ test("delete account with correct password", async () => {
   assert.equal(meRes.status, 401);
 });
 
+test("delete account of the only admin returns 409 while other users exist", async () => {
+  const app = createApp();
+  const admin = await registerUser(app, "admin@example.com");
+  await registerUser(app, "member@example.com");
+
+  const res = await request(app)
+    .delete("/api/auth/account")
+    .set("Cookie", admin.cookie)
+    .send({ password: "password123" });
+
+  assert.equal(res.status, 409);
+  assert.match(res.body.error, /an admin first/);
+  const me = await request(app).get("/api/auth/me").set("Cookie", admin.cookie);
+  assert.equal(me.status, 200);
+});
+
 test("delete account with wrong password returns 401", async () => {
   const app = createApp();
   const registerRes = await request(app).post("/api/auth/register").send({
@@ -471,6 +492,7 @@ for (const { provider, flow } of userBoundFlows) {
 
   test(`${provider} ${flow} callback rejects a disabled user`, async () => {
     const app = createApp();
+    await registerUser(app, "admin@example.com");
     const user = await registerUser(app, "disabled@example.com");
     await users.adminUpdate(user.id, { disabled: true });
 
@@ -494,6 +516,25 @@ for (const { provider, flow } of userBoundFlows) {
 
     assert.match(res.headers.location, /linked=|drive=connected/);
     assert.ok(await oauthTokens.findByUserAndProvider(user.id, provider));
+  });
+}
+
+for (const { reason, query, scopes } of [
+  { reason: "Drive was unticked", query: "code=test", scopes: "openid email profile" },
+  { reason: "the person cancelled", query: "error=access_denied", scopes: GOOGLE_DRIVE_SCOPE },
+]) {
+  test(`google drive callback says that access was denied when ${reason}`, async () => {
+    const app = createApp();
+    const user = await registerUser(app, "owner@example.com");
+    googleProvider.tokens = { accessToken: "a", scopes };
+
+    const res = await request(app)
+      .get(`/api/auth/google/callback?${query}&state=s`)
+      .set("Cookie", `${oauthStateCookie({ flow: "drive" })}; ${user.cookie}`)
+      .redirects(0);
+
+    assert.match(res.headers.location, /\/settings\?tab=integrations&drive=denied$/);
+    assert.equal(await oauthTokens.findByUserAndProvider(user.id, "google"), null);
   });
 }
 

@@ -97,6 +97,7 @@ function createApp() {
           new InMemoryOAuthTokenRepository(),
           new InMemorySiteSettingsRepository(),
           new FakeOAuthProvider(),
+          new InMemoryDriveBackupRepository(),
         ),
         githubAuth: new GitHubAuthUseCase(
           users,

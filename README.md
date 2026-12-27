@@ -106,7 +106,7 @@ troubleshooting.
 
 ### Backend — Integration Secrets (DB-configurable)
 
-> When `ENCRYPTION_KEY` is set, these can be managed from the **admin panel** (Settings → Integrations) instead of env vars. The app checks the DB first, then falls back to env vars. After migrating to the DB, you can remove these from GitHub secrets.
+> When `ENCRYPTION_KEY` is set, the Google, GitHub and email keys can be managed from the **admin panel** (Settings → Site Settings) instead of env vars; the `SENTRY_*` ones are env vars only. The app checks the DB first, then falls back to env vars. A saved key works without a restart (with several backend containers, the others take it within a minute). Google and GitHub sign-in each need their client ID, client secret and redirect URI. Each change is recorded in the audit log, with the name of the key and never its value. With another Google client, people have to connect Google Drive again. After migrating to the DB, you can remove these from GitHub secrets.
 
 | Variable                    | Default                              | Description                                                                                                              |
 | --------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -303,6 +303,8 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `GET`    | `/api/auth/link/github`     | Link GitHub account (requires auth)   |
 | `DELETE` | `/api/auth/link/:provider`  | Unlink OAuth provider (requires auth) |
 
+> The only active admin cannot delete their account (`409`) while other users exist: somebody else has to be an admin first.
+
 ### Setup
 
 | Method | Endpoint                       | Description                          |
@@ -311,6 +313,8 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `POST` | `/api/setup/step-2`            | Set instance name and registration   |
 | `POST` | `/api/setup/skip-integrations` | Skip integration setup               |
 | `POST` | `/api/setup/complete`          | Mark setup as complete               |
+
+> The first account becomes the admin and completes the setup, whether it is created by email, Google or GitHub. `npm run db:seed` leaves the setup completed too.
 
 ### Diagrams
 

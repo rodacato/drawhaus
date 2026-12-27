@@ -27,6 +27,17 @@ describe("setup lock", () => {
     assert.deepEqual(calls, [[failure]]);
   });
 
+  for (const path of ["/api/auth/google", "/api/auth/github", "/api/auth/github/callback"]) {
+    it(`lets the first sign-up through ${path} before the setup is complete`, async () => {
+      const { middleware } = createSetupLock(new InMemorySiteSettingsRepository());
+
+      const { result, calls } = run(middleware, path);
+      await result;
+
+      assert.deepEqual(calls, [[]]);
+    });
+  }
+
   it("recovers on the next request once the lookup works again", async () => {
     const settings = new InMemorySiteSettingsRepository();
     const original = settings.get.bind(settings);

@@ -3,6 +3,7 @@ import type { SessionRepository } from "../../../domain/ports/session-repository
 import type { SiteSettingsRepository } from "../../../domain/ports/site-settings-repository";
 import type { Hasher } from "../../../domain/ports/hasher";
 import { ConflictError, ForbiddenError } from "../../../domain/errors";
+import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
 
 export class RegisterUseCase {
   constructor(
@@ -37,11 +38,8 @@ export class RegisterUseCase {
     const passwordHash = await this.hasher.hash(input.password);
     const user = await this.users.create({ email, name: input.name, passwordHash });
 
-    // First user becomes admin and auto-completes setup
     if (isFirstUser) {
-      await this.users.adminUpdate(user.id, { role: "admin" });
-      user.role = "admin";
-      await this.siteSettings.update({ setupCompleted: true });
+      await makeFirstUserAdmin(this.users, this.siteSettings, user);
     }
 
     const session = await this.sessions.create(user.id);

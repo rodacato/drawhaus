@@ -7,6 +7,7 @@ import {
   type ExcalidrawApi,
   type ExportableScene,
 } from "@/lib/excalidraw";
+import { isDriveDisconnected } from "@/lib/api-error";
 import { ui } from "@/lib/ui";
 
 type Status = { readonly kind: "success" | "error"; readonly message: string };
@@ -55,8 +56,11 @@ function DriveExportButton({
         fileName: `diagram-${new Date().toISOString().slice(0, 10)}.excalidraw`,
       });
       onStatus({ kind: "success", message: "Saved to Drive" });
-    } catch {
-      onStatus({ kind: "error", message: "Could not save to Drive. Try again." });
+    } catch (err: unknown) {
+      const message = isDriveDisconnected(err)
+        ? "Google Drive is disconnected. Connect it again in Settings."
+        : "Could not save to Drive. Try again.";
+      onStatus({ kind: "error", message });
     } finally {
       setExporting(false);
     }

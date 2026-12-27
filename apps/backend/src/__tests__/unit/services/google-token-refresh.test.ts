@@ -3,14 +3,11 @@ import assert from "node:assert/strict";
 import { GoogleTokenRefresher } from "../../../infrastructure/services/google-token-refresh";
 import { InMemoryOAuthTokenRepository } from "../../fakes/in-memory-oauth-token-repository";
 import { DriveTokenError } from "../../../domain/errors";
-import { config } from "../../../infrastructure/config";
+import { ConfigProvider } from "../../../infrastructure/services/config-provider";
+import { InMemoryIntegrationSecretsRepository } from "../../fakes/in-memory-integration-secrets-repository";
 
-type ConfigMut = { googleClientId: string; googleClientSecret: string };
-const mutableConfig = config as unknown as ConfigMut;
-const ORIGINAL_CONFIG = {
-  googleClientId: mutableConfig.googleClientId,
-  googleClientSecret: mutableConfig.googleClientSecret,
-};
+let secrets: InMemoryIntegrationSecretsRepository;
+let configProvider: ConfigProvider;
 
 type FetchResponse = {
   ok: boolean;
@@ -38,22 +35,21 @@ function textResponse(text: string, ok = false, status = 400): FetchResponse {
 
 const USER_ID = "user-1";
 
-beforeEach(() => {
-  Object.assign(mutableConfig, {
-    googleClientId: "test-client-id",
-    googleClientSecret: "test-client-secret",
-  });
+beforeEach(async () => {
+  secrets = new InMemoryIntegrationSecretsRepository();
+  await secrets.set("GOOGLE_CLIENT_ID", "test-client-id");
+  await secrets.set("GOOGLE_CLIENT_SECRET", "test-client-secret");
+  configProvider = new ConfigProvider(secrets);
 });
 
 afterEach(() => {
   mock.restoreAll();
-  Object.assign(mutableConfig, ORIGINAL_CONFIG);
 });
 
 describe("GoogleTokenRefresher.getValidAccessToken — sad paths before fetch", () => {
   it("throws default DriveTokenError when no token is stored for the user", async () => {
     const tokens = new InMemoryOAuthTokenRepository();
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await assert.rejects(
       () => refresher.getValidAccessToken(USER_ID),
@@ -70,7 +66,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — sad paths before fetch", 
       accessToken: "access",
       scopes: "drive.file",
     });
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await assert.rejects(
       () => refresher.getValidAccessToken(USER_ID),
@@ -88,7 +84,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — sad paths before fetch", 
       refreshToken: "refresh",
       scopes: "openid email profile",
     });
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await assert.rejects(
       () => refresher.getValidAccessToken(USER_ID),
@@ -113,7 +109,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — token validity buffer", (
     const fetchMock = installFetchMock(() => {
       throw new Error("fetch should not be called");
     });
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     const result = await refresher.getValidAccessToken(USER_ID);
 
@@ -134,7 +130,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — token validity buffer", (
       assert.equal(url, "https://oauth2.googleapis.com/token");
       return jsonResponse({ access_token: "new-access", expires_in: 3600 });
     });
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     const result = await refresher.getValidAccessToken(USER_ID);
 
@@ -153,7 +149,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — token validity buffer", (
       scopes: "drive.file",
     });
     installFetchMock(() => jsonResponse({ access_token: "fresh-access", expires_in: 3600 }));
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     const result = await refresher.getValidAccessToken(USER_ID);
 
@@ -173,7 +169,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — successful refresh", () =
       scopes: "drive.file openid",
     });
     installFetchMock(() => jsonResponse({ access_token: "fresh-access", expires_in: 1800 }));
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     const before = Date.now();
     const result = await refresher.getValidAccessToken(USER_ID);
@@ -208,7 +204,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — successful refresh", () =
         refresh_token: "rotated-refresh",
       }),
     );
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await refresher.getValidAccessToken(USER_ID);
 
@@ -230,7 +226,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — successful refresh", () =
     const fetchMock = installFetchMock(() =>
       jsonResponse({ access_token: "new", expires_in: 3600 }),
     );
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await refresher.getValidAccessToken(USER_ID);
 
@@ -259,7 +255,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — refresh failures", () => 
       scopes: "drive.file",
     });
     installFetchMock(() => textResponse('{"error":"invalid_grant"}', false, 400));
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await assert.rejects(
       () => refresher.getValidAccessToken(USER_ID),
@@ -268,6 +264,67 @@ describe("GoogleTokenRefresher.getValidAccessToken — refresh failures", () => 
         err.message === "Google access revoked. Please reconnect.",
     );
     assert.equal(tokens.store.length, 0, "token must be removed when access is revoked");
+  });
+
+  async function refreshAnsweredWith(error: string) {
+    const tokens = new InMemoryOAuthTokenRepository();
+    await tokens.upsert({
+      userId: USER_ID,
+      provider: "google",
+      accessToken: "old",
+      refreshToken: "refresh",
+      tokenExpiresAt: new Date(0),
+      scopes: "drive.file",
+    });
+    installFetchMock(() =>
+      textResponse(JSON.stringify({ error, error_description: "Unauthorized" }), false, 401),
+    );
+    const failure = await new GoogleTokenRefresher(tokens, configProvider)
+      .getValidAccessToken(USER_ID)
+      .then(
+        () => null,
+        (err: unknown) => err,
+      );
+    return { tokens, failure };
+  }
+
+  it("on unauthorized_client: the token belongs to another client, so the connection is lost", async () => {
+    const { tokens, failure } = await refreshAnsweredWith("unauthorized_client");
+
+    assert.ok(failure instanceof DriveTokenError);
+    assert.equal(tokens.store.length, 0);
+  });
+
+  it("on invalid_client: the keys of the instance are wrong, so every connection is kept", async () => {
+    const { tokens, failure } = await refreshAnsweredWith("invalid_client");
+
+    assert.ok(failure instanceof Error && !(failure instanceof DriveTokenError));
+    assert.equal(tokens.store.length, 1);
+  });
+
+  it("does not delete a connection made while Google was refusing the old one", async () => {
+    const tokens = new InMemoryOAuthTokenRepository();
+    const connect = (refreshToken: string) =>
+      tokens.upsert({
+        userId: USER_ID,
+        provider: "google",
+        accessToken: "a",
+        refreshToken,
+        tokenExpiresAt: new Date(0),
+        scopes: "drive.file",
+      });
+    await connect("old-refresh");
+    installFetchMock(async () => {
+      await connect("new-refresh");
+      return textResponse('{"error":"invalid_grant"}', false, 400);
+    });
+
+    await assert.rejects(
+      new GoogleTokenRefresher(tokens, configProvider).getValidAccessToken(USER_ID),
+      DriveTokenError,
+    );
+
+    assert.equal(tokens.store[0]?.refreshToken, "new-refresh");
   });
 
   it("on non-invalid_grant failure (e.g. 500): throws a generic Error and keeps the stored token", async () => {
@@ -281,7 +338,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — refresh failures", () => 
       scopes: "drive.file",
     });
     installFetchMock(() => textResponse("internal server error", false, 500));
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await assert.rejects(
       () => refresher.getValidAccessToken(USER_ID),
@@ -304,7 +361,7 @@ describe("GoogleTokenRefresher.getValidAccessToken — refresh failures", () => 
       scopes: "drive.file",
     });
     installFetchMock(() => textResponse("bad request: missing field", false, 400));
-    const refresher = new GoogleTokenRefresher(tokens);
+    const refresher = new GoogleTokenRefresher(tokens, configProvider);
 
     await assert.rejects(
       () => refresher.getValidAccessToken(USER_ID),

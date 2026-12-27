@@ -1,12 +1,14 @@
 import { GoogleTokenRefresher } from "../../infrastructure/services/google-token-refresh";
+import { ConfigProvider } from "../../infrastructure/services/config-provider";
+import type { OAuthTokenRepository } from "../../domain/ports/oauth-token-repository";
 import { DriveTokenError } from "../../domain/errors";
 
 export class StubGoogleTokenRefresher extends GoogleTokenRefresher {
   tokenByUser = new Map<string, string>();
 
   constructor() {
-    // Pass a stub OAuthTokenRepository — never reached because we override the only used method.
-    super({
+    // Stub dependencies — never reached because we override the only used method.
+    const oauthTokens: OAuthTokenRepository = {
       findByUserAndProvider: async () => null,
       upsert: async () => ({
         id: "stub",
@@ -20,7 +22,10 @@ export class StubGoogleTokenRefresher extends GoogleTokenRefresher {
         updatedAt: new Date(),
       }),
       deleteByUserAndProvider: async () => undefined,
-    });
+      updateRefreshed: async () => false,
+      deleteRefused: async () => undefined,
+    };
+    super(oauthTokens, new ConfigProvider(null));
   }
 
   setToken(userId: string, token: string): void {

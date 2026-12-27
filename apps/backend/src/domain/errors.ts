@@ -25,6 +25,13 @@ export class ConflictError extends DomainError {
   }
 }
 
+/** Raised by a change that would leave an instance with users and no active admin. */
+export class LastAdminError extends ConflictError {
+  constructor() {
+    super("This is the only active admin. Make somebody else an admin first.");
+  }
+}
+
 export class ExpiredError extends DomainError {
   constructor(resource: string) {
     super("EXPIRED", `${resource} has expired`);

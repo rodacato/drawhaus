@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
-import type {
-  GoogleDriveService,
-  DriveFile,
-  DriveFolder,
-  DriveFileListItem,
+import {
+  DriveFileMissingError,
+  type GoogleDriveService,
+  type DriveFile,
+  type DriveFolder,
+  type DriveFileListItem,
 } from "../../domain/ports/google-drive-service";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
@@ -38,6 +39,11 @@ async function timedFetch(url: string, init: FetchInit = {}): Promise<Response> 
   }
 }
 
+async function driveFailure(operation: string, res: Response): Promise<Error> {
+  const message = `Drive ${operation} failed (${res.status}): ${await res.text()}`;
+  return res.status === 404 ? new DriveFileMissingError(message) : new Error(message);
+}
+
 function escapeDriveQL(value: string): string {
   return value
     .replaceAll("\0", "")
@@ -67,7 +73,7 @@ export class GoogleDriveServiceImpl implements GoogleDriveService {
     });
 
     if (!res.ok) {
-      throw new Error(`Drive createFolder failed (${res.status}): ${await res.text()}`);
+      throw await driveFailure("createFolder", res);
     }
 
     const data = (await res.json()) as { id: string; name: string };
@@ -90,7 +96,7 @@ export class GoogleDriveServiceImpl implements GoogleDriveService {
     );
 
     if (!res.ok) {
-      throw new Error(`Drive findFolder failed (${res.status}): ${await res.text()}`);
+      throw await driveFailure("findFolder", res);
     }
 
     const data = (await res.json()) as { files: { id: string; name: string }[] };
@@ -178,7 +184,7 @@ export class GoogleDriveServiceImpl implements GoogleDriveService {
     );
 
     if (!res.ok) {
-      throw new Error(`Drive listFiles failed (${res.status}): ${await res.text()}`);
+      throw await driveFailure("listFiles", res);
     }
 
     const data = (await res.json()) as { files: DriveFileListItem[] };

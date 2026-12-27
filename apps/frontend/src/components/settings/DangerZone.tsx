@@ -27,16 +27,18 @@ export function DangerZone() {
       const status = (err as { response?: { status?: number } })?.response?.status;
       const msg = getErrorMessage(err, "Account deletion failed");
       if (status === 409) {
-        try {
-          const data = await workspacesApi.listOwnedShared();
-          setOwnedSharedWorkspaces(data.workspaces);
-        } catch {
-          /* ignore */
-        }
+        // Shared workspaces are one reason for a 409; for any other, the server's message says it.
+        const owned = await workspacesApi
+          .listOwnedShared()
+          .then((data) => data.workspaces)
+          .catch(() => []);
+        setOwnedSharedWorkspaces(owned);
         setStatus({
           type: "error",
           message:
-            "You must transfer ownership of your shared workspaces before deleting your account.",
+            owned.length > 0
+              ? "You must transfer ownership of your shared workspaces before deleting your account."
+              : msg,
         });
       } else {
         setStatus({

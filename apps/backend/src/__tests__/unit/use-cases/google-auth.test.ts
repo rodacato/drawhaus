@@ -4,33 +4,32 @@ import { GoogleAuthUseCase } from "../../../application/use-cases/auth/google-au
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
 import { InMemorySessionRepository } from "../../fakes/in-memory-session-repository";
 import { InMemoryOAuthTokenRepository } from "../../fakes/in-memory-oauth-token-repository";
+import { InMemoryDriveBackupRepository } from "../../fakes/in-memory-drive-backup-repository";
 import { InMemorySiteSettingsRepository } from "../../fakes/in-memory-site-settings-repository";
 import { GoogleOAuthProvider } from "../../../infrastructure/services/google-oauth-provider";
-import { ConflictError, ForbiddenError } from "../../../domain/errors";
+import { ConfigProvider } from "../../../infrastructure/services/config-provider";
+import { GOOGLE_DRIVE_SCOPE } from "../../../domain/entities/oauth-token";
+import { ConflictError, DriveTokenError, ForbiddenError } from "../../../domain/errors";
 import { config } from "../../../infrastructure/config";
 
-type ConfigMut = {
-  googleClientId: string;
-  googleClientSecret: string;
-  googleRedirectUri: string;
-  frontendUrl: string;
-};
+const mutableConfig = config as unknown as { frontendUrl: string };
+const ORIGINAL_FRONTEND_URL = mutableConfig.frontendUrl;
 
-const mutableConfig = config as unknown as ConfigMut;
+const ENV_KEYS = {
+  googleClientId: "GOOGLE_CLIENT_ID",
+  googleClientSecret: "GOOGLE_CLIENT_SECRET",
+  googleRedirectUri: "GOOGLE_REDIRECT_URI",
+} as const;
 
-const ORIGINAL_CONFIG = {
-  googleClientId: mutableConfig.googleClientId,
-  googleClientSecret: mutableConfig.googleClientSecret,
-  googleRedirectUri: mutableConfig.googleRedirectUri,
-  frontendUrl: mutableConfig.frontendUrl,
-};
-
-function setConfig(overrides: Partial<ConfigMut>) {
-  Object.assign(mutableConfig, overrides);
+function setConfig(overrides: Partial<Record<keyof typeof ENV_KEYS, string>>) {
+  for (const [name, value] of Object.entries(overrides)) {
+    process.env[ENV_KEYS[name as keyof typeof ENV_KEYS]] = value;
+  }
 }
 
 function restoreConfig() {
-  Object.assign(mutableConfig, ORIGINAL_CONFIG);
+  for (const key of Object.values(ENV_KEYS)) delete process.env[key];
+  mutableConfig.frontendUrl = ORIGINAL_FRONTEND_URL;
 }
 
 type FetchResponse = {
@@ -106,10 +105,18 @@ function setup(opts?: { withSiteSettings?: boolean }) {
   const sessions = new InMemorySessionRepository(() => users.store);
   const oauthTokens = new InMemoryOAuthTokenRepository();
   const siteSettingsImpl = new InMemorySiteSettingsRepository();
-  const provider = new GoogleOAuthProvider();
-  const useCase = new GoogleAuthUseCase(users, sessions, oauthTokens, siteSettingsImpl, provider);
+  const provider = new GoogleOAuthProvider(new ConfigProvider(null));
+  const driveBackups = new InMemoryDriveBackupRepository();
+  const useCase = new GoogleAuthUseCase(
+    users,
+    sessions,
+    oauthTokens,
+    siteSettingsImpl,
+    provider,
+    driveBackups,
+  );
   const siteSettings = opts?.withSiteSettings ? siteSettingsImpl : undefined;
-  return { users, sessions, oauthTokens, siteSettings, useCase };
+  return { users, sessions, oauthTokens, driveBackups, siteSettings, useCase };
 }
 
 beforeEach(() => {
@@ -117,8 +124,8 @@ beforeEach(() => {
     googleClientId: "client-id-123",
     googleClientSecret: "client-secret-456",
     googleRedirectUri: "https://app.example.com/oauth/google/callback",
-    frontendUrl: "https://app.example.com",
   });
+  mutableConfig.frontendUrl = "https://app.example.com";
 });
 
 afterEach(() => {
@@ -127,27 +134,27 @@ afterEach(() => {
 });
 
 describe("GoogleAuthUseCase.isEnabled", () => {
-  it("returns true when all three OAuth config values are set", () => {
+  it("returns true when all three OAuth config values are set", async () => {
     const { useCase } = setup();
-    assert.equal(useCase.isEnabled, true);
+    assert.equal(await useCase.isEnabled(), true);
   });
 
-  it("returns false when googleClientId is missing", () => {
+  it("returns false when googleClientId is missing", async () => {
     setConfig({ googleClientId: "" });
     const { useCase } = setup();
-    assert.equal(useCase.isEnabled, false);
+    assert.equal(await useCase.isEnabled(), false);
   });
 
-  it("returns false when googleClientSecret is missing", () => {
+  it("returns false when googleClientSecret is missing", async () => {
     setConfig({ googleClientSecret: "" });
     const { useCase } = setup();
-    assert.equal(useCase.isEnabled, false);
+    assert.equal(await useCase.isEnabled(), false);
   });
 
-  it("returns false when googleRedirectUri is missing", () => {
+  it("returns false when googleRedirectUri is missing", async () => {
     setConfig({ googleRedirectUri: "" });
     const { useCase } = setup();
-    assert.equal(useCase.isEnabled, false);
+    assert.equal(await useCase.isEnabled(), false);
   });
 });
 
@@ -168,9 +175,9 @@ describe("GoogleAuthUseCase.generateStateToken", () => {
 });
 
 describe("GoogleAuthUseCase.getAuthorizationUrl", () => {
-  it("builds a Google OAuth URL with default scopes", () => {
+  it("builds a Google OAuth URL with default scopes", async () => {
     const { useCase } = setup();
-    const url = new URL(useCase.getAuthorizationUrl("state-token"));
+    const url = new URL(await useCase.getAuthorizationUrl("state-token"));
 
     assert.equal(url.origin + url.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
     assert.equal(url.searchParams.get("client_id"), "client-id-123");
@@ -183,12 +190,14 @@ describe("GoogleAuthUseCase.getAuthorizationUrl", () => {
     assert.equal(url.searchParams.get("state"), "state-token");
     assert.equal(url.searchParams.get("access_type"), "offline");
     assert.equal(url.searchParams.get("prompt"), "consent");
+    // Would bring Drive back at the next sign-in of somebody who disconnected it.
+    assert.equal(url.searchParams.get("include_granted_scopes"), null);
   });
 
-  it("uses custom scopes when provided, joined by spaces", () => {
+  it("asks for Drive on top of what was already granted, joining the scopes by spaces", async () => {
     const { useCase } = setup();
     const url = new URL(
-      useCase.getAuthorizationUrl("s", [
+      await useCase.getAuthorizationUrl("s", [
         "openid",
         "email",
         "https://www.googleapis.com/auth/drive.file",
@@ -198,15 +207,101 @@ describe("GoogleAuthUseCase.getAuthorizationUrl", () => {
       url.searchParams.get("scope"),
       "openid email https://www.googleapis.com/auth/drive.file",
     );
+    assert.equal(url.searchParams.get("include_granted_scopes"), "true");
+  });
+});
+
+describe("GoogleAuthUseCase — the stored Drive connection", () => {
+  const DRIVE_SCOPES = "openid email https://www.googleapis.com/auth/drive.file";
+
+  async function setupConnected(scopes = DRIVE_SCOPES) {
+    const ctx = setup();
+    const user = await ctx.users.create({
+      email: "newuser@example.com",
+      name: "New User",
+      passwordHash: "h",
+      googleId: "google-user-1",
+    });
+    await ctx.oauthTokens.upsert({
+      userId: user.id,
+      provider: "google",
+      accessToken: "drive-access",
+      refreshToken: "drive-refresh",
+      scopes,
+    });
+    return { ...ctx, user, stored: () => ctx.oauthTokens.store[0] };
+  }
+
+  for (const flow of ["sign-in", "link"] as const) {
+    it(`survives a ${flow} that does not grant Drive`, async () => {
+      const { useCase, user, stored } = await setupConnected();
+      installFetchMock(defaultFetchHandler());
+
+      if (flow === "sign-in") await useCase.handleCallback("code");
+      else await useCase.handleLinkCallback("code", user.id);
+
+      assert.equal(stored().accessToken, "drive-access");
+      assert.equal(stored().refreshToken, "drive-refresh");
+      assert.equal(stored().scopes, DRIVE_SCOPES);
+    });
+  }
+
+  it("is renewed by tokens that grant Drive", async () => {
+    const { useCase, user, stored } = await setupConnected();
+    installFetchMock(defaultFetchHandler({ token: { scope: DRIVE_SCOPES } }));
+
+    await useCase.handleDriveCallback("code", user.id);
+
+    assert.equal(stored().accessToken, "access-token-abc");
+    assert.equal(stored().refreshToken, "refresh-token-xyz");
+  });
+
+  for (const enabled of [true, false]) {
+    it(`forgets the backup folder when renewed, and leaves auto-backup ${enabled ? "on" : "off"}`, async () => {
+      const { useCase, user, driveBackups } = await setupConnected();
+      await driveBackups.upsertSettings(user.id, { enabled, rootFolderId: "old-account-folder" });
+      installFetchMock(defaultFetchHandler({ token: { scope: DRIVE_SCOPES } }));
+
+      await useCase.handleDriveCallback("code", user.id);
+
+      const settings = await driveBackups.getSettings(user.id);
+      assert.equal(settings?.rootFolderId, null);
+      assert.equal(settings?.enabled, enabled);
+    });
+  }
+
+  it("is untouched, and the callback fails, when Google does not grant Drive", async () => {
+    const { useCase, user, stored, driveBackups } = await setupConnected();
+    await driveBackups.upsertSettings(user.id, { enabled: true, rootFolderId: "folder" });
+    installFetchMock(defaultFetchHandler());
+
+    await assert.rejects(useCase.handleDriveCallback("code", user.id), DriveTokenError);
+
+    assert.equal((await driveBackups.getSettings(user.id))?.rootFolderId, "folder");
+    assert.equal(stored().accessToken, "drive-access");
+    assert.equal(stored().refreshToken, "drive-refresh");
+  });
+
+  it("does not hold back a sign-in when the stored tokens have no Drive", async () => {
+    const { useCase, stored } = await setupConnected("openid email profile");
+    installFetchMock(defaultFetchHandler());
+
+    await useCase.handleCallback("code");
+
+    assert.equal(stored().accessToken, "access-token-abc");
   });
 });
 
 describe("GoogleAuthUseCase.handleCallback — happy paths", () => {
-  it("creates a new first user and auto-promotes to admin", async () => {
-    const { users, sessions, oauthTokens, useCase } = setup();
+  it("creates a new first user, auto-promotes to admin and completes the setup", async () => {
+    const { users, sessions, oauthTokens, siteSettings, useCase } = setup({
+      withSiteSettings: true,
+    });
     installFetchMock(defaultFetchHandler());
 
     const result = await useCase.handleCallback("auth-code");
+
+    assert.equal((await siteSettings?.get())?.setupCompleted, true);
 
     assert.equal(users.store.length, 1);
     const created = users.store[0];
@@ -610,7 +705,9 @@ describe("GoogleAuthUseCase.handleDriveCallback", () => {
       passwordHash: "h",
     });
     const before = Date.now();
-    installFetchMock(defaultFetchHandler({ token: { expires_in: 1800 } }));
+    installFetchMock(
+      defaultFetchHandler({ token: { expires_in: 1800, scope: GOOGLE_DRIVE_SCOPE } }),
+    );
 
     await useCase.handleDriveCallback("code", user.id);
 
@@ -630,7 +727,9 @@ describe("GoogleAuthUseCase.handleDriveCallback", () => {
       passwordHash: "h",
     });
     const fetchMock = installFetchMock((url) => {
-      if (url === TOKEN_URL) return jsonResponse(defaultTokenPayload);
+      if (url === TOKEN_URL) {
+        return jsonResponse({ ...defaultTokenPayload, scope: GOOGLE_DRIVE_SCOPE });
+      }
       throw new Error(`Drive flow should not call ${url}`);
     });
 

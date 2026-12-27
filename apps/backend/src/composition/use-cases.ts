@@ -202,6 +202,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.oauthTokenRepo,
     repos.siteSettingsRepo,
     services.googleOAuthProvider,
+    repos.driveBackupRepo,
   );
   const githubAuth = new GitHubAuthUseCase(
     repos.userRepo,
@@ -424,7 +425,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.driveBackupRepo,
     repos.oauthTokenRepo,
   );
-  const disconnectDrive = new DisconnectDriveUseCase(repos.driveBackupRepo);
+  const disconnectDrive = new DisconnectDriveUseCase(repos.driveBackupRepo, repos.oauthTokenRepo);
   const listDriveFiles = new ListDriveFilesUseCase(
     services.driveService,
     repos.driveBackupRepo,

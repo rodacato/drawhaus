@@ -10,6 +10,7 @@ const ALLOWED_PREFIXES = [
   "/api/auth/login",
   "/api/auth/me",
   "/api/auth/google",
+  "/api/auth/github",
   "/api/auth/invite",
   "/api/auth/accept-invite",
   "/api/auth/forgot-password",

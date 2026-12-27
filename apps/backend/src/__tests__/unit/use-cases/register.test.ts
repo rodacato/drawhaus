@@ -58,6 +58,17 @@ describe("RegisterUseCase", () => {
     }
   });
 
+  it("makes only the first user an admin, and completes the setup with them", async () => {
+    const { siteSettings, useCase } = setup();
+
+    const first = await useCase.execute({ email: "a@b.com", name: "A", password: "password123" });
+    const second = await useCase.execute({ email: "c@d.com", name: "C", password: "password123" });
+
+    assert.equal(first.user.role, "admin");
+    assert.equal(second.user.role, "user");
+    assert.equal((await siteSettings.get()).setupCompleted, true);
+  });
+
   it("lowercases email", async () => {
     const { users, useCase } = setup();
     await useCase.execute({ email: "UPPER@CASE.COM", name: "U", password: "password123" });

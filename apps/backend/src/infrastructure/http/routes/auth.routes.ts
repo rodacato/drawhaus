@@ -18,7 +18,8 @@ import { asyncPublicRoute, asyncRoute, reportRouteError } from "../middleware/as
 import { validate } from "../middleware/validate";
 import { runInBackground } from "../../background-work";
 import { config } from "../../config";
-import { ForbiddenError } from "../../../domain/errors";
+import { DriveTokenError, ForbiddenError } from "../../../domain/errors";
+import { GOOGLE_DRIVE_SCOPE } from "../../../domain/entities/oauth-token";
 
 const registerSchema = z.object({
   email: z.string().trim().pipe(z.email()),
@@ -117,6 +118,18 @@ export function createAuthRoutes(
     const user = await useCases.getCurrentUser.execute(token);
     if (user.disabled) throw new ForbiddenError();
     return user.id;
+  }
+
+  async function finishDriveFlow(req: import("express").Request) {
+    const { code } = req.query;
+    // Google comes back without a code when the person cancels on its page.
+    if (!code || typeof code !== "string") return "denied";
+    try {
+      await useCases.googleAuth.handleDriveCallback(code, await requireSessionUserId(req));
+      return "connected";
+    } catch (error) {
+      return error instanceof DriveTokenError ? "denied" : "error";
+    }
   }
 
   router.get(
@@ -255,35 +268,38 @@ export function createAuthRoutes(
 
   // --- Google OAuth ---
 
-  router.get("/google", (_req, res) => {
-    if (!useCases.googleAuth.isEnabled) {
-      return res.status(404).json({ error: "Google OAuth is not configured" });
-    }
+  router.get(
+    "/google",
+    asyncPublicRoute(async (_req, res) => {
+      if (!(await useCases.googleAuth.isEnabled())) {
+        return res.status(404).json({ error: "Google OAuth is not configured" });
+      }
 
-    const csrf = useCases.googleAuth.generateStateToken();
-    setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "login" }));
+      const csrf = useCases.googleAuth.generateStateToken();
+      setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "login" }));
 
-    const authUrl = useCases.googleAuth.getAuthorizationUrl(csrf);
-    return res.redirect(authUrl);
-  });
+      const authUrl = await useCases.googleAuth.getAuthorizationUrl(csrf);
+      return res.redirect(authUrl);
+    }),
+  );
 
   // Drive scope upgrade (requires auth — user must be logged in)
   router.get(
     "/google/drive",
     requireAuth,
     asyncRoute(async (req, res) => {
-      if (!useCases.googleAuth.isEnabled) {
+      if (!(await useCases.googleAuth.isEnabled())) {
         return res.status(404).json({ error: "Google OAuth is not configured" });
       }
 
       const csrf = useCases.googleAuth.generateStateToken();
       setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "drive" }));
 
-      const authUrl = useCases.googleAuth.getAuthorizationUrl(csrf, [
+      const authUrl = await useCases.googleAuth.getAuthorizationUrl(csrf, [
         "openid",
         "email",
         "profile",
-        "https://www.googleapis.com/auth/drive.file",
+        GOOGLE_DRIVE_SCOPE,
       ]);
       return res.redirect(authUrl);
     }),
@@ -313,18 +329,13 @@ export function createAuthRoutes(
         return res.redirect(`${config.frontendUrl}/login?error=oauth_failed`);
       }
 
-      if (!code || typeof code !== "string") {
-        return res.redirect(`${config.frontendUrl}/login?error=oauth_failed`);
+      if (statePayload.flow === "drive") {
+        const result = await finishDriveFlow(req);
+        return res.redirect(`${config.frontendUrl}/settings?tab=integrations&drive=${result}`);
       }
 
-      // Branch by flow type
-      if (statePayload.flow === "drive") {
-        try {
-          await useCases.googleAuth.handleDriveCallback(code, await requireSessionUserId(req));
-          return res.redirect(`${config.frontendUrl}/settings?tab=integrations&drive=connected`);
-        } catch {
-          return res.redirect(`${config.frontendUrl}/settings?tab=integrations&drive=error`);
-        }
+      if (!code || typeof code !== "string") {
+        return res.redirect(`${config.frontendUrl}/login?error=oauth_failed`);
       }
 
       if (statePayload.flow === "link") {
@@ -349,17 +360,20 @@ export function createAuthRoutes(
 
   // --- GitHub OAuth ---
 
-  router.get("/github", (_req, res) => {
-    if (!useCases.githubAuth.isEnabled) {
-      return res.status(404).json({ error: "GitHub OAuth is not configured" });
-    }
+  router.get(
+    "/github",
+    asyncPublicRoute(async (_req, res) => {
+      if (!(await useCases.githubAuth.isEnabled())) {
+        return res.status(404).json({ error: "GitHub OAuth is not configured" });
+      }
 
-    const csrf = useCases.githubAuth.generateStateToken();
-    setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "login", provider: "github" }));
+      const csrf = useCases.githubAuth.generateStateToken();
+      setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "login", provider: "github" }));
 
-    const authUrl = useCases.githubAuth.getAuthorizationUrl(csrf);
-    return res.redirect(authUrl);
-  });
+      const authUrl = await useCases.githubAuth.getAuthorizationUrl(csrf);
+      return res.redirect(authUrl);
+    }),
+  );
 
   router.get(
     "/github/callback",
@@ -414,14 +428,14 @@ export function createAuthRoutes(
     "/link/github",
     requireAuth,
     asyncRoute(async (req, res) => {
-      if (!useCases.githubAuth.isEnabled) {
+      if (!(await useCases.githubAuth.isEnabled())) {
         return res.status(404).json({ error: "GitHub OAuth is not configured" });
       }
 
       const csrf = useCases.githubAuth.generateStateToken();
       setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "link", provider: "github" }));
 
-      const authUrl = useCases.githubAuth.getAuthorizationUrl(csrf);
+      const authUrl = await useCases.githubAuth.getAuthorizationUrl(csrf);
       return res.redirect(authUrl);
     }),
   );
@@ -430,14 +444,14 @@ export function createAuthRoutes(
     "/link/google",
     requireAuth,
     asyncRoute(async (req, res) => {
-      if (!useCases.googleAuth.isEnabled) {
+      if (!(await useCases.googleAuth.isEnabled())) {
         return res.status(404).json({ error: "Google OAuth is not configured" });
       }
 
       const csrf = useCases.googleAuth.generateStateToken();
       setOAuthStateCookie(res, JSON.stringify({ csrf, flow: "link", provider: "google" }));
 
-      const authUrl = useCases.googleAuth.getAuthorizationUrl(csrf);
+      const authUrl = await useCases.googleAuth.getAuthorizationUrl(csrf);
       return res.redirect(authUrl);
     }),
   );
