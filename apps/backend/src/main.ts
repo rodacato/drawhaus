@@ -12,6 +12,7 @@ import {
   healthLimiter,
 } from "./infrastructure/http/middleware/rate-limit";
 import { configureTrustProxy } from "./infrastructure/http/trust-proxy";
+import { createMaintenanceGate } from "./infrastructure/http/middleware/maintenance";
 import { createSetupLock } from "./infrastructure/http/middleware/setup-lock";
 import { config } from "./infrastructure/config";
 import { runMigrations, pool } from "./infrastructure/db";
@@ -99,6 +100,7 @@ const { repos, services, useCases } = createCompositionRoot();
 
 // Middleware
 const requireAuth = createRequireAuth(useCases.getCurrentUser);
+const maintenanceGate = createMaintenanceGate(useCases.checkMaintenance);
 
 // ============================================================
 // Express App
@@ -164,9 +166,10 @@ app.use("/api/auth/reset-password", authLimiter);
 app.use(
   "/api/board-files",
   filesLimiter,
+  maintenanceGate,
   createBoardFileRoutes({ get: useCases.getBoardFile, save: useCases.saveBoardFile }, requireAuth),
 );
-app.use("/api", generalLimiter);
+app.use("/api", generalLimiter, maintenanceGate);
 
 app.use(
   "/api/setup",
@@ -392,7 +395,15 @@ app.use("/v1/docs", express.static(path.resolve(__dirname, "../../docs/api")));
 
 const requireApiKey = createRequireApiKey(useCases.validateApiKey);
 const logApiRequest = createLogApiRequest(repos.apiKeyRepo);
-app.use("/v1", apiIpRateLimiter, requireSdkHeader, requireApiKey, apiKeyRateLimiter, logApiRequest);
+app.use(
+  "/v1",
+  apiIpRateLimiter,
+  maintenanceGate,
+  requireSdkHeader,
+  requireApiKey,
+  apiKeyRateLimiter,
+  logApiRequest,
+);
 app.use(
   "/v1/diagrams",
   createV1DiagramRoutes(
@@ -430,7 +441,7 @@ app.use(
       version: config.appVersion,
       notifier: services.realtimeNotifier,
     },
-    [apiIpRateLimiter, requireApiKey, apiKeyRateLimiter, logApiRequest],
+    [apiIpRateLimiter, maintenanceGate, requireApiKey, apiKeyRateLimiter, logApiRequest],
   ),
 );
 
@@ -462,8 +473,12 @@ async function startServer(): Promise<void> {
   }
 
   const httpServer = createServer(app);
+  const { startMaintenanceWatch, stopMaintenanceWatch } =
+    await import("./infrastructure/services/maintenance-watch");
+  await startMaintenanceWatch(services.maintenanceMode);
   const io = await setupSocketServer(httpServer, {
     authenticateSocket: useCases.authenticateSocket,
+    maintenance: services.maintenanceMode,
     joinRoom: useCases.joinRoom,
     joinRoomGuest: useCases.joinRoomGuest,
     saveScene: useCases.saveScene,
@@ -507,6 +522,7 @@ async function startServer(): Promise<void> {
         // io.close() also closes the HTTP server, waiting for in-flight requests.
         { name: "socket.io + http", run: () => io.close() },
         { name: "backup scheduler", run: stopBackupScheduler },
+        { name: "maintenance watch", run: stopMaintenanceWatch },
         { name: "webhook scheduler", run: stopWebhookScheduler },
         { name: "trash scheduler", run: stopTrashScheduler },
         { name: "background work", run: finishBackgroundWork },

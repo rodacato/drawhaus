@@ -12,6 +12,7 @@ import type {
 import { grantsDrive } from "../../../domain/entities/oauth-token";
 import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
 import { ConflictError, DriveTokenError, ForbiddenError } from "../../../domain/errors";
+import { requireOpenRegistration } from "../../helpers/require-open-registration";
 import { config } from "../../../infrastructure/config";
 
 export class GoogleAuthUseCase {
@@ -84,12 +85,7 @@ export class GoogleAuthUseCase {
     const userCount = await this.users.count();
     const isFirstUser = userCount === 0;
 
-    if (!isFirstUser) {
-      const settings = await this.siteSettings.get();
-      if (!settings.registrationOpen) {
-        throw new ForbiddenError();
-      }
-    }
+    if (!isFirstUser) requireOpenRegistration(await this.siteSettings.get());
 
     const created = await this.users.create({
       email,

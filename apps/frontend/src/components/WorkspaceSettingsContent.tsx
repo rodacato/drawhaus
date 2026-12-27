@@ -1,3 +1,4 @@
+import { firstGraphemes } from "@/lib/format-utils";
 import { ui } from "@/lib/ui";
 import { useCallback, useEffect, useState } from "react";
 import { workspacesApi, type Workspace, type WorkspaceMember } from "@/api/workspaces";
@@ -258,7 +259,7 @@ export function WorkspaceSettingsContent({
               id="workspace-icon"
               className="w-20 rounded-lg border border-border bg-surface px-3 py-2 text-center text-lg outline-none focus:ring-2 focus:ring-primary/20"
               value={icon}
-              onChange={(e) => setIcon(e.target.value.slice(0, 4))}
+              onChange={(e) => setIcon(firstGraphemes(e.target.value, 4))}
               disabled={!isAdmin}
               placeholder="📁"
             />

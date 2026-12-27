@@ -58,6 +58,8 @@ export type AccessRevoked =
   | { kind: "share-link"; shareToken: string }
   | { kind: "diagram"; diagramId: string };
 
+export type RoleChanged = { userId: string; isAdmin: boolean };
+
 /**
  * Tells the boards that have a diagram open about a write that did not come from their room,
  * so they stop editing a scene the server has already replaced (ADR-027), and closes the sockets
@@ -69,5 +71,7 @@ export interface RealtimeNotifier {
   snapshotRestored(event: SnapshotRestored): void;
   snapshotCreated(event: SnapshotCreated): void;
   commentChanged(event: CommentChanged): void;
+  /** The open boards of that user follow the new role without a new connection. */
+  roleChanged(event: RoleChanged): void;
   accessRevoked(event: AccessRevoked): void;
 }

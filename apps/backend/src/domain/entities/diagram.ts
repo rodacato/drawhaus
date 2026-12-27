@@ -7,11 +7,13 @@ export type Diagram = {
   elements: unknown[];
   appState: Record<string, unknown>;
   thumbnail: string | null;
-  starred: boolean;
   createdVia: string;
   createdAt: Date;
   updatedAt: Date;
 };
+
+/** As one person sees it: each one has their own stars. */
+export type SeenDiagram = Diagram & { starred: boolean };
 
 export type DiagramRole = "owner" | "editor" | "viewer";
 

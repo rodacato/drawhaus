@@ -1,6 +1,11 @@
 import crypto from "crypto";
 import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
-import type { Diagram, DiagramRole, TrashedDiagram } from "../../domain/entities/diagram";
+import type {
+  Diagram,
+  DiagramRole,
+  SeenDiagram,
+  TrashedDiagram,
+} from "../../domain/entities/diagram";
 import type { WorkspaceRole } from "../../domain/entities/workspace";
 import { InMemorySceneRepository } from "./in-memory-scene-repository";
 import { InMemorySnapshotRepository } from "./in-memory-snapshot-repository";
@@ -15,6 +20,7 @@ function plain(text: string): string {
 export class InMemoryDiagramRepository implements DiagramRepository {
   store: Diagram[] = [];
   trashed: TrashedDiagram[] = [];
+  stars: { diagramId: string; userId: string }[] = [];
   members: { diagramId: string; userId: string; role: "editor" | "viewer" }[] = [];
 
   // Content writes land in the scene store, as in Postgres; share it with readers under test.
@@ -37,6 +43,10 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     return member?.role ?? null;
   }
 
+  private hasStar(diagramId: string, userId: string): boolean {
+    return this.stars.some((s) => s.diagramId === diagramId && s.userId === userId);
+  }
+
   private canSee(diagram: Diagram, userId: string): boolean {
     return (
       diagram.ownerId === userId ||
@@ -53,7 +63,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     userId: string,
     folderId?: string | null,
     workspaceId?: string,
-  ): Promise<Diagram[]> {
+  ): Promise<SeenDiagram[]> {
     let results = this.store.filter((d) => this.canSee(d, userId));
     if (workspaceId) {
       results = results.filter((d) => d.workspaceId === workspaceId);
@@ -61,7 +71,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     if (folderId !== undefined) {
       results = results.filter((d) => d.folderId === folderId);
     }
-    return results;
+    return results.map((d) => ({ ...d, starred: this.hasStar(d.id, userId) }));
   }
 
   async findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null> {
@@ -94,7 +104,6 @@ export class InMemoryDiagramRepository implements DiagramRepository {
       elements: data.elements ?? [],
       appState: data.appState ?? {},
       thumbnail: data.thumbnail ?? null,
-      starred: false,
       createdVia: data.createdVia ?? "ui",
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -160,7 +169,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     }
   }
 
-  async search(userId: string, query: string, workspaceId?: string): Promise<Diagram[]> {
+  async search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]> {
     const has = (text: string) => plain(text).includes(plain(query));
     const visible = await this.findByUser(userId, undefined, workspaceId);
     const inTitle = visible.filter((d) => has(d.title));
@@ -227,9 +236,13 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     return count;
   }
 
-  async toggleStar(id: string, starred: boolean): Promise<void> {
-    const diagram = this.store.find((d) => d.id === id);
-    if (diagram) diagram.starred = starred;
+  async setStar(id: string, userId: string, starred: boolean): Promise<void> {
+    this.stars = this.stars.filter((s) => s.diagramId !== id || s.userId !== userId);
+    if (starred) this.stars.push({ diagramId: id, userId });
+  }
+
+  async isStarred(id: string, userId: string): Promise<boolean> {
+    return this.hasStar(id, userId);
   }
 
   async transferBulkOwnership(diagramIds: string[], newOwnerId: string): Promise<void> {

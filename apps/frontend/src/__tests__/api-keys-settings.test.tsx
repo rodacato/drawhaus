@@ -1,5 +1,5 @@
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act, within } from "@testing-library/react";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, act, within, cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/api/api-keys", () => ({
@@ -92,6 +92,54 @@ const clipboardWrite = vi.fn().mockResolvedValue(undefined);
 Object.defineProperty(navigator, "clipboard", {
   configurable: true,
   value: { writeText: clipboardWrite },
+});
+
+describe("the expiration of a key", () => {
+  // West of UTC, where midnight UTC still belongs to the day before.
+  beforeEach(() => vi.stubEnv("TZ", "America/Mexico_City"));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  async function createExpiring(day: string): Promise<string> {
+    vi.mocked(apiKeysApi.list).mockResolvedValue({ keys: [] });
+    vi.mocked(apiKeysApi.create).mockResolvedValue({ key: makeKey(), plainKey: "k" });
+    mockWorkspaces();
+    renderKeys();
+    fireEvent.click(await screen.findByRole("button", { name: "Create key" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "CI" } });
+    fireEvent.change(screen.getByLabelText("Expiration (optional)"), { target: { value: day } });
+    await act(async () => {
+      fireEvent.submit(getCreateSubmit().form!);
+    });
+    return vi.mocked(apiKeysApi.create).mock.lastCall![0].expiresAt!;
+  }
+
+  test("lasts to the end of the chosen day, and the list shows that same day", async () => {
+    const expiresAt = await createExpiring("2027-03-10");
+    expect(expiresAt).toBe("2027-03-11T05:59:59.999Z");
+
+    cleanup();
+    vi.mocked(apiKeysApi.list).mockResolvedValue({ keys: [makeKey({ expiresAt })] });
+    renderKeys();
+    const shown = new Date(2027, 2, 10).toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+    expect(await screen.findByText(shown)).toBeTruthy();
+  });
+
+  test("today is the first day offered, in the evening too, and the key still works", async () => {
+    vi.useFakeTimers({ now: new Date("2027-03-11T03:00:00Z"), toFake: ["Date"] });
+
+    const expiresAt = await createExpiring("2027-03-10");
+    expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
+
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    expect(screen.getByLabelText("Expiration (optional)").getAttribute("min")).toBe("2027-03-10");
+  });
 });
 
 describe("ApiKeysSettings", () => {

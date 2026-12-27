@@ -224,7 +224,9 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
         const found = text
           ? await useCases.search.execute(userId, text, workspaceId)
           : await useCases.list.execute(userId, undefined, workspaceId);
-        if (found.length === 0) return "No diagram has that text.";
+        if (found.length === 0) {
+          return text ? "No diagram has that text." : "The workspace has no diagrams yet.";
+        }
 
         const lines = found
           .slice(0, MAX_FOUND)

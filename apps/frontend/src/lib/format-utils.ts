@@ -36,6 +36,26 @@ export function formatDate(iso: string): string {
   });
 }
 
+/** The day where the person is, as a date input writes it. */
+export function localDay(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** The last moment of a day from a date input, where the person is. */
+export function endOfLocalDay(day: string): Date {
+  return new Date(`${day}T23:59:59.999`);
+}
+
+/** Cuts by what a person sees as one character: an emoji can be many. */
+export function firstGraphemes(text: string, count: number): string {
+  const segments = [...new Intl.Segmenter().segment(text)];
+  return segments
+    .slice(0, count)
+    .map(({ segment }) => segment)
+    .join("");
+}
+
 export type DiagramFormat = "mermaid" | "plantuml";
 
 export function detectDiagramFormat(code: string): DiagramFormat {

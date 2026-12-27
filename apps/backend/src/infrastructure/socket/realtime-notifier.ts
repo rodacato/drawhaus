@@ -3,6 +3,7 @@ import type {
   AccessRevoked,
   CommentChanged,
   RealtimeNotifier,
+  RoleChanged,
   SceneReplaced,
   SnapshotCreated,
   SnapshotRestored,
@@ -11,7 +12,7 @@ import type {
 import { formatReply, formatThread } from "../serializers/comment";
 import { formatSnapshot } from "../serializers/snapshot";
 import { logger } from "../logger";
-import { revokedRooms } from "./access-rooms";
+import { ADMINS_ROOM, accessRoom, revokedRooms } from "./access-rooms";
 
 const COMMENT_EVENTS = {
   created: "comment-created",
@@ -90,6 +91,17 @@ export class SocketIoRealtimeNotifier implements RealtimeNotifier {
 
   commentChanged(event: CommentChanged): void {
     this.emit(event.diagramId, COMMENT_EVENTS[event.kind], commentPayload(event));
+  }
+
+  roleChanged({ userId, isAdmin }: RoleChanged): void {
+    if (!this.io) return;
+    const sockets = this.io.in(accessRoom({ kind: "user-sessions", userId }));
+    try {
+      if (isAdmin) sockets.socketsJoin(ADMINS_ROOM);
+      else sockets.socketsLeave(ADMINS_ROOM);
+    } catch (err) {
+      logger.warn({ err, userId }, "open sockets did not get the new role");
+    }
   }
 
   accessRevoked(event: AccessRevoked): void {

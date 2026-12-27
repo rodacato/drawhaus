@@ -53,7 +53,7 @@ describe("RestoreSnapshotUseCase", () => {
     await restore.execute(snapshot.id, OWNER_ID);
 
     assert.deepEqual(scene.elements, FROZEN);
-    const backup = snapshots.store.find((s) => s.name === "Pre-restore backup");
+    const backup = snapshots.store.find((s) => s.trigger === "restore");
     assert.deepEqual(backup?.elements, CURRENT);
   });
 

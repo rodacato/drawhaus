@@ -11,6 +11,8 @@ import { useCollaboration } from "@/lib/hooks/useCollaboration";
 import { useCollaborationFeedback } from "@/lib/hooks/useCollaborationFeedback";
 import { useCanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import { AuthShell } from "@/components/AuthShell";
+import { isMaintenance } from "@/lib/api-error";
+import { MaintenancePage } from "@/pages/MaintenancePage";
 import { ui } from "@/lib/ui";
 import { BrandLogo } from "@/components/BrandLogo";
 
@@ -25,7 +27,7 @@ type ShareData = {
 export function Share() {
   const { token } = useParams<{ token: string }>();
   const [data, setData] = useState<ShareData | null>(null);
-  const [error, setError] = useState<{ notFound: boolean } | null>(null);
+  const [error, setError] = useState<{ notFound: boolean; maintenance: boolean } | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -43,10 +45,14 @@ export function Share() {
       })
       .catch((err: { response?: { status?: number } }) => {
         const status = err?.response?.status;
-        setError({ notFound: status === 404 || status === 410 });
+        setError({
+          notFound: status === 404 || status === 410,
+          maintenance: isMaintenance(err),
+        });
       });
   }, [token]);
 
+  if (error?.maintenance) return <MaintenancePage />;
   if (error)
     return (
       <AuthShell>

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { isMaintenance } from "@/lib/api-error";
+import { MaintenancePage } from "@/pages/MaintenancePage";
 import { diagramsApi } from "@/api/diagrams";
 import { useAuth } from "@/contexts/AuthContext";
 import BoardEditor from "@/components/BoardEditor";
@@ -16,7 +18,8 @@ type DiagramData = {
 };
 
 // Tagged with the requested id so a result for the previous board is never shown for the next.
-type LoadResult = { id: string; diagram: DiagramData } | { id: string; error: string };
+type LoadResult =
+  { id: string; diagram: DiagramData } | { id: string; error: string; maintenance: boolean };
 
 export function Board() {
   const { id } = useParams<{ id: string }>();
@@ -43,8 +46,9 @@ export function Board() {
           },
         });
       })
-      .catch(() => {
-        if (current) setLoaded({ id, error: "Diagram not found" });
+      .catch((err: unknown) => {
+        if (!current) return;
+        setLoaded({ id, error: "Diagram not found", maintenance: isMaintenance(err) });
       });
     return () => {
       current = false;
@@ -60,6 +64,7 @@ export function Board() {
   }
 
   if ("error" in loaded) {
+    if (loaded.maintenance) return <MaintenancePage />;
     return (
       <div className="flex h-screen items-center justify-center text-sm text-error">
         {loaded.error}

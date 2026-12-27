@@ -33,6 +33,9 @@ export function accessRoom(credential: SingleRoom): string {
   }
 }
 
+/** The sockets of admins. A room can change in every container, and `socket.data` cannot. */
+export const ADMINS_ROOM = "access:admins";
+
 export function admissionRooms(admission: SocketAdmission): string[] {
   if (admission.via === "share-link") {
     return [accessRoom({ kind: "share-link", shareToken: admission.shareToken })];
@@ -40,5 +43,6 @@ export function admissionRooms(admission: SocketAdmission): string[] {
   return [
     accessRoom({ kind: "session", sessionToken: admission.sessionToken }),
     accessRoom({ kind: "user-sessions", userId: admission.userId }),
+    ...(admission.isAdmin ? [ADMINS_ROOM] : []),
   ];
 }

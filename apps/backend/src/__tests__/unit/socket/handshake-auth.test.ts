@@ -7,6 +7,7 @@ import type { Server } from "socket.io";
 import { io as connect, type Socket as ClientSocket, type ManagerOptions } from "socket.io-client";
 import msgpackParser from "socket.io-msgpack-parser";
 import { setupSocketServer } from "../../../infrastructure/socket";
+import { MaintenanceMode } from "../../../application/helpers/maintenance-mode";
 import { AuthenticateSocketUseCase } from "../../../application/use-cases/realtime/authenticate-socket";
 import { JoinRoomUseCase } from "../../../application/use-cases/realtime/join-room";
 import { JoinRoomGuestUseCase } from "../../../application/use-cases/realtime/join-room-guest";
@@ -20,6 +21,7 @@ import { SyncToDriveUseCase } from "../../../application/use-cases/drive/sync-to
 import type { SessionRepository } from "../../../domain/ports/session-repository";
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
 import { InMemorySessionRepository } from "../../fakes/in-memory-session-repository";
+import { InMemorySiteSettingsRepository } from "../../fakes/in-memory-site-settings-repository";
 import { InMemoryShareRepository } from "../../fakes/in-memory-share-repository";
 import { InMemoryDiagramRepository } from "../../fakes/in-memory-diagram-repository";
 import { InMemorySceneRepository } from "../../fakes/in-memory-scene-repository";
@@ -67,6 +69,7 @@ async function startServer(sessionRepo: SessionRepository): Promise<void> {
   httpServer = createServer();
   io = await setupSocketServer(httpServer, {
     authenticateSocket: new CountingAuthenticateSocket(sessionRepo, shares),
+    maintenance: new MaintenanceMode(new InMemorySiteSettingsRepository()),
     joinRoom: new JoinRoomUseCase(sessionRepo, diagrams, scenes),
     joinRoomGuest: new JoinRoomGuestUseCase(shares, diagrams, scenes),
     saveScene: new SaveSceneUseCase(scenes, diagrams, shares),

@@ -11,7 +11,9 @@ import type { ReplyCommentUseCase } from "../../application/use-cases/comments/r
 import type { ResolveCommentUseCase } from "../../application/use-cases/comments/resolve-comment";
 import type { DeleteCommentUseCase } from "../../application/use-cases/comments/delete-comment";
 import type { CreateSnapshotUseCase } from "../../application/use-cases/snapshots/create-snapshot";
+import type { MaintenanceMode } from "../../application/helpers/maintenance-mode";
 import { handshakeAuth } from "./handshake-auth";
+import { maintenanceGuard } from "./maintenance-guard";
 import { registerRoomHandlers } from "./handlers/room.handler";
 import { registerSceneHandlers } from "./handlers/scene.handler";
 import { registerCursorHandlers } from "./handlers/cursor.handler";
@@ -35,6 +37,7 @@ export async function setupSocketServer(
     resolveComment: ResolveCommentUseCase;
     deleteComment: DeleteCommentUseCase;
     createSnapshot: CreateSnapshotUseCase;
+    maintenance: MaintenanceMode;
   },
 ): Promise<Server> {
   const io = new Server(httpServer, {
@@ -60,6 +63,8 @@ export async function setupSocketServer(
 
     activeCollaborators.inc();
     socket.on("disconnect", () => activeCollaborators.dec());
+
+    socket.use(maintenanceGuard(socket, useCases.maintenance));
 
     registerRoomHandlers(io, socket, {
       joinRoom: useCases.joinRoom,

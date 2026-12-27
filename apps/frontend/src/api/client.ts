@@ -1,4 +1,5 @@
 import axios from "axios";
+import { isMaintenance } from "@/lib/api-error";
 
 export const api = axios.create({
   baseURL: import.meta.env?.VITE_API_URL ?? "",
@@ -17,6 +18,20 @@ export function onUnauthorized(listener: UnauthorizedListener): () => void {
   };
 }
 
+const maintenanceListeners = new Set<() => void>();
+
+/** Called for each thing that the server refuses because of maintenance mode. */
+export function onMaintenance(listener: () => void): () => void {
+  maintenanceListeners.add(listener);
+  return () => {
+    maintenanceListeners.delete(listener);
+  };
+}
+
+export function reportMaintenance(): void {
+  maintenanceListeners.forEach((listener) => listener());
+}
+
 // Auto-unwrap response data
 api.interceptors.response.use((response) => response.data);
 
@@ -29,6 +44,7 @@ api.interceptors.response.use(
       }
       return Promise.reject(err);
     }
+    if (isMaintenance(err)) reportMaintenance();
     if (err.response?.status === 401) {
       unauthorizedListeners.forEach((listener) => listener());
     }

@@ -32,6 +32,10 @@ export class AdminUpdateUserUseCase {
       this.notifier.accessRevoked({ kind: "user-sessions", userId: targetId });
     }
 
+    if (data.role) {
+      this.notifier.roleChanged({ userId: targetId, isAdmin: user.role === "admin" });
+    }
+
     this.audit.log({ actor: "admin", action: "admin.update_user", target: targetId });
     const { passwordHash: _passwordHash, ...safe } = user;
     return safe;

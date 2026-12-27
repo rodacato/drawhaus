@@ -73,6 +73,7 @@ Each diagram is a Socket.IO room. Scenes are sub-rooms scoped to `{roomId}:{scen
 
 ### Payload Validation
 
+An event whose name is not a string is dropped, and its ack answers `invalid-payload`.
 Every client → server payload is checked against a Zod schema before any handler logic runs
 (`onEvent` in `infrastructure/socket/helpers.ts`). A payload that fails is dropped and only the
 sender receives `event-error` with `{ event, message: "Invalid payload" }` (subject to the `invalid`
@@ -123,6 +124,13 @@ The three room-wide cases go through the `RealtimeNotifier` port ([ADR-027](adr/
 | `{ ok: false, reason: "no-scene" }`     | No `sceneId` given and no active scene to fall back on |
 | `{ ok: false, reason: "stale" }`        | Refused by the revision check; `scene-from-db` follows |
 | `{ ok: false, reason: "server-error" }` | The save threw                                         |
+| `{ ok: false, reason: "maintenance" }`  | Maintenance mode is on and the sender is not an admin  |
+
+During maintenance the comment events are refused too, with `comment-rejected` and the reason
+`failed`. Each refused save or comment also gets a `maintenance` event, without a payload, so the
+page can say why. Each server knows the setting from memory, so a change made in another container
+takes up to 5 s. A change of role reaches the open sockets of that user at once. Joining, cursors and scene deltas go on, so an open board keeps its content and can save
+it later.
 
 A failed save is never reported as `room-error`, which clients treat as a lost connection. The
 client emits with a 5 s ack timeout and reports the board as saved only on `{ ok: true }`; a

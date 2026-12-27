@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ToastProvider } from "@/components/Toast";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
+import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import { AppRouter } from "@/router";
 import { installChunkReloadGuard } from "@/lib/chunk-reload-guard";
 import "./globals.css";
@@ -44,6 +45,7 @@ createRoot(document.getElementById("root")!).render(
           <ToastProvider>
             <ConfirmProvider>
               <AppRouter />
+              <MaintenanceNotice />
             </ConfirmProvider>
           </ToastProvider>
         </AuthProvider>

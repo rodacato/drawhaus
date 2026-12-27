@@ -1,3 +1,4 @@
+import { MaintenanceMode } from "../application/helpers/maintenance-mode";
 import { RecentEdits } from "../application/helpers/recent-edits";
 import { BcryptHasher } from "../infrastructure/services/bcrypt-hasher";
 import { ResendEmailService } from "../infrastructure/services/email-service";
@@ -37,12 +38,14 @@ export function createServices(repos: Repositories) {
 
   const diagramDrawer = new MermaidDiagramDrawer();
   const recentEdits = new RecentEdits();
+  const maintenanceMode = new MaintenanceMode(repos.siteSettingsRepo);
   const boardPainter = new ExcalidrawBoardPainter();
   const thumbnails = new BackgroundThumbnails(boardPainter, repos.diagramRepo, repos.sceneRepo);
 
   return {
     diagramDrawer,
     recentEdits,
+    maintenanceMode,
     boardPainter,
     thumbnails,
     hasher,

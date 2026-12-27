@@ -489,7 +489,7 @@ test("POST restore mutates the underlying scene back to the snapshot contents", 
   assert.deepEqual(scenes.store[0].appState, originalAppState);
 
   // Pre-restore backup snapshot was created
-  const backup = snapshots.store.find((s) => s.name === "Pre-restore backup");
+  const backup = snapshots.store.find((s) => s.trigger === "restore");
   assert.ok(backup, "pre-restore backup snapshot should be created");
   assert.deepEqual(backup!.elements, [{ id: "el-new", type: "diamond" }]);
 });

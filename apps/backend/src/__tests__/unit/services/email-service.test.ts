@@ -175,7 +175,7 @@ describe("ResendEmailService.sendWorkspaceInviteEmail", () => {
     assert.match(payload.html, /<strong>Design Team<\/strong>/);
   });
 
-  it("escapes workspaceName HTML in both subject and body to prevent injection", async () => {
+  it("escapes workspaceName in the HTML body, and leaves it as it is in the subject", async () => {
     const { client, sendMock } = makeSuccessClient();
     mock.method(logger, "info", () => {});
     const service = new TestableEmailService({ client, from: "noreply@example.test" });
@@ -186,9 +186,33 @@ describe("ResendEmailService.sendWorkspaceInviteEmail", () => {
 
     const payload = sendMock.mock.calls[0].arguments[0] as SendPayload;
     assert.ok(!payload.html.includes(malicious), "raw <img> must NOT appear in HTML");
-    assert.ok(!payload.subject.includes(malicious), "raw <img> must NOT appear in subject");
     assert.ok(payload.html.includes(escaped), "workspaceName must be escaped in HTML");
-    assert.ok(payload.subject.includes(escaped), "workspaceName must be escaped in subject");
+    assert.equal(payload.subject, `You've been invited to the "${malicious}" workspace`);
+  });
+});
+
+describe("ResendEmailService subjects", () => {
+  async function subjectsFor(name: string): Promise<string[]> {
+    const { client, sendMock } = makeSuccessClient();
+    mock.method(logger, "info", () => {});
+    const service = new TestableEmailService({ client, from: "noreply@example.test" });
+    await service.sendInviteEmail("user@example.com", "t", "Ana", name);
+    await service.sendWorkspaceInviteEmail("user@example.com", "t", "Ana", name);
+    return sendMock.mock.calls.map((call) => (call.arguments[0] as SendPayload).subject);
+  }
+
+  it("are plain text, without HTML entities", async () => {
+    assert.deepEqual(await subjectsFor("Tom's R&D"), [
+      "You've been invited to Tom's R&D",
+      "You've been invited to the \"Tom's R&D\" workspace",
+    ]);
+  });
+
+  it("stay in one line, whatever the name has", async () => {
+    assert.deepEqual(await subjectsFor("R&D\r\nBcc: a@example.com\u2028x"), [
+      "You've been invited to R&D Bcc: a@example.com x",
+      'You\'ve been invited to the "R&D Bcc: a@example.com x" workspace',
+    ]);
   });
 });
 

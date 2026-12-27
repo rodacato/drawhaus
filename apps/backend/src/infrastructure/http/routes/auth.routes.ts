@@ -18,7 +18,7 @@ import { asyncPublicRoute, asyncRoute, reportRouteError } from "../middleware/as
 import { validate } from "../middleware/validate";
 import { runInBackground } from "../../background-work";
 import { config } from "../../config";
-import { DriveTokenError, ForbiddenError } from "../../../domain/errors";
+import { DriveTokenError, ForbiddenError, MaintenanceError } from "../../../domain/errors";
 import { GOOGLE_DRIVE_SCOPE } from "../../../domain/entities/oauth-token";
 
 const registerSchema = z.object({
@@ -352,8 +352,9 @@ export function createAuthRoutes(
         const result = await useCases.googleAuth.handleCallback(code);
         res.cookie(config.cookieName, result.sessionToken, getCookieOptions());
         return res.redirect(result.redirectUrl);
-      } catch {
-        return res.redirect(`${config.frontendUrl}/login?error=oauth_failed`);
+      } catch (error) {
+        const reason = error instanceof MaintenanceError ? "maintenance" : "oauth_failed";
+        return res.redirect(`${config.frontendUrl}/login?error=${reason}`);
       }
     }),
   );
@@ -416,8 +417,9 @@ export function createAuthRoutes(
         const result = await useCases.githubAuth.handleCallback(code);
         res.cookie(config.cookieName, result.sessionToken, getCookieOptions());
         return res.redirect(result.redirectUrl);
-      } catch {
-        return res.redirect(`${config.frontendUrl}/login?error=oauth_failed`);
+      } catch (error) {
+        const reason = error instanceof MaintenanceError ? "maintenance" : "oauth_failed";
+        return res.redirect(`${config.frontendUrl}/login?error=${reason}`);
       }
     }),
   );

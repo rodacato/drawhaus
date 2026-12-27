@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { workspacesApi } from "@/api/workspaces";
 import { useAuth } from "@/contexts/AuthContext";
+import { isMaintenance } from "@/lib/api-error";
+import { MaintenancePage } from "@/pages/MaintenancePage";
 import { ui } from "@/lib/ui";
 
 export function WorkspaceInvite() {
@@ -11,6 +13,7 @@ export function WorkspaceInvite() {
   const [workspaceName, setWorkspaceName] = useState("");
   const [role, setRole] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [maintenance, setMaintenance] = useState(false);
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
 
@@ -23,6 +26,7 @@ export function WorkspaceInvite() {
         setRole(data.role);
       })
       .catch((err) => {
+        setMaintenance(isMaintenance(err));
         setError(
           err.response?.status === 410 ? "This invitation has expired." : "Invitation not found.",
         );
@@ -41,7 +45,8 @@ export function WorkspaceInvite() {
     try {
       await workspacesApi.acceptInvite(token);
       navigate("/dashboard");
-    } catch {
+    } catch (err: unknown) {
+      setMaintenance(isMaintenance(err));
       setError("Failed to accept invitation.");
     }
     setAccepting(false);
@@ -54,6 +59,8 @@ export function WorkspaceInvite() {
       </div>
     );
   }
+
+  if (maintenance) return <MaintenancePage />;
 
   const acceptLabel = user ? "Accept Invitation" : "Log in to Accept";
 

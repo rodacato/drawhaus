@@ -16,6 +16,10 @@ describe("TRIGGER_LABELS", () => {
   test("manual trigger has its own label", () => {
     expect(TRIGGER_LABELS.manual).toBe("Manual");
   });
+
+  test("the backup of a restore says what it is, since it has no name", () => {
+    expect(TRIGGER_LABELS.restore).toBe("Before a restore");
+  });
 });
 
 describe("timeAgo", () => {

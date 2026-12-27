@@ -228,4 +228,24 @@ describe("webhook delivery against a real receiver", () => {
       await receiver.close();
     }
   });
+
+  it("does not send the retries of a webhook that was paused after the first attempt", async () => {
+    const repo = new InMemoryWebhookRepository();
+    const receiver = await startReceiver(() => ({ status: 500 }));
+    try {
+      const webhook = await seed(repo, receiver.url);
+      const service = new WebhookDeliveryService(repo, new FetchWebhookSender());
+      await service.drain();
+      await repo.update(webhook.id, { active: false });
+      repo.deliveries[0].nextAttemptAt = new Date(0);
+
+      await service.drain();
+
+      assert.equal(receiver.received.length, 1);
+      assert.equal(repo.deliveries[0].status, "failed");
+      assert.equal(repo.deliveries[0].lastError, "Webhook is paused");
+    } finally {
+      await receiver.close();
+    }
+  });
 });

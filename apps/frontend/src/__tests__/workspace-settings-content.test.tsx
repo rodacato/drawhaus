@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const { authState, toastFn, confirmFn } = vi.hoisted(() => ({
@@ -104,6 +104,18 @@ describe("WorkspaceSettingsContent", () => {
     expect(screen.getByText(/Loading/)).toBeTruthy();
     expect(await screen.findByText("Workspace Identity")).toBeTruthy();
     expect(screen.getByText("Members")).toBeTruthy();
+  });
+
+  test.each(["👨‍👩‍👧", "🏳️‍🌈", "abc🚀", "🇲🇽"])("keeps the icon %s whole", async (icon) => {
+    mockGet();
+    render(<WorkspaceSettingsContent workspaceId="ws-1" onClose={() => {}} />);
+    const input = (await screen.findByLabelText("Icon (emoji)")) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: icon } });
+    expect(input.value).toBe(icon);
+
+    fireEvent.change(input, { target: { value: `${icon}🚀🚀🚀🚀` } });
+    expect([...new Intl.Segmenter().segment(input.value)]).toHaveLength(4);
   });
 
   test("get failure calls onClose", async () => {
