@@ -5,7 +5,7 @@ export class FakeHasher implements Hasher {
     return `hashed_${password}`;
   }
 
-  async verify(password: string, hashed: string): Promise<boolean> {
+  async verify(password: string, hashed: string | null): Promise<boolean> {
     return hashed === `hashed_${password}`;
   }
 }

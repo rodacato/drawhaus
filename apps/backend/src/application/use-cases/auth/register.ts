@@ -19,9 +19,6 @@ export class RegisterUseCase {
 
   async execute(input: { email: string; name: string; password: string }) {
     const email = input.email.toLowerCase();
-    const existing = await this.users.findByEmail(email);
-    if (existing) throw new ConflictError("Email already registered");
-
     const userCount = await this.users.count();
     const isFirstUser = userCount === 0;
 
@@ -32,6 +29,10 @@ export class RegisterUseCase {
         throw new ForbiddenError();
       }
     }
+
+    // After the gate, so a closed instance does not say which emails have an account.
+    const existing = await this.users.findByEmail(email);
+    if (existing) throw new ConflictError("Email already registered");
 
     const passwordHash = await this.hasher.hash(input.password);
     const user = await this.users.create({ email, name: input.name, passwordHash });

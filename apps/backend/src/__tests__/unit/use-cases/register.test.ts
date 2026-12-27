@@ -5,7 +5,7 @@ import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
 import { InMemorySessionRepository } from "../../fakes/in-memory-session-repository";
 import { FakeHasher } from "../../fakes/fake-hasher";
 import { InMemorySiteSettingsRepository } from "../../fakes/in-memory-site-settings-repository";
-import { ConflictError } from "../../../domain/errors";
+import { ConflictError, ForbiddenError } from "../../../domain/errors";
 
 function setup() {
   const users = new InMemoryUserRepository();
@@ -13,7 +13,7 @@ function setup() {
   const hasher = new FakeHasher();
   const siteSettings = new InMemorySiteSettingsRepository();
   const useCase = new RegisterUseCase(users, sessions, hasher, siteSettings);
-  return { users, sessions, hasher, useCase };
+  return { users, sessions, siteSettings, useCase };
 }
 
 describe("RegisterUseCase", () => {
@@ -42,6 +42,20 @@ describe("RegisterUseCase", () => {
       () => useCase.execute({ email: "a@b.com", name: "B", password: "password456" }),
       (err: unknown) => err instanceof ConflictError,
     );
+  });
+
+  it("answers the same for a taken and a free email while registration is closed", async () => {
+    const { siteSettings, useCase } = setup();
+    await useCase.execute({ email: "a@b.com", name: "A", password: "password123" });
+    await siteSettings.update({ registrationOpen: false });
+
+    for (const email of ["a@b.com", "free@b.com"]) {
+      await assert.rejects(
+        () => useCase.execute({ email, name: "B", password: "password456" }),
+        (err: unknown) => err instanceof ForbiddenError,
+        email,
+      );
+    }
   });
 
   it("lowercases email", async () => {

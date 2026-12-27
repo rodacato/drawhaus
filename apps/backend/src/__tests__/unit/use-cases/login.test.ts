@@ -7,7 +7,7 @@ import { InMemorySessionRepository } from "../../fakes/in-memory-session-reposit
 import { FakeHasher } from "../../fakes/fake-hasher";
 import { NoopAuditLogger } from "../../fakes/noop-audit-logger";
 import { InMemorySiteSettingsRepository } from "../../fakes/in-memory-site-settings-repository";
-import { UnauthorizedError } from "../../../domain/errors";
+import { ForbiddenError, UnauthorizedError } from "../../../domain/errors";
 
 function setup() {
   const users = new InMemoryUserRepository();
@@ -20,7 +20,7 @@ function setup() {
     new InMemorySiteSettingsRepository(),
   );
   const login = new LoginUseCase(users, sessions, hasher, new NoopAuditLogger());
-  return { users, sessions, register, login };
+  return { users, sessions, hasher, register, login };
 }
 
 describe("LoginUseCase", () => {
@@ -49,5 +49,36 @@ describe("LoginUseCase", () => {
       () => login.execute({ email: "nobody@b.com", password: "pass1234" }),
       (err: unknown) => err instanceof UnauthorizedError,
     );
+  });
+
+  it("says that an account is disabled only to who knows its password", async () => {
+    const { users, register, login } = setup();
+    const { user } = await register.execute({ email: "a@b.com", name: "A", password: "pass1234" });
+    await users.adminUpdate(user.id, { disabled: true });
+
+    await assert.rejects(
+      () => login.execute({ email: "a@b.com", password: "wrongpass" }),
+      (err: unknown) => err instanceof UnauthorizedError,
+    );
+    await assert.rejects(
+      () => login.execute({ email: "a@b.com", password: "pass1234" }),
+      (err: unknown) => err instanceof ForbiddenError,
+    );
+  });
+
+  it("checks one password hash whether or not the account exists or has a password", async (t) => {
+    const { users, hasher, register, login } = setup();
+    await register.execute({ email: "a@b.com", name: "A", password: "pass1234" });
+    await users.create({ email: "oauth@b.com", name: "O", passwordHash: null });
+    const verify = t.mock.method(hasher, "verify");
+
+    for (const email of ["a@b.com", "oauth@b.com", "nobody@b.com"]) {
+      verify.mock.resetCalls();
+      await assert.rejects(
+        () => login.execute({ email, password: "wrongpass" }),
+        (err: unknown) => err instanceof UnauthorizedError,
+      );
+      assert.equal(verify.mock.callCount(), 1, email);
+    }
   });
 });

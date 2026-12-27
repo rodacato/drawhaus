@@ -39,4 +39,17 @@ describe("BcryptHasher", () => {
 
     assert.equal(await hasher.verify("password123", "not-a-real-bcrypt-hash"), false);
   });
+
+  it("verify without a hash returns false after the work of checking one", async () => {
+    const hasher = new BcryptHasher();
+    const hashed = await hasher.hash("password123");
+    const time = async (value: string | null) => {
+      const start = performance.now();
+      assert.equal(await hasher.verify("password456", value), false);
+      return performance.now() - start;
+    };
+
+    // Skipping the check takes under 1% of the time, so a quarter leaves room for a busy machine.
+    assert.ok((await time(null)) > (await time(hashed)) / 4);
+  });
 });
