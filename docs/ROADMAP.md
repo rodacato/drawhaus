@@ -137,18 +137,18 @@ Architectural decisions that shaped Drawhaus. Full ADRs in [`docs/adr/`](adr/).
 
 Other decisions not warranting a full ADR:
 
-| Decision                                   | Chosen                                       | Why                                                                                        |
-| ------------------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Axios over fetch                           | Interceptors, base URL, `withCredentials`    | Cleaner error handling across the app                                                      |
-| No global state library                    | AuthContext + local state                    | App has no complex global state needs                                                      |
-| Resend for email                           | Simple API, good DX                          | Transactional email for invites + password reset                                           |
-| Setup wizard over manual .env              | Wizard for feature config, env for infra     | Reduces deploy friction; validates credentials before saving                               |
-| Tags per-user, not per-workspace           | Personal organization                        | Industry standard; tags are a personal view, not shared state                              |
-| Lazy personal workspace                    | Created on first `/api/workspaces` list call | No migration code; existing users get personal workspace on next login                     |
-| Landing page: badges over comparison table | Friendly "plus" framing                      | Avoid adversarial positioning against Excalidraw (same engine)                             |
-| Excalidraw `next` build, exact version     | Snapshot of upstream master, moved by hand   | Stable has had no release with sticky notes or the minimap; back to stable when 0.19 ships |
-| Screenshots: automated Playwright          | Regenerable on UI changes                    | Prevents stale marketing assets                                                            |
-| Gist auth: per-user PAT, not OAuth         | Simpler, no GitHub OAuth app needed          | User manages their own token; encrypted with existing ENCRYPTION_KEY                       |
+| Decision                                   | Chosen                                     | Why                                                                                        |
+| ------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Axios over fetch                           | Interceptors, base URL, `withCredentials`  | Cleaner error handling across the app                                                      |
+| No global state library                    | AuthContext + local state                  | App has no complex global state needs                                                      |
+| Resend for email                           | Simple API, good DX                        | Transactional email for invites + password reset                                           |
+| Setup wizard over manual .env              | Wizard for feature config, env for infra   | Reduces deploy friction; validates credentials before saving                               |
+| Tags per-user, not per-workspace           | Personal organization                      | Industry standard; tags are a personal view, not shared state                              |
+| Lazy personal workspace                    | Created the first time somebody needs it   | Every board and folder is in a workspace, by default this one; one per person              |
+| Landing page: badges over comparison table | Friendly "plus" framing                    | Avoid adversarial positioning against Excalidraw (same engine)                             |
+| Excalidraw `next` build, exact version     | Snapshot of upstream master, moved by hand | Stable has had no release with sticky notes or the minimap; back to stable when 0.19 ships |
+| Screenshots: automated Playwright          | Regenerable on UI changes                  | Prevents stale marketing assets                                                            |
+| Gist auth: per-user PAT, not OAuth         | Simpler, no GitHub OAuth app needed        | User manages their own token; encrypted with existing ENCRYPTION_KEY                       |
 
 ---
 

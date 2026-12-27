@@ -8,8 +8,9 @@ import { ForbiddenError, InvalidInputError, NotFoundError } from "../../../domai
 import { requireAccess } from "../../helpers/require-access";
 import { requirePlacement } from "../../helpers/require-placement";
 import { withSceneContent } from "../../helpers/scene-content";
+import type { CreateDiagramUseCase } from "./create-diagram";
 
-type Placement = { workspaceId: string | null; folderId: string | null };
+type Placement = { workspaceId?: string; folderId?: string | null };
 
 export class DuplicateDiagramUseCase {
   constructor(
@@ -18,6 +19,7 @@ export class DuplicateDiagramUseCase {
     private readonly workspaces: WorkspaceRepository,
     private readonly folders: FolderRepository,
     private readonly files: BoardFileRepository,
+    private readonly create: CreateDiagramUseCase,
   ) {}
 
   async execute(diagramId: string, userId: string): Promise<Diagram> {
@@ -27,40 +29,36 @@ export class DuplicateDiagramUseCase {
     requireAccess(role);
     const source = await withSceneContent(original, this.scenes);
     const placement = await this.resolvePlacement(original, userId);
-    const copy = await this.diagramRepo.create({
-      title: `${original.title} (copy)`,
-      ownerId: userId,
-      ...placement,
-      elements: source.elements,
-      appState: source.appState,
-      thumbnail: original.thumbnail,
-    });
-    try {
-      if (!(await this.files.copyUsed(diagramId, copy.id))) {
-        throw new InvalidInputError("There is no room for the images of the copy");
-      }
-    } catch (error) {
-      await this.diagramRepo.delete(copy.id);
-      throw error;
-    }
-    return copy;
+    return this.create.execute(
+      {
+        title: `${original.title} (copy)`,
+        ownerId: userId,
+        ...placement,
+        elements: source.elements,
+        appState: source.appState,
+        thumbnail: original.thumbnail,
+      },
+      async (copy) => {
+        if (!(await this.files.copyUsed(diagramId, copy.id))) {
+          throw new InvalidInputError("There is no room for the images of the copy");
+        }
+      },
+    );
   }
 
   private async resolvePlacement(original: Diagram, userId: string): Promise<Placement> {
+    const { workspaceId, folderId } = original;
+    if (!workspaceId) return {};
     const repos = { workspaces: this.workspaces, folders: this.folders };
-    const target = { userId, workspaceId: original.workspaceId };
-    const candidates: Placement[] = [
-      { workspaceId: original.workspaceId, folderId: original.folderId },
-      { workspaceId: original.workspaceId, folderId: null },
-    ];
-    for (const candidate of candidates) {
+    const target = { userId, workspaceId };
+    for (const candidate of [folderId, null]) {
       try {
-        await requirePlacement(repos, target, candidate.folderId);
-        return candidate;
+        await requirePlacement(repos, target, candidate);
+        return { workspaceId, folderId: candidate };
       } catch (err) {
         if (!(err instanceof ForbiddenError)) throw err;
       }
     }
-    return { workspaceId: null, folderId: null };
+    return {};
   }
 }

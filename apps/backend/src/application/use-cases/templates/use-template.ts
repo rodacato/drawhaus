@@ -1,16 +1,13 @@
 import type { TemplateRepository } from "../../../domain/ports/template-repository";
-import type { DiagramRepository } from "../../../domain/ports/diagram-repository";
 import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
-import type { FolderRepository } from "../../../domain/ports/folder-repository";
 import { findReadableTemplate } from "../../helpers/find-readable-template";
-import { requirePlacement } from "../../helpers/require-placement";
+import type { CreateDiagramUseCase } from "../diagrams/create-diagram";
 
 export class UseTemplateUseCase {
   constructor(
     private readonly templates: TemplateRepository,
-    private readonly diagrams: DiagramRepository,
     private readonly workspaces: WorkspaceRepository,
-    private readonly folders: FolderRepository,
+    private readonly create: CreateDiagramUseCase,
   ) {}
 
   async execute(input: {
@@ -25,13 +22,8 @@ export class UseTemplateUseCase {
       input.templateId,
       input.userId,
     );
-    await requirePlacement(
-      { workspaces: this.workspaces, folders: this.folders },
-      { userId: input.userId, workspaceId: input.workspaceId ?? null },
-      input.folderId,
-    );
 
-    const diagram = await this.diagrams.create({
+    const diagram = await this.create.execute({
       ownerId: input.userId,
       title: input.title ?? template.title,
       workspaceId: input.workspaceId,

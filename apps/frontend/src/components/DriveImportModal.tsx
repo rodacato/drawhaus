@@ -6,11 +6,12 @@ const API_URL = import.meta.env.VITE_API_URL ?? "";
 
 type Props = {
   readonly open: boolean;
+  readonly workspaceId?: string | null;
   readonly onClose: () => void;
   readonly onImported: (diagramId: string) => void;
 };
 
-export function DriveImportModal({ open, onClose, onImported }: Props) {
+export function DriveImportModal({ open, workspaceId, onClose, onImported }: Props) {
   const [files, setFiles] = useState<DriveFileItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
@@ -82,7 +83,11 @@ export function DriveImportModal({ open, onClose, onImported }: Props) {
     setImporting(file.id);
     setError(null);
     try {
-      const result = await driveApi.importFile({ fileId: file.id, fileName: file.name });
+      const result = await driveApi.importFile({
+        fileId: file.id,
+        fileName: file.name,
+        workspaceId,
+      });
       onImported(result.diagramId);
       onClose();
     } catch {

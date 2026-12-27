@@ -18,7 +18,6 @@ import {
   TemplatesView,
   TrashView,
 } from "@/components/dashboard";
-import { workspacesApi } from "@/api/workspaces";
 import { GLOBAL_VIEWS, useDashboardData, type SidebarView } from "@/lib/hooks/useDashboardData";
 import { useDiagramActions } from "@/lib/hooks/useDiagramActions";
 import { useTagActions } from "@/lib/hooks/useTagActions";
@@ -158,7 +157,7 @@ export function Dashboard() {
           data.setActiveWorkspaceId(ws.id);
           navTo(undefined);
         }}
-        onStatusMessage={(msg) => toast(msg)}
+        onStatusMessage={toast}
         onLogout={logout}
         onOpenWorkspaceSettings={(id) => setSettingsWorkspaceId(id)}
       />
@@ -236,7 +235,8 @@ export function Dashboard() {
                 />
               )}
 
-              {data.isWorkspaceView && data.folders.length > 0 ? (
+              {data.isSwitching && <p className="text-sm text-text-muted">Loading...</p>}
+              {!data.isSwitching && data.isWorkspaceView && data.folders.length > 0 && (
                 <WorkspaceView
                   diagrams={data.displayDiagrams}
                   folders={data.folders}
@@ -249,7 +249,8 @@ export function Dashboard() {
                   activeWorkspaceId={data.activeWorkspaceId}
                   {...diagramActions}
                 />
-              ) : (
+              )}
+              {!data.isSwitching && !(data.isWorkspaceView && data.folders.length > 0) && (
                 <GeneralView
                   diagrams={data.displayDiagrams}
                   folders={data.folders}
@@ -276,6 +277,7 @@ export function Dashboard() {
       <DriveImportModal
         open={driveImportOpen}
         onClose={() => setDriveImportOpen(false)}
+        workspaceId={data.activeWorkspaceId}
         onImported={(id) => navigate(`/board/${id}`)}
       />
       <TemplatePicker
@@ -319,15 +321,11 @@ export function Dashboard() {
             onClose={() => setSettingsWorkspaceId(null)}
             onStatusMessage={(msg) => toast(msg)}
             onWorkspaceUpdated={() => {
-              workspacesApi
-                .list()
-                .then((res) => {
-                  const ws = res.workspaces ?? [];
-                  data.setWorkspaces(ws);
-                  if (!ws.some((w) => w.id === data.activeWorkspaceId)) {
-                    const personal = ws.find((w) => w.isPersonal);
-                    if (personal) data.setActiveWorkspaceId(personal.id);
-                  }
+              data
+                .refreshWorkspaces()
+                .then((replaced) => {
+                  // The folder of the URL was in the workspace that is gone.
+                  if (replaced && folderIdParam !== null) setSearchParams({});
                 })
                 .catch(() => {});
             }}

@@ -138,7 +138,10 @@ export function WorkspaceSettingsContent({
     try {
       await workspacesApi.removeMember(workspaceId, userId);
       toast(isSelf ? "You left the workspace" : "Member removed");
-      loadData();
+      if (isSelf) {
+        onWorkspaceUpdated?.();
+        onClose();
+      } else loadData();
     } catch {
       toast("Failed to remove member.", "error");
     }

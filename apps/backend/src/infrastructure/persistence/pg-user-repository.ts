@@ -1,6 +1,8 @@
 import type { UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
-import { pool } from "../db";
+import type { LostAccess } from "../../domain/entities/workspace";
+import { pool, withTransaction } from "../db";
+import { moveContentToPersonal } from "./personal-workspaces";
 
 type UserRow = {
   id: string;
@@ -199,7 +201,24 @@ export class PgUserRepository implements UserRepository {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
-  async delete(id: string): Promise<void> {
-    await pool.query("DELETE FROM users WHERE id = $1", [id]);
+  async delete(id: string, { moveContent } = { moveContent: false }): Promise<LostAccess[]> {
+    return withTransaction(async (client) => {
+      let lost: LostAccess[] = [];
+      if (moveContent) {
+        // Locked, so the user gets no new workspace meanwhile, and none is given to somebody else.
+        await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [id]);
+        const { rows } = await client.query<{ id: string }>(
+          "SELECT id FROM workspaces WHERE owner_id = $1 FOR UPDATE",
+          [id],
+        );
+        lost = await moveContentToPersonal(
+          client,
+          rows.map((row) => row.id),
+          id,
+        );
+      }
+      await client.query("DELETE FROM users WHERE id = $1", [id]);
+      return lost;
+    });
   }
 }

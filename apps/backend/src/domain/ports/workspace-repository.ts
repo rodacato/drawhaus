@@ -1,4 +1,4 @@
-import type { Workspace, WorkspaceMember, WorkspaceRole } from "../entities/workspace";
+import type { LostAccess, Workspace, WorkspaceMember, WorkspaceRole } from "../entities/workspace";
 
 export interface WorkspaceRepository {
   findById(id: string): Promise<Workspace | null>;
@@ -16,7 +16,10 @@ export interface WorkspaceRepository {
     id: string,
     data: Partial<Pick<Workspace, "name" | "description" | "color" | "icon">>,
   ): Promise<Workspace | null>;
-  delete(id: string): Promise<void>;
+  /** Does nothing when the user has one, also when another call creates it at the same time. */
+  createPersonal(userId: string): Promise<void>;
+  /** With `moveContent`, its diagrams and folders go to the personal one of their owners. */
+  delete(id: string, options?: { moveContent: boolean }): Promise<LostAccess[]>;
 
   // Members
   findMemberRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null>;

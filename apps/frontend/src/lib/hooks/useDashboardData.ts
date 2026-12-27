@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { diagramsApi } from "@/api/diagrams";
 import { foldersApi } from "@/api/folders";
 import { tagsApi, type Tag } from "@/api/tags";
@@ -28,6 +28,11 @@ export interface UseDashboardDataParams {
   toast: ToastFn;
 }
 
+function workspaceParams(workspaceId: string, folderId: string | null | undefined) {
+  if (folderId === undefined) return { workspaceId };
+  return { workspaceId, folderId: folderId ?? "null" };
+}
+
 export function useDashboardData({
   sidebarView,
   folderId,
@@ -55,16 +60,20 @@ export function useDashboardData({
         const saved = localStorage.getItem("drawhaus_workspace");
         if (saved && ws.some((w) => w.id === saved)) {
           setActiveWorkspaceId(saved);
-        } else {
-          const personal = ws.find((w) => w.isPersonal);
-          if (personal) {
-            setActiveWorkspaceId(personal.id);
-            localStorage.setItem("drawhaus_workspace", personal.id);
-          }
+          return;
         }
+        const personal = ws.find((w) => w.isPersonal);
+        if (!personal) throw new Error("No workspace");
+        setActiveWorkspaceId(personal.id);
+        localStorage.setItem("drawhaus_workspace", personal.id);
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {
+        // Without a workspace its view never loads, so nothing else would end the wait.
+        if (localStorage.getItem("drawhaus_workspace")) return;
+        setLoading(false);
+        toast("Could not load your workspaces.", "error");
+      });
+  }, [toast]);
 
   useEffect(() => {
     if (activeWorkspaceId) localStorage.setItem("drawhaus_workspace", activeWorkspaceId);
@@ -73,31 +82,69 @@ export function useDashboardData({
   // Load data
   const isGlobalView = GLOBAL_VIEWS.has(sidebarView);
 
-  const loadData = useCallback(async () => {
+  const newestRequest = useRef(0);
+  const loadedView = useRef("");
+  // The boards of another workspace never show under the heading of this one, also while it loads.
+  const scope = isGlobalView || searchQuery ? "everywhere" : activeWorkspaceId;
+  const [shownScope, setShownScope] = useState<string | null>(null);
+
+  const loadView = useCallback(async () => {
+    const request = ++newestRequest.current;
+    const isNewest = () => request === newestRequest.current;
+    const view = JSON.stringify([
+      isGlobalView,
+      activeWorkspaceId,
+      folderId === undefined ? "all" : folderId,
+      searchQuery,
+    ]);
     if (!activeWorkspaceId && !isGlobalView) return;
     try {
-      const params: { folderId?: string; workspaceId?: string } = {};
-      if (!isGlobalView) {
-        params.workspaceId = activeWorkspaceId!;
-        if (folderId !== undefined) params.folderId = folderId === null ? "null" : folderId;
-      }
-
+      const params = isGlobalView ? {} : workspaceParams(activeWorkspaceId!, folderId);
       const [foldersRes, diagramsRes, tagsRes] = await Promise.all([
         activeWorkspaceId ? foldersApi.list(activeWorkspaceId) : Promise.resolve({ folders: [] }),
         searchQuery ? diagramsApi.search(searchQuery) : diagramsApi.list(params),
         tagsApi.list(),
       ]);
+      if (!isNewest()) return;
       setFolders(foldersRes.folders ?? []);
       setDiagrams(diagramsRes.diagrams ?? (Array.isArray(diagramsRes) ? diagramsRes : []));
       setAllTags(tagsRes.tags ?? []);
+      loadedView.current = view;
     } catch {
+      if (!isNewest()) return;
+      // What is left belongs to another view, and would show under the heading of this one.
+      if (loadedView.current !== view) {
+        setFolders([]);
+        setDiagrams([]);
+        loadedView.current = "";
+      }
       toast("Could not load dashboard data.", "error");
     }
+    setShownScope(scope);
     setLoading(false);
-  }, [folderId, searchQuery, activeWorkspaceId, isGlobalView, toast]);
+  }, [folderId, searchQuery, activeWorkspaceId, isGlobalView, scope, toast]);
+
+  // An action can end after the view changed, so it reloads what is on screen by then.
+  const current = useRef({ loadView, activeWorkspaceId });
 
   useEffect(() => {
-    loadData();
+    current.current = { loadView, activeWorkspaceId };
+    loadView();
+  }, [loadView, activeWorkspaceId]);
+
+  const loadData = useCallback(() => current.current.loadView(), []);
+
+  /** Resolves to true when the active workspace is gone and the personal one takes its place. */
+  const refreshWorkspaces = useCallback(async (): Promise<boolean> => {
+    const { workspaces: list = [] } = await workspacesApi.list();
+    setWorkspaces(list);
+    const personal = list.find((w) => w.isPersonal);
+    if (!personal || list.some((w) => w.id === current.current.activeWorkspaceId)) {
+      await loadData();
+      return false;
+    }
+    setActiveWorkspaceId(personal.id);
+    return true;
   }, [loadData]);
 
   // Derived data
@@ -143,9 +190,11 @@ export function useDashboardData({
     setAllTags,
     workspaces,
     setWorkspaces,
+    refreshWorkspaces,
     activeWorkspaceId,
     setActiveWorkspaceId,
     loading,
+    isSwitching: scope !== null && shownScope !== scope,
     loadData,
     displayDiagrams,
     activeWorkspace,

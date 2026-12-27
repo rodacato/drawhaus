@@ -15,6 +15,7 @@ import { DeleteAccountUseCase } from "../../application/use-cases/auth/delete-ac
 import { GoogleAuthUseCase } from "../../application/use-cases/auth/google-auth";
 import { GitHubAuthUseCase } from "../../application/use-cases/auth/github-auth";
 import { UnlinkOAuthUseCase } from "../../application/use-cases/auth/unlink-oauth";
+import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/create-diagram";
 import { CreateTemplateUseCase } from "../../application/use-cases/templates/create-template";
 import { GetTemplateUseCase } from "../../application/use-cases/templates/get-template";
 import { ListTemplatesUseCase } from "../../application/use-cases/templates/list-templates";
@@ -134,9 +135,8 @@ function createApp() {
         delete: new DeleteTemplateUseCase(templates, workspaces),
         use: new UseTemplateUseCase(
           templates,
-          diagrams,
           workspaces,
-          new InMemoryFolderRepository(),
+          new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository()),
         ),
         transferOwnership: new TransferTemplateOwnershipUseCase(
           templates,

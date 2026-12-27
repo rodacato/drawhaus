@@ -261,6 +261,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.workspaceRepo,
     repos.folderRepo,
     repos.boardFileRepo,
+    createDiagram,
   );
 
   // Workspaces
@@ -268,7 +269,10 @@ export function createUseCases(repos: Repositories, services: Services) {
   const listWorkspaces = new ListWorkspacesUseCase(repos.workspaceRepo);
   const getWorkspace = new GetWorkspaceUseCase(repos.workspaceRepo);
   const updateWorkspace = new UpdateWorkspaceUseCase(repos.workspaceRepo);
-  const deleteWorkspace = new DeleteWorkspaceUseCase(repos.workspaceRepo);
+  const deleteWorkspace = new DeleteWorkspaceUseCase(
+    repos.workspaceRepo,
+    services.realtimeNotifier,
+  );
   const addWorkspaceMember = new AddWorkspaceMemberUseCase(
     repos.workspaceRepo,
     repos.siteSettingsRepo,
@@ -428,7 +432,7 @@ export function createUseCases(repos: Repositories, services: Services) {
   );
   const importFromDrive = new ImportFromDriveUseCase(
     services.driveService,
-    repos.diagramRepo,
+    createDiagram,
     services.tokenRefresher,
   );
 
@@ -444,9 +448,8 @@ export function createUseCases(repos: Repositories, services: Services) {
   const deleteTemplate = new DeleteTemplateUseCase(repos.templateRepo, repos.workspaceRepo);
   const useTemplate = new UseTemplateUseCase(
     repos.templateRepo,
-    repos.diagramRepo,
     repos.workspaceRepo,
-    repos.folderRepo,
+    createDiagram,
   );
 
   // Snapshots

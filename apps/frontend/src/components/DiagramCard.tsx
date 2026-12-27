@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { foldersApi } from "@/api/folders";
 import type { Tag } from "@/api/tags";
 import { formatUpdatedAt } from "@/lib/format-utils";
 import { useInlineRename } from "@/lib/hooks/useInlineRename";
@@ -74,10 +75,29 @@ export function DiagramCard({
     handleSubmit,
   } = useInlineRename(diagram.title, onRename, diagram.id);
 
-  const moveOptions = [{ id: null as string | null, name: "Unfiled" }, ...folders].filter(
-    (f) => f.id !== diagram.folderId,
-  );
-  const otherWorkspaces = (workspaces ?? []).filter((w) => w.id !== activeWorkspaceId);
+  // Recent, Starred and a search show boards of other workspaces than the active one.
+  const home = diagram.workspaceId;
+  const isInActive = home === activeWorkspaceId;
+  const [homeFolders, setHomeFolders] = useState<Folder[] | "loading" | "failed">([]);
+  const ownFolders = isInActive ? folders : homeFolders;
+  const moveOptions = [
+    { id: null as string | null, name: "Unfiled" },
+    ...(Array.isArray(ownFolders) ? ownFolders : []),
+  ].filter((f) => f.id !== diagram.folderId);
+  const otherWorkspaces = (workspaces ?? []).filter((w) => w.id !== home);
+
+  function toggleMove() {
+    setMoveSubOpen(!moveSubOpen);
+    // The owner of a board can be out of its workspace, and then its folders are not theirs to see.
+    if (moveSubOpen || !home || isInActive || !workspaces?.some((w) => w.id === home)) return;
+    setHomeFolders("loading");
+    foldersApi
+      .list(home)
+      .then((res) => setHomeFolders(res.folders ?? []))
+      .catch(() => setHomeFolders("failed"));
+  }
+
+  const hasFolderSection = moveOptions.length > 0 || !Array.isArray(ownFolders);
 
   function toggleMenu() {
     if (!menuOpen && menuBtnRef.current) {
@@ -374,7 +394,7 @@ export function DiagramCard({
               <button
                 className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm text-text-secondary transition hover:bg-surface"
                 type="button"
-                onClick={() => setMoveSubOpen(!moveSubOpen)}
+                onClick={toggleMove}
               >
                 <span className="flex items-center gap-2">
                   <svg
@@ -404,9 +424,9 @@ export function DiagramCard({
                   <polyline points="9 18 15 12 9 6" />
                 </svg>
               </button>
-              {moveSubOpen && (moveOptions.length > 0 || otherWorkspaces.length > 0) && (
+              {moveSubOpen && (hasFolderSection || otherWorkspaces.length > 0) && (
                 <div className="absolute left-full top-0 ml-1 w-48 rounded-lg border border-border bg-surface-raised py-1 shadow-xl max-h-64 overflow-y-auto">
-                  {moveOptions.length > 0 && (
+                  {hasFolderSection && (
                     <>
                       <div className="px-3 py-1 text-xs font-bold uppercase tracking-wider text-text-muted">
                         Folders
@@ -424,12 +444,20 @@ export function DiagramCard({
                           {opt.name}
                         </button>
                       ))}
+                      {ownFolders === "loading" && (
+                        <p className="px-3 py-1.5 text-sm text-text-muted">Loading...</p>
+                      )}
+                      {ownFolders === "failed" && (
+                        <p className="px-3 py-1.5 text-sm text-error">
+                          Could not load the folders.
+                        </p>
+                      )}
                     </>
                   )}
                   {otherWorkspaces.length > 0 && (
                     <>
                       <div
-                        className={`px-3 py-1 text-xs font-bold uppercase tracking-wider text-text-muted${moveOptions.length > 0 ? " mt-1 border-t border-border pt-2" : ""}`}
+                        className={`px-3 py-1 text-xs font-bold uppercase tracking-wider text-text-muted${hasFolderSection ? " mt-1 border-t border-border pt-2" : ""}`}
                       >
                         Workspaces
                       </div>

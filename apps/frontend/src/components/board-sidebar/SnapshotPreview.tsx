@@ -8,8 +8,22 @@ import { diagramsApi } from "@/api/diagrams";
 import type { SnapshotFull } from "@/api/snapshots";
 import { TRIGGER_LABELS, timeAgo, SessionBadge } from "./snapshot-helpers";
 
+type NewDiagram = { title: string; elements: unknown[] };
+
+/** In the workspace of the board or, for a guest of that board, in the personal one. */
+async function createBeside(workspaceId: string | null | undefined, data: NewDiagram) {
+  if (!workspaceId) return diagramsApi.create(data);
+  try {
+    return await diagramsApi.create({ ...data, workspaceId });
+  } catch (err) {
+    if ((err as { response?: { status?: number } }).response?.status !== 403) throw err;
+    return diagramsApi.create(data);
+  }
+}
+
 export function SnapshotPreview({
   snapshot,
+  workspaceId,
   filesOf,
   canEdit,
   onClose,
@@ -17,6 +31,7 @@ export function SnapshotPreview({
   onRename,
 }: {
   snapshot: SnapshotFull;
+  workspaceId?: string | null;
   filesOf: (elements: readonly unknown[]) => Promise<Files>;
   canEdit: boolean;
   onClose: () => void;
@@ -184,7 +199,7 @@ export function SnapshotPreview({
             const title = snapshot.name
               ? `${snapshot.name} (copy)`
               : `Snapshot ${new Date(snapshot.createdAt).toLocaleDateString()} (copy)`;
-            const { diagram } = (await diagramsApi.create({
+            const { diagram } = (await createBeside(workspaceId, {
               title,
               elements: snapshot.elements,
             })) as unknown as { diagram: { id: string } };

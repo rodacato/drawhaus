@@ -30,13 +30,15 @@ the room and role. See [ADR-031](adr/031-socket-handshake-auth.md).
 
 Logout, a password reset, an admin disabling or deleting the user, account deletion and share-link
 revoke close the sockets that credential admitted, after the credential is deleted. Moving a diagram
-to the trash closes the sockets that have it open or are joining it. Each closed socket first receives `access-revoked`, then
+to the trash closes the sockets that have it open or are joining it. Deleting a workspace, or the account of its owner,
+closes its diagrams for each person who can no longer open them; a share link keeps working. Each closed socket first receives `access-revoked`, then
 a server disconnect (`reason` on the client: `io server disconnect`), which Socket.IO does not retry:
 
 | `reason`             | When                                                                     |
 | -------------------- | ------------------------------------------------------------------------ |
 | `session-ended`      | The socket's session was logged out, or all of its user's sessions ended |
 | `share-link-revoked` | The socket was admitted with, or joined a board through, a deleted link  |
+| `access-changed`     | A role changed, or the person can no longer open the board               |
 | `diagram-deleted`    | The board went to the trash; everybody who had it open is closed         |
 
 Logout closes only that session's sockets. A share-link revoke does not close sockets that were

@@ -155,7 +155,7 @@ function createApp() {
         list: new ListWorkspacesUseCase(workspaces),
         get: new GetWorkspaceUseCase(workspaces),
         update: new UpdateWorkspaceUseCase(workspaces),
-        delete: new DeleteWorkspaceUseCase(workspaces),
+        delete: new DeleteWorkspaceUseCase(workspaces, new FakeRealtimeNotifier()),
         addMember: new AddWorkspaceMemberUseCase(workspaces, siteSettings, new NoopAuditLogger()),
         updateMemberRole: new UpdateWorkspaceMemberRoleUseCase(
           workspaces,
@@ -269,6 +269,7 @@ test("POST /api/workspaces returns 403 when the user already hit the per-user li
     .send({ name: "Second" });
 
   assert.equal(res.status, 403);
+  assert.equal(res.body.error, "You reached the limit of workspaces that you can own (1).");
 });
 
 // ---------- GET /api/workspaces ----------

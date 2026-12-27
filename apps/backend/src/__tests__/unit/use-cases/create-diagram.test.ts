@@ -39,6 +39,18 @@ describe("CreateDiagramUseCase", () => {
     assert.equal(result.title, "Untitled");
   });
 
+  it("goes to the personal workspace of its owner when it names none", async () => {
+    const { workspaces, useCase } = setup();
+
+    const first = await useCase.execute({ ownerId: "user-1" });
+    const second = await useCase.execute({ ownerId: "user-1", workspaceId: null });
+
+    assert.equal(workspaces.store.length, 1);
+    const [personal] = workspaces.store;
+    assert.ok(personal.isPersonal && personal.ownerId === "user-1");
+    assert.deepEqual([first.workspaceId, second.workspaceId], [personal.id, personal.id]);
+  });
+
   it("creates in a workspace the user is a member of", async () => {
     const { workspaces, useCase } = setup();
     const ws = await workspaces.create({ name: "Team", ownerId: "owner-1" });

@@ -82,6 +82,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     folderId?: string | null;
     elements?: unknown[];
     appState?: Record<string, unknown>;
+    thumbnail?: string | null;
     createdVia?: string;
   }): Promise<Diagram> {
     const diagram: Diagram = {
@@ -92,7 +93,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
       title: data.title,
       elements: data.elements ?? [],
       appState: data.appState ?? {},
-      thumbnail: null,
+      thumbnail: data.thumbnail ?? null,
       starred: false,
       createdVia: data.createdVia ?? "ui",
       createdAt: new Date(),

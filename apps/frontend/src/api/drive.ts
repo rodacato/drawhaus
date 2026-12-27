@@ -18,7 +18,7 @@ export const driveApi = {
     api.get<{ files: DriveFileItem[]; currentFolderId: string }>("/api/drive/files", {
       params: folderId ? { folderId } : {},
     }),
-  importFile: (data: { fileId: string; fileName: string }) =>
+  importFile: (data: { fileId: string; fileName: string; workspaceId?: string | null }) =>
     api.post<{ diagramId: string; title: string }>("/api/drive/import", data),
 };
 

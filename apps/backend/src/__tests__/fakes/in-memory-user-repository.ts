@@ -1,3 +1,4 @@
+import type { LostAccess } from "../../domain/entities/workspace";
 import crypto from "crypto";
 import type { UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
@@ -87,7 +88,9 @@ export class InMemoryUserRepository implements UserRepository {
     return user;
   }
 
-  async delete(id: string): Promise<void> {
+  /** It does not know the workspaces, so it reports nobody. */
+  async delete(id: string): Promise<LostAccess[]> {
     this.store = this.store.filter((u) => u.id !== id);
+    return [];
   }
 }

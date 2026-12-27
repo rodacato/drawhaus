@@ -258,6 +258,7 @@ export function BoardSidebar({
         {activePanel === "snapshots" && (
           <SnapshotPanel
             diagramId={diagramId}
+            workspaceId={workspaceId}
             canEdit={canEdit}
             excalidrawApiRef={excalidrawApiRef}
             onRestored={onSnapshotRestored}

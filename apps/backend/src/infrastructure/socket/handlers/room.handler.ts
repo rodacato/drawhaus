@@ -13,7 +13,7 @@ import {
   onEvent,
   runSafely,
 } from "../helpers";
-import { accessRoom } from "../access-rooms";
+import { accessRoom, diagramAccessRoom } from "../access-rooms";
 import { config } from "../../config";
 import { logger } from "../../logger";
 
@@ -36,12 +36,15 @@ function formatScene(s: { id: string; name: string; sortOrder: number }) {
 
 export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomUseCases) {
   onEvent(socket, "join-room", joinRoomSchema, async ({ roomId }) => {
+    const { accountId } = socket.data as SocketData;
+    const accessRooms = [accessRoom({ kind: "diagram", diagramId: roomId })];
+    if (accountId) accessRooms.push(diagramAccessRoom(accountId, roomId));
     try {
       const cookieHeader = socket.handshake.headers.cookie;
       const token = cookieHeader ? (parseCookie(cookieHeader)[config.cookieName] ?? null) : null;
 
-      // Joined before the lookup, so a deletion that commits after it still finds this socket.
-      await socket.join(accessRoom({ kind: "diagram", diagramId: roomId }));
+      // Joined before the lookup, so a revoke that commits after it still finds this socket.
+      await socket.join(accessRooms);
       const result = await useCases.joinRoom.execute(token, roomId);
 
       socket.data.userId = result.user.id;
@@ -84,7 +87,7 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
       });
     } catch (error: unknown) {
       if (!socket.rooms.has(roomId)) {
-        await socket.leave(accessRoom({ kind: "diagram", diagramId: roomId }));
+        await Promise.all(accessRooms.map((room) => socket.leave(room)));
       }
       logger.error({ err: error }, "join-room failed");
       socket.emit("room-error", { message: "Join failed" });
