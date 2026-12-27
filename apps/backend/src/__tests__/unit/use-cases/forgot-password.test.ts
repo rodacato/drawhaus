@@ -27,7 +27,8 @@ describe("ForgotPasswordUseCase", () => {
     const { users, resetTokens, emailService, useCase } = setup();
     const user = await users.create({ email: "u@example.com", name: "U", passwordHash: "h" });
 
-    await useCase.execute("u@example.com");
+    const { delivery } = await useCase.execute("u@example.com");
+    await delivery;
 
     assert.equal(resetTokens.store.length, 1);
     assert.equal(resetTokens.store[0].userId, user.id);
@@ -39,7 +40,8 @@ describe("ForgotPasswordUseCase", () => {
   it("does NOT leak user existence: unknown email yields no token and no email", async () => {
     const { resetTokens, emailService, useCase } = setup();
 
-    await useCase.execute("nobody@example.com");
+    const { delivery } = await useCase.execute("nobody@example.com");
+    await delivery;
 
     assert.equal(resetTokens.store.length, 0);
     assert.equal(emailService.resetCalls.length, 0);
@@ -49,7 +51,8 @@ describe("ForgotPasswordUseCase", () => {
     const { users, resetTokens, emailService, useCase } = setup();
     await users.create({ email: "mixed@example.com", name: "U", passwordHash: "h" });
 
-    await useCase.execute("MiXeD@Example.COM");
+    const { delivery } = await useCase.execute("MiXeD@Example.COM");
+    await delivery;
 
     assert.equal(resetTokens.store.length, 1);
     assert.equal(emailService.resetCalls.length, 1);
@@ -59,7 +62,8 @@ describe("ForgotPasswordUseCase", () => {
     const { users, resetTokens, useCase } = setup();
     await users.create({ email: "u@example.com", name: "U", passwordHash: "h" });
 
-    await useCase.execute("u@example.com");
+    const { delivery } = await useCase.execute("u@example.com");
+    await delivery;
 
     const token = resetTokens.store[0].token;
     assert.equal(token.length, 43);

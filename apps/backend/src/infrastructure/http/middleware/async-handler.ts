@@ -19,6 +19,13 @@ function isPostgresInvalidInput(error: unknown): boolean {
   );
 }
 
+export function reportRouteError(req: Request, error: unknown): void {
+  (req.log ?? logger).error(error, "Route failed");
+  Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
+    extra: { method: req.method, url: req.originalUrl },
+  });
+}
+
 export function asyncRoute(
   handler: (req: AuthedRequest, res: Response) => Promise<Response | void>,
 ): RequestHandler {
@@ -32,10 +39,7 @@ export function asyncRoute(
         res.status(400).json({ error: "Invalid input" });
         return;
       }
-      (req.log ?? logger).error(error, "Route failed");
-      Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
-        extra: { method: req.method, url: req.originalUrl },
-      });
+      reportRouteError(req, error);
       res.status(500).json({ error: "Internal server error" });
     });
   };
@@ -54,10 +58,7 @@ export function asyncPublicRoute(
         res.status(400).json({ error: "Invalid input" });
         return;
       }
-      (req.log ?? logger).error(error, "Route failed");
-      Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
-        extra: { method: req.method, url: req.originalUrl },
-      });
+      reportRouteError(req, error);
       res.status(500).json({ error: "Internal server error" });
     });
   };
