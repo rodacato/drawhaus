@@ -5,6 +5,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { authApi } from "@/api/auth";
 import { PasswordInput } from "@/components/PasswordInput";
 import { ui } from "@/lib/ui";
+import { useSignOut } from "@/lib/hooks/useSignOut";
 import { getErrorMessage } from "@/lib/api-error";
 import { AdminUsers } from "@/pages/AdminUsers";
 import { AdminSettings as AdminSiteSettings } from "@/pages/AdminSettings";
@@ -26,7 +27,8 @@ function resolveTab(requested: string | null, isAdmin: boolean): Tab {
 
 export function Settings() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, refreshUser, logout } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const signOut = useSignOut();
   const isAdmin = user?.role === "admin";
   const initialTab = resolveTab(searchParams.get("tab"), isAdmin);
   const { theme, setTheme } = useTheme();
@@ -144,8 +146,7 @@ export function Settings() {
           <div className="flex md:mt-2 md:flex-col md:border-t md:border-border md:pt-2">
             <button
               onClick={async () => {
-                await logout();
-                navigate("/login");
+                if (await signOut()) navigate("/login");
               }}
               className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm text-danger transition hover:bg-danger/10 md:w-full"
               type="button"

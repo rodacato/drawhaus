@@ -68,6 +68,7 @@ export function registerRoomHandlers(io: Server, socket: Socket, useCases: RoomU
         scenes: result.scenes.map(formatScene),
         activeSceneId: firstScene?.id ?? null,
         revision: firstScene?.revision ?? 0,
+        userId: result.user.id,
       });
 
       socket.emit("diagram-renamed", { diagramId: roomId, title: result.title });

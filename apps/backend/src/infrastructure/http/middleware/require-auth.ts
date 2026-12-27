@@ -20,6 +20,17 @@ export function createRequireAuth(getCurrentUser: GetCurrentUserUseCase) {
         return;
       }
 
+      // A page can outlive the session it was opened with, and must not write as who came after.
+      const pageUser = req.get("X-Page-User");
+      if (pageUser && pageUser !== user.id) {
+        res.status(409).json({
+          ok: false,
+          reason: "other-person",
+          error: "Somebody else signed in on this browser. Reload the page to go on.",
+        });
+        return;
+      }
+
       (req as AuthedRequest).authUser = user;
       next();
     } catch {

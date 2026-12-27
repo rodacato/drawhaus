@@ -20,6 +20,15 @@ export type SceneReplaced = {
   edits?: SceneEdit[];
 };
 
+/** A save that was merged, not replaced: a board merges it too, and keeps its unsaved work. */
+export type SceneMerged = {
+  diagramId: string;
+  sceneId: string;
+  savedBy: string;
+  revision?: number;
+  elements: unknown[];
+};
+
 export type TitleChanged = {
   diagramId: string;
   title: string;
@@ -67,6 +76,7 @@ export type RoleChanged = { userId: string; isAdmin: boolean };
  */
 export interface RealtimeNotifier {
   sceneReplaced(event: SceneReplaced): void;
+  sceneMerged(event: SceneMerged): void;
   titleChanged(event: TitleChanged): void;
   snapshotRestored(event: SnapshotRestored): void;
   snapshotCreated(event: SnapshotCreated): void;

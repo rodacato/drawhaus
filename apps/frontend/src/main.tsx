@@ -10,9 +10,11 @@ import { ConfirmProvider } from "@/components/ConfirmDialog";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import { AppRouter } from "@/router";
 import { installChunkReloadGuard } from "@/lib/chunk-reload-guard";
+import { dropOldCopies } from "@/lib/unsaved-copy";
 import "./globals.css";
 
 installChunkReloadGuard();
+dropOldCopies();
 
 if (import.meta.env.VITE_SENTRY_DSN) {
   Sentry.init({

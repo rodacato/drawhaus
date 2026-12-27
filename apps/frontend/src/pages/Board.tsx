@@ -80,6 +80,7 @@ export function Board() {
         key={diagram.id}
         diagramId={diagram.id}
         title={diagram.title}
+        userId={user?.id ?? ""}
         userEmail={user?.email ?? ""}
         initialElements={diagram.elements}
         initialAppState={diagram.appState}

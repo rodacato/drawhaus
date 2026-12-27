@@ -188,6 +188,47 @@ test("POST /api/diagrams/:diagramId/comments creates a thread (owner)", async ()
   assert.ok(res.body.thread.updatedAt);
 });
 
+test("a page of somebody else, who had this browser before, cannot write comments", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "samebrowser@example.com");
+  const diagram = await diagrams.create({ ownerId: userId, title: "D" });
+  const base = `/api/diagrams/${diagram.id}/comments`;
+  const as = (pageUser: string, method: "get" | "post" | "patch" | "delete", path = "") =>
+    request(app)[method](`${base}${path}`).set("Cookie", cookie).set("X-Page-User", pageUser);
+  const created = await as(userId, "post").send({ elementId: "e", body: "Mine" });
+  assert.equal(created.status, 201);
+  const thread = `/${created.body.thread.id}`;
+
+  const refused = [
+    await as("ana", "post").send({ elementId: "e", body: "Not mine" }),
+    await as("ana", "post", `${thread}/replies`).send({ body: "Not mine" }),
+    await as("ana", "post", `${thread}/like`),
+    await as("ana", "patch", `${thread}/resolve`).send({ resolved: true }),
+    await as("ana", "delete", thread),
+  ];
+
+  assert.deepEqual(
+    refused.map(({ status, body }) => [status, body.reason]),
+    refused.map(() => [409, "other-person"]),
+  );
+  const { threads } = (await request(app).get(base).set("Cookie", cookie)).body;
+  assert.equal(threads.length, 1);
+  assert.deepEqual([threads[0].resolved, threads[0].likeCount, threads[0].replies], [false, 0, []]);
+});
+
+test("POST /api/diagrams/:diagramId/comments accepts a board that has no scene yet", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "cnoscene@example.com");
+  const diagram = await diagrams.create({ ownerId: userId, title: "D" });
+
+  const res = await request(app)
+    .post(`/api/diagrams/${diagram.id}/comments`)
+    .set("Cookie", cookie)
+    .send({ elementId: "el-1", body: "Early", sceneId: null });
+
+  assert.equal(res.status, 201);
+});
+
 test("POST /api/diagrams/:diagramId/comments returns 404 when diagram does not exist", async () => {
   const app = createApp();
   const { cookie } = await registerAndGetUser(app, "cnotfound@example.com");

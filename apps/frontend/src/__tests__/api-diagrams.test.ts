@@ -45,12 +45,24 @@ describe("diagramsApi", () => {
     assert.deepEqual(stub.mock.calls[0], ["/api/diagrams/d1", { title: "New" }]);
   });
 
+  test("saveScene posts the copy to be merged", async () => {
+    const stub = vi.spyOn(api, "post").mockResolvedValue({ ok: true });
+    const copy = { sceneId: "s1", elements: [], appState: {}, revision: 2 };
+    await diagramsApi.saveScene("d1", copy, "ana");
+    assert.deepEqual(stub.mock.calls[0], [
+      "/api/diagrams/d1/scene",
+      copy,
+      { headers: { "X-Page-User": "ana" }, timeout: 30_000 },
+    ]);
+  });
+
   test("updateThumbnail puts thumbnail", async () => {
     const stub = vi.spyOn(api, "put").mockResolvedValue({});
-    await diagramsApi.updateThumbnail("d1", "data:image/png;base64,xxx");
+    await diagramsApi.updateThumbnail("d1", "data:image/png;base64,xxx", null);
     assert.deepEqual(stub.mock.calls[0], [
       "/api/diagrams/d1/thumbnail",
       { thumbnail: "data:image/png;base64,xxx" },
+      {},
     ]);
   });
 

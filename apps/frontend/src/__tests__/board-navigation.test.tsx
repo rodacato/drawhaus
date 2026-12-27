@@ -119,7 +119,7 @@ describe("Board — navigating between boards", () => {
     act(() => {
       triggerSocketEvent(socketB, "connect");
       triggerSocketEvent(socketB, "scene-from-db", { elements: [{ id: "el-B", version: 1 }] });
-      triggerSocketEvent(socketB, "room-joined", { roomId: "B", role: "owner", userId: "u-1" });
+      triggerSocketEvent(socketB, "room-joined", { roomId: "B", role: "owner", userId: "u1" });
     });
     // The server's scene becomes the baseline only once it is normalised, asynchronously.
     await waitFor(() => {

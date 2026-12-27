@@ -201,6 +201,23 @@ test("POST creates a manual snapshot and returns formatted body", async () => {
   assert.deepEqual(snapshots.store[0].elements, [{ id: "el-1", type: "rectangle" }]);
 });
 
+test("POST with content stores that, and leaves the scene on the server as it is", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "snap-content@example.com");
+  const { diagram } = await seedDiagramWithScene(userId);
+  const create = (body: object) =>
+    request(app).post(`/api/diagrams/${diagram.id}/snapshots`).set("Cookie", cookie).send(body);
+
+  const res = await create({ name: "Mine", elements: [{ id: "unsaved" }], appState: { zoom: 2 } });
+
+  assert.equal(res.status, 201);
+  assert.deepEqual(snapshots.store[0].elements, [{ id: "unsaved" }]);
+  assert.deepEqual(snapshots.store[0].appState, { zoom: 2 });
+  const [scene] = await scenes.findByDiagram(diagram.id);
+  assert.deepEqual(scene.elements, [{ id: "el-1", type: "rectangle" }]);
+  assert.equal((await create({ elements: "all" })).status, 400);
+});
+
 test("POST without name creates an unnamed manual snapshot", async () => {
   const app = createApp();
   const { cookie, userId } = await registerAndGetUser(app, "snap-noname@example.com");

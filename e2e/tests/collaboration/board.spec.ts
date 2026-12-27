@@ -87,6 +87,7 @@ test.describe("Board canvas", () => {
     await expect.poll(() => board.elementIds()).toHaveLength(1);
     const [drawn] = await board.elementIds();
 
+    online = true;
     await context.setOffline(false);
 
     await expect(board.connectionBadge).toHaveCount(0, { timeout: 30_000 });

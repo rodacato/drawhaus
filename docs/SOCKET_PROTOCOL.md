@@ -45,6 +45,14 @@ Logout closes only that session's sockets. A share-link revoke does not close so
 admitted and joined with a session cookie. An expired session or link is not closed while
 connected, and its reconnect is refused. See [ADR-032](adr/032-close-sockets-on-revoke.md).
 
+### Reconnection
+
+After any other cut the client never stops trying, with 5 s at most between attempts. It tries at
+once when the browser is online again or the tab is visible again. A client is live only from
+the `scene-from-db` that answers its join until the next `disconnect`: the server drops the room
+events that arrive before the join, so until then the client sends no scene event, and saves over REST (see
+[Saves Without the Socket](#saves-without-the-socket)).
+
 ## Room Model
 
 ```
@@ -101,14 +109,14 @@ wrapper, so a client that acks them waits for its own timeout. See
 | --------- | ---------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
 | S → C     | `scene-from-db`        | `{ elements, appState, scenes?, activeSceneId, revision, edits? }`             | Scene data (see below)                                    |
 | C → S     | `scene-update`         | `{ roomId, sceneId?, elements, revision? }`                                    | Broadcast full element state (fallback for large changes) |
-| S → Room  | `scene-updated`        | `{ roomId, sceneId, fromUserId, fromSocketId, elements, revision }`            | Relayed full element state                                |
+| S → Room  | `scene-updated`        | `{ roomId, sceneId, fromUserId, fromSocketId, elements, revision }`            | Relayed full element state, or a save merged over REST    |
 | C → S     | `scene-delta`          | `{ roomId, sceneId?, changed, removedIds, revision? }`                         | Incremental element changes (preferred)                   |
 | S → Room  | `scene-delta-received` | `{ roomId, sceneId, fromUserId, fromSocketId, changed, removedIds, revision }` | Relayed incremental changes                               |
 | C → S     | `save-scene`           | `{ roomId, sceneId?, elements, appState, revision? }`                          | Persist scene to database (server-side merge)             |
 | S → C     | `scene-saved`          | `{ roomId, sceneId }`                                                          | Confirms save succeeded (kept for clients without an ack) |
 
 `scene-from-db` is sent in four situations: on join, to the whole room after a snapshot restore,
-to the whole room after a content `PATCH` (REST save fallback, public API, MCP), and to a single
+to the whole room after a content `PATCH` (public API, MCP, tabs older than ADR-037), and to a single
 client whose `save-scene` was refused as stale. It always carries the scene's current `revision`.
 The three room-wide cases go through the `RealtimeNotifier` port ([ADR-027](adr/027-realtime-notifier-port.md)).
 
@@ -134,8 +142,33 @@ it later.
 
 A failed save is never reported as `room-error`, which clients treat as a lost connection. The
 client emits with a 5 s ack timeout and reports the board as saved only on `{ ok: true }`; a
-refusal and a timeout both show `Error`. A client that sends no callback still saves and still
-receives `scene-saved`.
+refusal and a timeout both show `Error`. With newer edits pending it shows `Unsaved` instead of
+`Saved`, and it ignores `scene-saved` while a save waits for its ack. A client that sends no
+callback still saves and still receives `scene-saved`.
+
+### Saves Without the Socket
+
+`POST /api/diagrams/:id/scene` takes `{ sceneId?, elements, appState, revision? }` and is the same
+save: merged, and checked against the revision. It answers `{ ok: true }`, or `{ ok: false, reason }`
+with 409 `stale`, 409 `other-person`, 403 `forbidden` or 404 `no-scene`. The room receives the elements as
+`scene-updated` with `fromSocketId: null`, and merges them. No `scene-from-db` follows a `stale`
+answer: the edits stay unsaved until the next join brings the scene.
+
+The session cookie belongs to the browser, so somebody else can sign in while a board is open. The
+`scene-from-db` that answers a signed-in join carries the `userId` of the account, as `room-joined`
+does. Every write over REST names who opened the page in the header `X-Page-User`, and any route that
+needs a session refuses another person with 409 `other-person`. In both cases the client disconnects,
+sends nothing more and asks to reload.
+
+The server takes 5 MB at most, and closes a socket that sends a larger message. A client measures a
+message before it sends it, tries REST when only that one fits, and does not send what fits in neither.
+A deleted element keeps all of its content in the editor, so a scene that does not fit goes without
+the content of what is deleted. After a change that was too large for the room, the next save also
+sends the whole scene as `scene-update`.
+
+A signed-in client uses it whenever it is not live, and when it leaves the board with edits that no
+save has confirmed. A guest has no REST save: their edits wait for the next join, and when they leave
+the client disconnects after the ack of the last save. See [ADR-037](adr/037-merged-rest-save.md).
 
 ### Scene Revisions
 
@@ -150,8 +183,8 @@ on, the one they last received in `scene-from-db`:
   computed before a restore and arriving after it merges the removed elements back in.
 - A client drops a relayed `scene-delta-received` / `scene-updated` tagged with a revision older
   than its own.
-- On `scene-from-db` with a different revision, a client replaces its canvas and drops its unsaved
-  edits; on the same revision (a reconnect) it keeps them.
+- On `scene-from-db` with a different revision, a client replaces its canvas and offers the
+  person the unsaved edits that this took away; on the same revision (a reconnect) it keeps them.
 - `scene-from-db` carries `edits: [{ baseRevision, patches, removedIds, addedIds }]` when the latest
   writes each changed only a part of the scene (the MCP tool `edit`). It goes to the room, and to a
   client whose save was refused because of one. The client applies the ones from its own revision
@@ -216,8 +249,9 @@ Pointer positions are in the coordinates of the drawing, so they mean the same a
 | S → Room   | `comment-deleted`  | `{ roomId, threadId }`                  | Deletion broadcast                                       |
 | S → Sender | `comment-rejected` | `{ action, reason }`                    | A comment event was dropped (`rate-limited` or `failed`) |
 
-The four `S → Room` events above are also emitted for the REST comment routes, which the client
-falls back to when the socket is down. `POST /comments/:threadId/like` has no socket counterpart
+The four `S → Room` events above are also emitted for the REST comment routes, which are the only
+ones the client uses: the `C → S` events stay for tabs from before that. The client loads the
+comments again each time it is back in the room. `POST /comments/:threadId/like` has no socket counterpart
 and broadcasts nothing. A `reply` written over MCP is broadcast too; its `agentName` is the name of the API
 key, and `null` when a person wrote it.
 
@@ -277,10 +311,10 @@ type Role = "owner" | "editor" | "viewer";
 
 ## Throttling (Client-Side)
 
-| Event              | Throttle                      | Notes                                                  |
-| ------------------ | ----------------------------- | ------------------------------------------------------ |
-| `scene-update`     | 50ms (100ms if >200 elements) | Adaptive based on scene complexity                     |
-| `pointer-move`     | 33ms                          | One batch with the whole path since the last one       |
-| `selection-change` | 100ms                         | Only when the selection is different                   |
-| `viewport-update`  | 100ms                         |                                                        |
-| `save-scene`       | 1200ms debounce               | 5s ack timeout; falls back to REST API if disconnected |
+| Event              | Throttle                      | Notes                                            |
+| ------------------ | ----------------------------- | ------------------------------------------------ |
+| `scene-update`     | 50ms (100ms if >200 elements) | Adaptive based on scene complexity               |
+| `pointer-move`     | 33ms                          | One batch with the whole path since the last one |
+| `selection-change` | 100ms                         | Only when the selection is different             |
+| `viewport-update`  | 100ms                         |                                                  |
+| `save-scene`       | 1200ms debounce, 10s at most  | 5s ack timeout; over REST when it is not live    |

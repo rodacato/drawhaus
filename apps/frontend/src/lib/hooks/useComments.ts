@@ -140,6 +140,14 @@ export function useComments({
       );
     }
 
+    // Coming back to the room: what others wrote in the meantime was not sent here.
+    let joined = false;
+    function onJoined() {
+      if (joined) refresh();
+      joined = true;
+    }
+
+    socket.on("room-joined", onJoined);
     socket.on("comment-created", onCreated);
     socket.on("comment-rejected", onRejectedEvent);
     socket.on("comment-replied", onReplied);
@@ -147,75 +155,39 @@ export function useComments({
     socket.on("comment-deleted", onDeleted);
 
     return () => {
+      socket.off("room-joined", onJoined);
       socket.off("comment-created", onCreated);
       socket.off("comment-rejected", onRejectedEvent);
       socket.off("comment-replied", onReplied);
       socket.off("comment-resolved", onResolved);
       socket.off("comment-deleted", onDeleted);
     };
-  }, [socketRef]);
+  }, [socketRef, refresh]);
 
-  /** Emit via socket if connected, otherwise call the REST fallback. */
-  const emitOrFallback = useCallback(
-    async (event: string, payload: Record<string, unknown>, fallback: () => Promise<void>) => {
-      const socket = socketRef.current;
-      if (socket) {
-        socket.emit(event, { roomId: diagramIdRef.current, ...payload });
-      } else {
-        await fallback();
-      }
-    },
-    [socketRef],
-  );
+  // Over REST, never the socket: each one answers, and the server tells the room.
+  const createThread = useCallback(async (elementId: string, body: string) => {
+    const data = await commentsApi.create(diagramIdRef.current, {
+      elementId,
+      body,
+      sceneId: sceneIdRef.current,
+    });
+    setThreads((prev) => addThreadIfNew(prev, data.thread));
+  }, []);
 
-  const createThread = useCallback(
-    async (elementId: string, body: string) => {
-      const currentSceneId = sceneIdRef.current;
-      await emitOrFallback(
-        "comment-create",
-        { elementId, body, sceneId: currentSceneId },
-        async () => {
-          const data = await commentsApi.create(diagramIdRef.current, {
-            elementId,
-            body,
-            sceneId: currentSceneId,
-          });
-          setThreads((prev) => [...prev, data.thread]);
-        },
-      );
-    },
-    [emitOrFallback],
-  );
+  const addReply = useCallback(async (threadId: string, body: string) => {
+    const data = await commentsApi.reply(diagramIdRef.current, threadId, { body });
+    setThreads((prev) => addReplyToThread(prev, threadId, data.reply));
+  }, []);
 
-  const addReply = useCallback(
-    async (threadId: string, body: string) => {
-      await emitOrFallback("comment-reply", { threadId, body }, async () => {
-        const data = await commentsApi.reply(diagramIdRef.current, threadId, { body });
-        setThreads((prev) => addReplyToThread(prev, threadId, data.reply));
-      });
-    },
-    [emitOrFallback],
-  );
+  const resolveThread = useCallback(async (threadId: string, resolved: boolean) => {
+    await commentsApi.resolve(diagramIdRef.current, threadId, resolved);
+    setThreads((prev) => patchThread(prev, threadId, { resolved }));
+  }, []);
 
-  const resolveThread = useCallback(
-    async (threadId: string, resolved: boolean) => {
-      await emitOrFallback("comment-resolve", { threadId, resolved }, async () => {
-        await commentsApi.resolve(diagramIdRef.current, threadId, resolved);
-        setThreads((prev) => patchThread(prev, threadId, { resolved }));
-      });
-    },
-    [emitOrFallback],
-  );
-
-  const deleteThread = useCallback(
-    async (threadId: string) => {
-      await emitOrFallback("comment-delete", { threadId }, async () => {
-        await commentsApi.delete(diagramIdRef.current, threadId);
-        setThreads((prev) => removeThread(prev, threadId));
-      });
-    },
-    [emitOrFallback],
-  );
+  const deleteThread = useCallback(async (threadId: string) => {
+    await commentsApi.delete(diagramIdRef.current, threadId);
+    setThreads((prev) => removeThread(prev, threadId));
+  }, []);
 
   const toggleLike = useCallback(async (threadId: string) => {
     const data = await commentsApi.toggleLike(diagramIdRef.current, threadId);

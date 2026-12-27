@@ -21,7 +21,7 @@ type DashboardSidebarProps = {
   readonly onSelectWorkspace: (id: string) => void;
   readonly onWorkspaceCreated: (ws: Workspace) => void;
   readonly onStatusMessage: (msg: string, type?: "success" | "error") => void;
-  readonly onLogout: () => Promise<void>;
+  readonly onLogout: () => Promise<boolean>;
   readonly onOpenWorkspaceSettings?: (workspaceId: string) => void;
 };
 
@@ -247,8 +247,7 @@ export function DashboardSidebar({
               </Link>
               <button
                 onClick={async () => {
-                  await onLogout();
-                  navigate("/login");
+                  if (await onLogout()) navigate("/login");
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-error/70 transition hover:bg-error/10 hover:text-error"
                 title="Log out"

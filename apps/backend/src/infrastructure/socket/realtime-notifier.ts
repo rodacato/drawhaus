@@ -4,6 +4,7 @@ import type {
   CommentChanged,
   RealtimeNotifier,
   RoleChanged,
+  SceneMerged,
   SceneReplaced,
   SnapshotCreated,
   SnapshotRestored,
@@ -57,6 +58,17 @@ export class SocketIoRealtimeNotifier implements RealtimeNotifier {
       activeSceneId: event.sceneId,
       revision: event.revision,
       ...(event.edits && { edits: event.edits }),
+    });
+  }
+
+  sceneMerged({ diagramId, sceneId, savedBy, revision, elements }: SceneMerged): void {
+    this.emit(diagramId, "scene-updated", {
+      roomId: diagramId,
+      sceneId,
+      fromUserId: savedBy,
+      fromSocketId: null,
+      elements,
+      revision,
     });
   }
 

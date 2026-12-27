@@ -23,5 +23,5 @@ Retention: every auto-snapshot of the last 3 days, and the 10 newest of the olde
 - Restore is a single row read — no replay or reconstruction needed.
 - Storage grows linearly with snapshot count (mitigated by retention policy).
 - Pre-restore automatic backup prevents accidental data loss.
-- Offline snapshots via IndexedDB with conflict resolution on reconnect.
+- Offline snapshots via IndexedDB with conflict resolution on reconnect (replaced by ADR-038).
 - Real-time `snapshot-created` events keep the snapshot panel synced across users.

@@ -14,8 +14,6 @@ import { CommentsPanel } from "@/components/CommentsPanel";
 import { CommentIndicators } from "@/components/CommentIndicators";
 import { useCollaboration } from "@/lib/hooks/useCollaboration";
 import { useCollaborationFeedback } from "@/lib/hooks/useCollaborationFeedback";
-import { useOfflineSnapshot } from "@/lib/hooks/collaboration/useOfflineSnapshot";
-import type { OfflineSnapshot } from "@/lib/offline-storage";
 import { useCanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import { useComments } from "@/lib/hooks/useComments";
@@ -26,11 +24,12 @@ import { useBoardShortcuts } from "@/lib/hooks/useBoardShortcuts";
 import { diagramsApi } from "@/api/diagrams";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { personalLibrary } from "@/lib/personal-library";
-import { applyLocalScene, centerOnElement, savedAppState } from "@/lib/excalidraw";
+import { centerOnElement } from "@/lib/excalidraw";
 
 type BoardEditorProps = {
   readonly diagramId: string;
   readonly title: string;
+  readonly userId: string;
   readonly userEmail: string;
   readonly initialElements: unknown[];
   readonly initialAppState: Record<string, unknown>;
@@ -41,6 +40,7 @@ type BoardEditorProps = {
 export default function BoardEditor({
   diagramId,
   title: initialTitle,
+  userId,
   userEmail,
   initialElements,
   initialAppState,
@@ -60,7 +60,7 @@ export default function BoardEditor({
   const feedback = useCollaborationFeedback();
   const collab = useCollaboration({
     diagramId,
-    joinMode: { type: "authenticated", roomId: diagramId },
+    joinMode: { type: "authenticated", roomId: diagramId, userId },
     initialElements,
     initialAppState,
     canvasPrefs,
@@ -77,18 +77,6 @@ export default function BoardEditor({
     },
     [updateCanvasPrefs, collab.excalidrawApiRef],
   );
-
-  // Offline snapshot recovery
-  const [offlineSnapshot, setOfflineSnapshot] = useState<OfflineSnapshot | null>(null);
-  const selfUser = collab.presenceUsers.find((u) => u.isSelf);
-  const { clearOfflineSnapshot } = useOfflineSnapshot({
-    diagramId,
-    connectionState: collab.connectionState,
-    excalidrawApiRef: collab.excalidrawApiRef,
-    selfUserId: collab.selfUserId,
-    selfUserName: selfUser?.name,
-    onConflict: setOfflineSnapshot,
-  });
 
   const comments = useComments({
     diagramId,
@@ -361,6 +349,7 @@ export default function BoardEditor({
         {/* Comments panel */}
         {commentsPanelOpen && (
           <CommentsPanel
+            readOnly={collab.stopped}
             threads={comments.threads}
             loadError={comments.loadError}
             onRetry={comments.refresh}
@@ -379,31 +368,7 @@ export default function BoardEditor({
         )}
       </div>
 
-      {/* Offline recovery dialog */}
-      {offlineSnapshot && (
-        <OfflineRecoveryDialog
-          snapshot={offlineSnapshot}
-          onKeepMine={(elements, appState) => {
-            if (collab.excalidrawApiRef.current) {
-              applyLocalScene(collab.excalidrawApiRef.current, {
-                elements,
-                appState: savedAppState(appState),
-              });
-            }
-            clearOfflineSnapshot();
-            setOfflineSnapshot(null);
-          }}
-          onKeepServer={() => {
-            clearOfflineSnapshot();
-            setOfflineSnapshot(null);
-          }}
-          onSaveAsSnapshot={() => {
-            clearOfflineSnapshot();
-            setOfflineSnapshot(null);
-          }}
-          onClose={() => setOfflineSnapshot(null)}
-        />
-      )}
+      {collab.canEdit && <OfflineRecoveryDialog recovery={collab.recovery} />}
     </div>
   );
 }

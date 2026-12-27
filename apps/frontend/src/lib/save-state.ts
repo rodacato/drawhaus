@@ -7,6 +7,7 @@ const SAVE_LABELS: Record<SaveState, string> = {
   saving: "Saving...",
   saved: "Saved",
   error: "Error",
+  "too-large": "Too large",
 };
 
 const SAVE_COLORS: Record<SaveState, string> = {
@@ -15,11 +16,12 @@ const SAVE_COLORS: Record<SaveState, string> = {
   saving: "bg-surface-raised/90 text-info ring-1 ring-info/30",
   saved: "bg-surface-raised/90 text-success ring-1 ring-success/30",
   error: "bg-surface-raised/90 text-error ring-1 ring-error/30",
+  "too-large": "bg-surface-raised/90 text-error ring-1 ring-error/30",
 };
 
 /** The scene and its images are saved apart, and the badge speaks for both. */
 export function withUploads(scene: SaveState, uploads: UploadState): SaveState {
-  if (uploads === "failing") return "error";
+  if (uploads === "failing" && scene !== "too-large") return "error";
   return uploads === "saving" && (scene === "idle" || scene === "saved") ? "saving" : scene;
 }
 

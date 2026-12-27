@@ -1,5 +1,6 @@
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 import { boardFilesApi, isFileId, type BoardAddress } from "@/api/board-files";
+import { isOtherPerson } from "@/api/client";
 import type { ExcalidrawApi } from "@/lib/excalidraw";
 
 export type Files = Record<string, BinaryFileData>;
@@ -23,10 +24,14 @@ function fileIdsOf(elements: readonly unknown[]): string[] {
   return [...new Set(ids)];
 }
 
+function statusOf(error: unknown): number | undefined {
+  return (error as { response?: { status?: number } }).response?.status;
+}
+
 /** The server will never take it, so there is no use in sending it again. */
 function isRefusal(error: unknown): boolean {
   if (error instanceof TypeError) return true;
-  const status = (error as { response?: { status?: number } }).response?.status;
+  const status = statusOf(error);
   return status !== undefined && status >= 400 && status < 500 && !WORTH_RETRYING.has(status);
 }
 
@@ -59,7 +64,11 @@ const askBeforeClosing = (event: BeforeUnloadEvent) => event.preventDefault();
  * content travels apart from it: once, because the content of an id never changes.
  */
 export class BoardFiles {
+  private static readonly busy = new Set<BoardFiles>();
+
   onRefused: (() => void) | undefined;
+  /** The server has the image, or will never take it. */
+  onSettled: ((id: string) => void) | undefined;
 
   private readonly settled = new Set<string>();
   private readonly uploads = new Map<string, "sending" | "waiting">();
@@ -67,6 +76,7 @@ export class BoardFiles {
   private readonly missingUntil = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
   private closed = false;
+  private stopped = false;
 
   constructor(private readonly board: BoardAddress) {}
 
@@ -85,6 +95,7 @@ export class BoardFiles {
    * closed, and until it ends the browser asks before it closes the page.
    */
   save(elements: readonly unknown[], files: Files): void {
+    if (this.stopped) return;
     const ids = fileIdsOf(elements);
     // The server may delete a file that left the board, so an undo sends it again.
     for (const id of this.settled) if (!ids.includes(id)) this.settled.delete(id);
@@ -92,6 +103,58 @@ export class BoardFiles {
       if (!files[id] || this.settled.has(id) || this.uploads.has(id)) continue;
       this.upload(id, files[id], 0);
     }
+  }
+
+  /** The images that the server does not have yet. */
+  notSent(elements: readonly unknown[], files: Files): Files {
+    const ids = fileIdsOf(elements).filter((id) => files[id] && !this.settled.has(id));
+    return Object.fromEntries(ids.map((id) => [id, files[id]]));
+  }
+
+  /** Those of `ids` that the server does not have either, as far as it can be known now. */
+  async missing(ids: readonly string[]): Promise<string[]> {
+    const answers = await Promise.all(
+      ids.map((id) =>
+        download(this.board, id).then(
+          () => null,
+          () => id,
+        ),
+      ),
+    );
+    return answers.filter((id) => id !== null);
+  }
+
+  private static busyOf(userId: string): BoardFiles[] {
+    return [...BoardFiles.busy].filter(({ board }) => "userId" in board && board.userId === userId);
+  }
+
+  /** The boards with images that are not on the server, also those that were closed. */
+  static unsentBoardsOf(userId: string): string[] {
+    return BoardFiles.busyOf(userId).flatMap(({ board }) =>
+      "diagramId" in board ? [board.diagramId] : [],
+    );
+  }
+
+  /** Waits for the images on their way, but not for those that already failed. */
+  static async sentAllOf(userId: string): Promise<void> {
+    await Promise.all(
+      BoardFiles.busyOf(userId).map(
+        (files) =>
+          new Promise<void>((resolve) => {
+            const check = () => {
+              if (files.getState() === "saving") return;
+              stopListening();
+              resolve();
+            };
+            const stopListening = files.subscribe(check);
+            check();
+          }),
+      ),
+    );
+  }
+
+  static stopAllOf(userId: string): void {
+    for (const files of BoardFiles.busyOf(userId)) files.stop();
   }
 
   /** Brings the images that the scene names and the editor does not have. */
@@ -114,21 +177,40 @@ export class BoardFiles {
     this.closed = true;
   }
 
+  /** The server takes nothing more from this page, so there is nothing to wait for. */
+  stop(): void {
+    this.stopped = true;
+    for (const id of [...this.uploads.keys()]) this.setUpload(id, null);
+  }
+
   private setUpload(id: string, state: "sending" | "waiting" | null): void {
     if (state) this.uploads.set(id, state);
     else this.uploads.delete(id);
-    if (this.uploads.size > 0) window.addEventListener("beforeunload", askBeforeClosing);
+    if (this.uploads.size > 0) BoardFiles.busy.add(this);
+    else BoardFiles.busy.delete(this);
+    if (BoardFiles.busy.size > 0) window.addEventListener("beforeunload", askBeforeClosing);
     else window.removeEventListener("beforeunload", askBeforeClosing);
     this.listeners.forEach((listener) => listener());
   }
 
   private async upload(id: string, file: BinaryFileData, attempt: number): Promise<void> {
+    if (this.stopped) return;
     this.setUpload(id, "sending");
     try {
       await send(this.board, id, file);
     } catch (error) {
-      const delay = RETRY_DELAYS_MS[attempt] ?? (this.closed ? undefined : LAST_DELAY_MS);
-      if (!isRefusal(error) && delay !== undefined) {
+      if (this.stopped) return;
+      if (isOtherPerson(error)) {
+        this.stop();
+        return;
+      }
+      // Who left the board and signed out has nobody to send it for.
+      if (this.closed && statusOf(error) === 401) {
+        this.setUpload(id, null);
+        return;
+      }
+      const delay = RETRY_DELAYS_MS[attempt] ?? LAST_DELAY_MS;
+      if (!isRefusal(error)) {
         this.setUpload(id, "waiting");
         setTimeout(() => this.upload(id, file, attempt + 1), delay);
         return;
@@ -137,6 +219,7 @@ export class BoardFiles {
     }
     this.settled.add(id);
     this.setUpload(id, null);
+    this.onSettled?.(id);
   }
 
   private async bring(api: ExcalidrawApi, id: string, attempt: number): Promise<void> {

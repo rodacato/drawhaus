@@ -3,6 +3,7 @@ import type {
   CommentChanged,
   RealtimeNotifier,
   RoleChanged,
+  SceneMerged,
   SceneReplaced,
   SnapshotCreated,
   SnapshotRestored,
@@ -11,6 +12,7 @@ import type {
 
 export class FakeRealtimeNotifier implements RealtimeNotifier {
   readonly scenesReplaced: SceneReplaced[] = [];
+  readonly scenesMerged: SceneMerged[] = [];
   readonly titlesChanged: TitleChanged[] = [];
   readonly snapshotsRestored: SnapshotRestored[] = [];
   readonly snapshotsCreated: SnapshotCreated[] = [];
@@ -23,6 +25,10 @@ export class FakeRealtimeNotifier implements RealtimeNotifier {
 
   sceneReplaced(event: SceneReplaced): void {
     this.scenesReplaced.push(event);
+  }
+
+  sceneMerged(event: SceneMerged): void {
+    this.scenesMerged.push(event);
   }
 
   titleChanged(event: TitleChanged): void {

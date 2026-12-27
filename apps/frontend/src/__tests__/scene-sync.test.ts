@@ -78,7 +78,7 @@ describe("SceneSync", () => {
     expect(sync.isStale(3)).toBe(false);
 
     sync.reset([], 4);
-    sync.forgetRevision();
+    sync.reset([], null);
 
     expect(sync.revision).toBeNull();
     expect(sync.isStale(3)).toBe(false);
@@ -95,6 +95,32 @@ describe("SceneSync", () => {
     sync.restoreUnsaved(mark);
 
     expect(sync.editedIds([el("a", 2), el("b", 1)])).toEqual(new Set(["a", "b"]));
+  });
+
+  test("until a save is confirmed its edits are still local ones", () => {
+    const sync = new SceneSync();
+    sync.reset([el("a", 1)]);
+    const scene = [el("a", 2)];
+    sync.takeChanges(scene);
+    const mark = sync.markSaved();
+
+    expect(sync.localEdits(scene)).toEqual(scene);
+    sync.settle(mark);
+    expect(sync.localEdits(scene)).toEqual([]);
+  });
+
+  test("a later save answers for the edits of the one before it", () => {
+    const sync = new SceneSync();
+    sync.reset([]);
+    sync.takeChanges([el("a", 1)]);
+    const first = sync.markSaved();
+    sync.takeChanges([el("a", 1), el("b", 1)]);
+    const second = sync.markSaved();
+
+    sync.settle(first);
+    sync.restoreUnsaved(second);
+
+    expect(sync.editedIds([])).toEqual(new Set(["a", "b"]));
   });
 
   test("a save that succeeded is not put back — nothing calls restoreUnsaved", () => {

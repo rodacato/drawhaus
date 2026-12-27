@@ -7,6 +7,8 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 
 type CommentsPanelProps = {
+  /** The page can no longer write, so the comments are only to read. */
+  readonly readOnly?: boolean;
   readonly threads: CommentThread[];
   readonly loadError: boolean;
   readonly onRetry: () => void;
@@ -43,6 +45,7 @@ function timeAgo(dateStr: string): string {
 }
 
 export function CommentsPanel({
+  readOnly = false,
   threads,
   loadError,
   onRetry,
@@ -230,6 +233,7 @@ export function CommentsPanel({
           rows={2}
           maxLength={5000}
           aria-label="New comment"
+          disabled={readOnly}
           placeholder="Add a comment..."
           value={newBody}
           onChange={(e) => setNewBody(e.target.value)}
@@ -238,7 +242,7 @@ export function CommentsPanel({
           <span />
           <button
             type="submit"
-            disabled={pending || !newBody.trim()}
+            disabled={readOnly || pending || !newBody.trim()}
             className="rounded-lg bg-primary px-4 py-1.5 text-xs font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50"
           >
             Post
@@ -305,7 +309,7 @@ export function CommentsPanel({
                   {!exists && <p className="mt-1 text-xs italic text-warning">Element removed</p>}
 
                   {/* Action buttons row */}
-                  <div className="mt-2 flex items-center gap-1">
+                  <fieldset disabled={readOnly} className="mt-2 flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -356,7 +360,7 @@ export function CommentsPanel({
                         />
                       </svg>
                     </button>
-                  </div>
+                  </fieldset>
                 </div>
               </div>
 
@@ -411,7 +415,7 @@ export function CommentsPanel({
                   <div className="mt-1 flex gap-2">
                     <button
                       type="submit"
-                      disabled={pending || !replyBody.trim()}
+                      disabled={readOnly || pending || !replyBody.trim()}
                       className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50"
                     >
                       Reply

@@ -149,4 +149,20 @@ describe("CommentsPanel", () => {
     await userEvent.click(screen.getByTitle(`Go to ${text}`));
     expect(props.onHighlightElement).toHaveBeenCalledWith("box");
   });
+
+  test("a page that cannot write any more only shows the comments", async () => {
+    const props = setup({ readOnly: true, threads: [makeThread({ elementId: "gone" })] });
+
+    await userEvent.type(screen.getByLabelText("New comment"), "Hello");
+    for (const name of ["Post", /Reply/, /Resolve/, /Delete/, /0/]) {
+      await userEvent.click(screen.getByRole("button", { name }));
+    }
+
+    expect(screen.getByText("Looks good")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    for (const write of [props.onCreateThread, props.onResolve, props.onToggleLike]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
 });

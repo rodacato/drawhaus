@@ -414,6 +414,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     repos.diagramRepo,
     repos.shareRepo,
     services.recentEdits,
+    services.realtimeNotifier,
   );
 
   // Drive

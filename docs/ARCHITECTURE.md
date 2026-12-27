@@ -404,7 +404,7 @@ Subsequent requests:
 | Scene updates | 50ms (100ms if >200 elements) | Adaptive throttling                 |
 | Cursors       | 30ms                          | Volatile — acceptable loss          |
 | Viewports     | 100ms                         | Volatile — acceptable loss          |
-| Save to DB    | 1200ms debounce               | REST fallback if socket disconnects |
+| Save to DB    | 1200ms debounce, 10s at most  | Merged over REST without the socket |
 | Comments      | 10 req/s                      | Standard rate limit                 |
 
 ---
@@ -515,18 +515,18 @@ yourdomain.com              api.yourdomain.com
 
 ## Security Summary
 
-| Concern          | Approach                                                            |
-| ---------------- | ------------------------------------------------------------------- |
-| Authentication   | Session cookies, HttpOnly, SameSite=Lax, 30-day TTL                 |
-| Password storage | bcrypt hashing                                                      |
-| CSRF             | Not needed — SameSite=Lax + CORS origin lock ([ADR-017])            |
-| Input validation | Zod schemas on all routes                                           |
-| Authorization    | RBAC with workspace roles + share link roles                        |
-| Secret storage   | AES-256-GCM encryption for integration secrets in DB                |
-| Rate limiting    | Per-bucket limits (auth: 5/15min, API: 100/15min, sockets: 30-60/s) |
-| Headers          | Helmet (CSP, HSTS, X-Frame-Options)                                 |
-| Error monitoring | Sentry (optional)                                                   |
-| Audit logging    | `audit-logger` service for admin-visible events                     |
+| Concern          | Approach                                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication   | Session cookies, HttpOnly, SameSite=Lax, 30-day TTL                                                                                                                               |
+| Password storage | bcrypt hashing                                                                                                                                                                    |
+| CSRF             | Not needed — SameSite=Lax + CORS origin lock ([ADR-017])                                                                                                                          |
+| Input validation | Zod schemas on all routes                                                                                                                                                         |
+| Authorization    | RBAC with workspace roles + share link roles                                                                                                                                      |
+| Secret storage   | AES-256-GCM encryption for integration secrets in DB                                                                                                                              |
+| Rate limiting    | Per minute and address: sign-in 5, API 60, board images 600. Per minute and person: scene saves with thumbnails 240, comments 120, both within 1200 per address. Sockets: 30-60/s |
+| Headers          | Helmet (CSP, HSTS, X-Frame-Options)                                                                                                                                               |
+| Error monitoring | Sentry (optional)                                                                                                                                                                 |
+| Audit logging    | `audit-logger` service for admin-visible events                                                                                                                                   |
 
 ---
 

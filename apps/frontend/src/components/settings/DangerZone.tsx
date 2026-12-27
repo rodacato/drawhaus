@@ -5,8 +5,12 @@ import { workspacesApi } from "@/api/workspaces";
 import { PasswordInput } from "@/components/PasswordInput";
 import { ui } from "@/lib/ui";
 import { getErrorMessage } from "@/lib/api-error";
+import { useAuth } from "@/contexts/AuthContext";
+import { BoardFiles } from "@/lib/board-files";
+import { forgetPerson } from "@/lib/unsaved-copy";
 
 export function DangerZone() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [password, setPassword] = useState("");
@@ -22,6 +26,10 @@ export function DangerZone() {
     setStatus(null);
     try {
       await authApi.deleteAccount(password);
+      if (user) {
+        forgetPerson(user.id);
+        BoardFiles.stopAllOf(user.id);
+      }
       navigate("/login");
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;

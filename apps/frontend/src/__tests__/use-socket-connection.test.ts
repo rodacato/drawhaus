@@ -19,13 +19,18 @@ vi.mock("../lib/services/socket", () => ({
 }));
 
 // Import AFTER the mock is registered
+import { connectionLabel } from "../components/ConnectionBadge";
+import { AxiosError, type AxiosAdapter } from "axios";
+import { api, sentBy } from "../api/client";
+import type { JoinMode } from "../lib/hooks/collaboration/types";
 import { useSocketConnection } from "../lib/hooks/collaboration/useSocketConnection";
 
-const authJoin = { type: "authenticated" as const, roomId: "room-1" };
+const authJoin = { type: "authenticated" as const, roomId: "room-1", userId: "me" };
 const guestJoin = { type: "guest" as const, shareToken: "tok-9", guestName: "Visitor" };
 
 describe("useSocketConnection", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     handshakeAuth = "not-created";
     nextSocket = createMockSocket({ id: "sock-1" });
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -62,15 +67,19 @@ describe("useSocketConnection", () => {
     });
   });
 
-  test("'connect_error' sets connectionState='error' and surfaces the message", () => {
+  test("a failed attempt is told in plain words while there will be another one", () => {
     const { result } = renderHook(() =>
       useSocketConnection({ diagramId: "d1", joinMode: authJoin }),
     );
-    act(() => {
-      triggerSocketEvent(nextSocket, "connect_error", { message: "no route" });
-    });
-    expect(result.current.connectionState).toBe("error");
-    expect(result.current.connectionError).toBe("no route");
+    const label = () =>
+      connectionLabel(result.current.connectionState, result.current.connectionError);
+
+    act(() => triggerSocketEvent(nextSocket, "connect_error", { message: "xhr poll error" }));
+    expect(label()).toBe("Connecting...");
+    act(() => triggerSocketEvent(nextSocket, "connect"));
+    act(() => triggerSocketEvent(nextSocket, "disconnect", "transport close"));
+    act(() => triggerSocketEvent(nextSocket, "connect_error", { message: "websocket error" }));
+    expect(label()).toBe("Reconnecting...");
   });
 
   test("a guest socket presents its share token at the handshake", () => {
@@ -101,16 +110,6 @@ describe("useSocketConnection", () => {
       expect(result.current.connectionError).toMatch(copy);
     },
   );
-
-  test("a transient connect_error on a socket still retrying keeps the transport message", () => {
-    const { result } = renderHook(() =>
-      useSocketConnection({ diagramId: "d1", joinMode: guestJoin }),
-    );
-    act(() => {
-      triggerSocketEvent(nextSocket, "connect_error", { message: "websocket error" });
-    });
-    expect(result.current.connectionError).toBe("websocket error");
-  });
 
   test("'disconnect' sets state to 'disconnected'", () => {
     const { result } = renderHook(() =>
@@ -177,10 +176,10 @@ describe("useSocketConnection", () => {
       useSocketConnection({ diagramId: "d1", joinMode: authJoin }),
     );
     act(() => {
-      triggerSocketEvent(nextSocket, "room-joined", { role: "editor", userId: "u-77" });
+      triggerSocketEvent(nextSocket, "room-joined", { role: "editor", userId: "me" });
     });
     expect(result.current.userRole).toBe("editor");
-    expect(result.current.selfUserId).toBe("u-77");
+    expect(result.current.selfUserId).toBe("me");
     expect(result.current.connectionError).toBeNull();
   });
 
@@ -228,7 +227,7 @@ describe("useSocketConnection", () => {
       useSocketConnection({ diagramId: "d1", joinMode: authJoin }),
     );
     act(() => {
-      triggerSocketEvent(nextSocket, "connect_error", { message: "no route" });
+      triggerSocketEvent(nextSocket, "room-error", { message: "Join failed" });
     });
     act(() => {
       simulateReconnect(nextSocket);
@@ -259,15 +258,62 @@ describe("useSocketConnection", () => {
     expect(nextSocket.emit).not.toHaveBeenCalled();
   });
 
-  test("manager 'reconnect_failed' sets error state with Spanish message", () => {
+  function setHidden(hidden: boolean) {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  test.each([
+    ["the network is back", () => window.dispatchEvent(new Event("online"))],
+    ["the tab is visible again", () => setHidden(false)],
+  ])("when %s it connects at once instead of waiting for the next attempt", (_, comeBack) => {
     const { result } = renderHook(() =>
       useSocketConnection({ diagramId: "d1", joinMode: authJoin }),
     );
-    act(() => {
-      triggerManagerEvent(nextSocket, "reconnect_failed");
-    });
-    expect(result.current.connectionState).toBe("error");
-    expect(result.current.connectionError).toMatch(/reconectar/i);
+    nextSocket.connected = false;
+    act(() => triggerSocketEvent(nextSocket, "disconnect", "transport close"));
+    act(comeBack);
+
+    expect(nextSocket.connect).toHaveBeenCalledTimes(1);
+    expect(result.current.connectionState).toBe("connecting");
+  });
+
+  test("it does not connect again while connected, hidden, or refused by the server", () => {
+    renderHook(() => useSocketConnection({ diagramId: "d1", joinMode: authJoin }));
+    act(() => void window.dispatchEvent(new Event("online")));
+    nextSocket.connected = false;
+    act(() => setHidden(true));
+    nextSocket.active = false;
+    act(() => setHidden(false));
+    act(() => void window.dispatchEvent(new Event("online")));
+
+    expect(nextSocket.connect).not.toHaveBeenCalled();
+  });
+
+  test("it is live only between the scene of the room and the next cut", () => {
+    const { result } = renderHook(() =>
+      useSocketConnection({ diagramId: "d1", joinMode: authJoin }),
+    );
+    act(() => triggerSocketEvent(nextSocket, "connect"));
+    expect(result.current.isLive()).toBe(false);
+    act(() => triggerSocketEvent(nextSocket, "scene-from-db", { elements: [] }));
+    expect(result.current.isLive()).toBe(true);
+    act(() => triggerSocketEvent(nextSocket, "disconnect", "transport close"));
+    act(() => triggerSocketEvent(nextSocket, "connect"));
+    expect(result.current.isLive()).toBe(false);
+  });
+
+  test("a save that holds the socket open is answered before it closes", async () => {
+    const { result, unmount } = renderHook(() =>
+      useSocketConnection({ diagramId: "d1", joinMode: guestJoin }),
+    );
+    const save = Promise.withResolvers<boolean>();
+    result.current.holdOpen(save.promise);
+    unmount();
+    expect(nextSocket.disconnect).not.toHaveBeenCalled();
+
+    save.resolve(true);
+    await waitFor(() => expect(nextSocket.disconnect).toHaveBeenCalledTimes(1));
   });
 
   test("disconnects the socket on unmount and clears the ref", () => {
@@ -303,5 +349,91 @@ describe("useSocketConnection", () => {
     nextSocket = createMockSocket({ id: "sock-2" });
     rerender({ id: "d2" });
     expect(first.disconnect).toHaveBeenCalled();
+  });
+
+  describe("a page that may not send anything more", () => {
+    const unauthorized: AxiosAdapter = async (config) => {
+      const response = { status: 401, statusText: "", headers: {}, config, data: {} };
+      throw new AxiosError("401", "ERR_BAD_REQUEST", config, null, response);
+    };
+    const open = (joinMode: JoinMode = authJoin) => {
+      const onStopped = vi.fn();
+      const hook = renderHook(() => useSocketConnection({ diagramId: "d1", joinMode, onStopped }));
+      act(() => triggerSocketEvent(nextSocket, "connect"));
+      return { ...hook, onStopped };
+    };
+
+    test.each([
+      ["scene-from-db", { elements: [], userId: "somebody-else" }],
+      ["room-joined", { role: "editor", userId: "somebody-else" }],
+    ])("stops when %s is for another person, and asks to reload", (event, payload) => {
+      const { result, onStopped } = open();
+      act(() => triggerSocketEvent(nextSocket, event, payload));
+
+      expect(result.current.stopped).toBe("other-person");
+      expect(result.current.isStopped()).toBe(true);
+      expect(result.current.isLive()).toBe(false);
+      expect(result.current.userRole).toBeNull();
+      expect(result.current.connectionError).toMatch(/Somebody else signed in.*Reload/);
+      expect(nextSocket.disconnect).toHaveBeenCalled();
+      expect(onStopped).toHaveBeenCalledTimes(1);
+      act(() => triggerSocketEvent(nextSocket, "disconnect", "io client disconnect"));
+      expect(result.current.connectionState).toBe("error");
+    });
+
+    test("goes on when the join is for the person who opened the page", () => {
+      const { result } = open();
+      act(() => triggerSocketEvent(nextSocket, "scene-from-db", { elements: [], userId: "me" }));
+      act(() => triggerSocketEvent(nextSocket, "room-joined", { role: "editor", userId: "me" }));
+      expect(result.current.stopped).toBeNull();
+      expect(result.current.isLive()).toBe(true);
+    });
+
+    test("stops when any request finds the session ended", async () => {
+      const { result } = open();
+      await act(() => api.get("/api/any", { adapter: unauthorized }).catch(() => {}));
+      expect(result.current.stopped).toBe("session-ended");
+      expect(result.current.connectionError).toMatch(/session ended/);
+    });
+
+    test.each([
+      ["me", "other-person"],
+      ["who-had-the-page-before", null],
+    ])("a refused write of %s leaves the board: %s", async (writer, expected) => {
+      const { result } = open();
+      const refused: AxiosAdapter = async (config) => {
+        const data = { ok: false, reason: "other-person" };
+        const response = { status: 409, statusText: "", headers: {}, config, data };
+        throw new AxiosError("409", "ERR_BAD_REQUEST", config, null, response);
+      };
+      const config = { adapter: refused, ...sentBy(writer) };
+      await act(() => api.post("/api/any", {}, config).catch(() => {}));
+      expect(result.current.stopped).toBe(expected);
+    });
+
+    test("tells a sign-out in another tab from a session that ended, whichever comes first", () => {
+      const { result } = open();
+      act(() => triggerSocketEvent(nextSocket, "access-revoked", { reason: "session-ended" }));
+      act(() => triggerSocketEvent(nextSocket, "disconnect", "io server disconnect"));
+      expect(result.current.stopped).toBe("session-ended");
+
+      const signOutOf = (id: string) =>
+        act(() => {
+          const key = `drawhaus_signed_out_${id}`;
+          window.dispatchEvent(new StorageEvent("storage", { key, newValue: "1" }));
+        });
+      signOutOf("somebody-else");
+      expect(result.current.stopped).toBe("session-ended");
+      signOutOf("me");
+      expect(result.current.stopped).toBe("signed-out");
+      expect(result.current.connectionError).toMatch(/logged out in another tab/);
+    });
+
+    test("a guest has no session that could end", async () => {
+      const { result } = open(guestJoin);
+      await act(() => api.get("/api/any", { adapter: unauthorized }).catch(() => {}));
+      act(() => triggerSocketEvent(nextSocket, "scene-from-db", { elements: [], userId: "x" }));
+      expect(result.current.stopped).toBeNull();
+    });
   });
 });

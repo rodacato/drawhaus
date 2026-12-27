@@ -17,7 +17,7 @@ const threadParams = z.object({ diagramId: z.uuid(), threadId: z.uuid() });
 const createSchema = z.object({
   elementId: z.string().min(1).max(200),
   body: z.string().trim().min(1).max(5000),
-  sceneId: z.uuid().optional(),
+  sceneId: z.uuid().nullish(),
 });
 
 const replySchema = z.object({

@@ -33,11 +33,22 @@ export class CreateSnapshotUseCase {
     private readonly diagrams: DiagramRepository,
   ) {}
 
-  async createManual(diagramId: string, userId: string, name?: string): Promise<DiagramSnapshot> {
+  /** Of the scene on the server, except for what `content` has instead. */
+  async createManual(
+    diagramId: string,
+    userId: string,
+    name?: string,
+    content: { elements?: unknown[]; appState?: Record<string, unknown> } = {},
+  ): Promise<DiagramSnapshot> {
     const role = await this.diagrams.findAccessRole(diagramId, userId);
     requireEditAccess(role);
 
-    const scene = await this.currentScene(diagramId);
+    const current = await this.currentScene(diagramId);
+    const scene = {
+      ...current,
+      elements: content.elements ?? current.elements,
+      appState: content.appState ?? current.appState,
+    };
 
     if (name) {
       const namedCount = await this.snapshots.countNamed(diagramId);

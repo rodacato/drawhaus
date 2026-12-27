@@ -7,6 +7,7 @@ import path from "node:path";
 import { createServer } from "node:http";
 import {
   authLimiter,
+  createBoardLimits,
   filesLimiter,
   generalLimiter,
   healthLimiter,
@@ -169,6 +170,7 @@ app.use(
   maintenanceGate,
   createBoardFileRoutes({ get: useCases.getBoardFile, save: useCases.saveBoardFile }, requireAuth),
 );
+app.use("/api/diagrams", createBoardLimits(requireAuth));
 app.use("/api", generalLimiter, maintenanceGate);
 
 app.use(
@@ -210,6 +212,7 @@ app.use(
       list: useCases.listDiagrams,
       search: useCases.searchDiagrams,
       update: useCases.updateDiagram,
+      saveScene: useCases.saveScene,
       updateThumbnail: useCases.updateThumbnail,
       delete: useCases.deleteDiagram,
       toggleStar: useCases.toggleStar,

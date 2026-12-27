@@ -3,8 +3,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
-vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ logout: vi.fn() }) }));
-
 import { SettingsPanel } from "@/components/board-sidebar/SettingsPanel";
 
 const prefs = {
@@ -20,6 +18,7 @@ function renderPanel(onChange = vi.fn()) {
       <SettingsPanel
         userEmail="ana@example.com"
         onDashboardClick={vi.fn()}
+        onLogout={vi.fn()}
         canvasPrefs={prefs as never}
         onCanvasPrefsChange={onChange}
       />

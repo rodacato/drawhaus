@@ -1,7 +1,7 @@
-import { api } from "./client";
+import { api, sentBy } from "./client";
 
 /** Members reach the images of a board by its id, and guests by their share link. */
-export type BoardAddress = { diagramId: string } | { shareToken: string };
+export type BoardAddress = { diagramId: string; userId?: string } | { shareToken: string };
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 const FILE_ID = /^[\w-]{1,64}$/;
@@ -38,7 +38,10 @@ export const boardFilesApi = {
   put: async (board: BoardAddress, fileId: string, image: Blob): Promise<void> => {
     if (!isImageType(image.type)) throw new TypeError("Not an image");
     await api.put(urlOf(board, fileId), image, {
-      headers: { "Content-Type": image.type },
+      headers: {
+        "Content-Type": image.type,
+        ...("userId" in board ? sentBy(board.userId).headers : {}),
+      },
       timeout: UPLOAD_TIMEOUT_MS,
     });
   },

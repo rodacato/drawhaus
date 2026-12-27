@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import { ToggleSwitch } from "@/components/ToggleSwitch";
 import { ui } from "@/lib/ui";
@@ -21,6 +20,7 @@ const BG_PRESETS = [
 type Props = {
   readonly userEmail: string;
   readonly onDashboardClick: () => void;
+  readonly onLogout: () => void;
   readonly canvasPrefs: CanvasPrefs;
   readonly onCanvasPrefsChange: (patch: Partial<CanvasPrefs>) => void;
 };
@@ -28,10 +28,10 @@ type Props = {
 export function SettingsPanel({
   userEmail,
   onDashboardClick,
+  onLogout,
   canvasPrefs,
   onCanvasPrefsChange,
 }: Props) {
-  const { logout } = useAuth();
   const { gridModeEnabled, gridSize, viewBackgroundColor, objectsSnapModeEnabled } = canvasPrefs;
 
   return (
@@ -167,7 +167,7 @@ export function SettingsPanel({
         </Link>
         <div className="border-t border-border pt-2">
           <button
-            onClick={() => logout()}
+            onClick={onLogout}
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-error transition hover:bg-error/10"
             type="button"
           >
