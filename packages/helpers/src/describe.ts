@@ -1,3 +1,5 @@
+import { areOfOtherImports, converterId, MAX_ID } from "./converter-ids.js";
+import { findParticipants, type Participant } from "./participants.js";
 import { quoteText } from "./quote.js";
 import { MAX_ELEMENTS } from "./validator.js";
 
@@ -13,6 +15,7 @@ interface Shape {
   kind?: string;
   parent?: Shape;
   guessedText?: boolean;
+  isParticipant?: boolean;
 }
 
 interface Label {
@@ -62,8 +65,10 @@ const CARDINALITIES = new Set([
 // Anyone who can edit a board decides what it holds, so the work and the text have a limit.
 const MAX_TEXT = 500;
 const MAX_REFERENCE = 60;
-const MAX_ID = 200;
 const MAX_LIFELINES = 200;
+/** What the Mermaid converter calls a message, and the box with its number. */
+const MESSAGE_ID = /^arrow(?:[:~]|$)/;
+const NUMBER_ID = /^rectangle:\d+(?:~\d+)?$/;
 const NEAR = 30;
 const NEAR_LINE = 12;
 const SLACK = 4;
@@ -77,6 +82,8 @@ export interface BoardDescription {
   looseTextsOf(elementId: string): readonly string[];
   /** Ids of the lines and arrows that were taken as connected to a shape. */
   linksOf(elementId: string): readonly string[];
+  /** The participants of a sequence diagram. The text shows each one once. */
+  participants: readonly Participant[];
 }
 
 /** The description of `describeBoard`, alone. */
@@ -98,11 +105,20 @@ export function describeBoard(
     (el) => el && !el.isDeleted && typeof el.type === "string",
   );
   const live = all.slice(0, MAX_ELEMENTS);
-  let shapes = live.filter((el) => SHAPES.has(String(el.type))).map((el) => toShape(el, kinds));
+  const participants = findParticipants(live);
+  // Every part of a participant, except the shape that stands for it.
+  const participantOf = new Map<string, string>();
+  for (const { id, figures, lifeline, markIds } of participants) {
+    const parts = figures.flatMap((figure) => [...figure.partIds, figure.textId ?? id]);
+    for (const part of [...parts, lifeline.id, ...markIds]) participantOf.set(part, id);
+    participantOf.delete(id);
+  }
+  const apart = live.filter((el) => !participantOf.has(idOf(el)));
+  let shapes = apart.filter((el) => SHAPES.has(String(el.type))).map((el) => toShape(el, kinds));
   nest(shapes);
 
-  const linear = live.filter((el) => el.type === "arrow" || el.type === "line");
-  const texts = live.filter((el) => el.type === "text" && textOf(el));
+  const linear = apart.filter((el) => el.type === "arrow" || el.type === "line");
+  const texts = apart.filter((el) => el.type === "text" && textOf(el));
   const byId = new Map(shapes.map((shape) => [shape.id, shape]));
   // An arrow can also start at a text that has no box.
   const standalone = new Map(
@@ -117,7 +133,16 @@ export function describeBoard(
   const loose: RawElement[] = [];
   const looseTexts = new Map<string, string[]>();
   // A comment can point at a text, but it is about the shape or the arrow that shows it.
-  const ownerOf = new Map<string, string>();
+  const ownerOf = new Map(participantOf);
+  const elementOf = new Map(all.map((el) => [idOf(el), el]));
+  for (const { id, figures } of participants) {
+    const shape = byId.get(id);
+    if (!shape) continue;
+    shape.isParticipant = true;
+    const name = elementOf.get(figures[0].textId ?? "");
+    if (name && textOf(name)) shape.texts.push(textOf(name));
+    if (name && !name.containerId) addTo(looseTexts, id, idOf(name));
+  }
   const linearIds = new Set(linear.map((el) => el.id));
   for (const text of texts) {
     const owner = byId.get(text.containerId as string);
@@ -148,13 +173,17 @@ export function describeBoard(
   const asNodes = [...standalone.values()].filter((shape) => attached.has(shape.id));
   for (const shape of asNodes) byId.set(shape.id, shape);
 
-  const lifelines = findLifelines(linear, shapes);
+  const known = participants.flatMap(({ id, lifeline }): Lifeline[] => {
+    const owner = byId.get(id);
+    return owner ? [{ id: lifeline.id, line: [lifeline.from, lifeline.to], owner }] : [];
+  });
+  const lifelines = [...known, ...findLifelines(linear, shapes)];
   const links: Link[] = [];
   const places = splitByContent(shapes);
   let [looseArrows, looseLines] = [0, 0];
   for (const el of linear) {
     const label = labels.get(el.id);
-    const link = toLink(el, byId, places, lifelines, label);
+    const link = toLink(el, byId, places, { known, all: lifelines }, label);
     if (typeof link === "object") {
       links.push(link);
       continue;
@@ -165,7 +194,7 @@ export function describeBoard(
   }
 
   // The other lines of a sequence diagram are frames and lifelines.
-  const isSequence = links.some((link) => link.viaLifeline);
+  const isSequence = known.length > 0 || links.some((link) => link.viaLifeline);
   const shown = isSequence ? links.filter((link) => !link.isLine) : links;
 
   const { text, names } = write([...shapes, ...asNodes], shown, free, {
@@ -182,7 +211,6 @@ export function describeBoard(
   }
   for (const { id, owner } of lifelines) addTo(linksOf, owner.id, id);
 
-  const elementOf = new Map(all.map((el) => [idOf(el), el]));
   const nameOf = (id: string): string => {
     // The title of a group has its own text, so this can take two steps.
     const inner = ownerOf.get(id) ?? id;
@@ -199,6 +227,7 @@ export function describeBoard(
     nameOf,
     looseTextsOf: (id) => looseTexts.get(id) ?? [],
     linksOf: (id) => linksOf.get(id) ?? [],
+    participants,
   };
 }
 
@@ -311,7 +340,7 @@ function toLink(
   el: RawElement,
   byId: Map<string, Shape>,
   places: Places,
-  lifelines: Lifeline[],
+  lifelines: { known: Lifeline[]; all: Lifeline[] },
   label: Label | undefined,
 ): Link | "divider" | "loose" {
   const [first, last] = endsOf(el);
@@ -322,9 +351,23 @@ function toLink(
     const bound = boundTo && byId.get(boundTo);
     if (bound) return bound;
     guessed = true;
-    const touched = shapeAt(point, places, 0);
+    const lifelineAt = (lines: Lifeline[], at: Point) =>
+      nearest(lines, ({ line }) => distanceToSegment(at, line), NEAR_LINE);
+    const at = shapeAt(point, places, 0);
+    // The number of a message is over the line where the message starts.
+    const isNumber = at && NUMBER_ID.test(converterId(at.id));
+    // In a sequence diagram, a shape with the whole message in it is the color behind it.
+    const other = point === first ? last : first;
+    const isBehind = at && lifelines.known.length > 0 && distance(other, at.box) === 0;
+    const isMessage = lifelines.known.length > 0 && MESSAGE_ID.test(converterId(idOf(el)));
+    const touched = isNumber || isBehind || isMessage ? undefined : at;
     if (touched) return touched;
-    const lifeline = nearest(lifelines, ({ line }) => distanceToSegment(point, line), NEAR_LINE);
+    const from = isNumber ? centerOf(at.box) : point;
+    const known = isMessage
+      ? lifelines.known.filter(({ id }) => !areOfOtherImports(id, idOf(el)))
+      : lifelines.known;
+    const lifeline = lifelineAt(known, from) ?? lifelineAt(lifelines.all, point);
+    if (!lifeline && at) return at;
     if (!lifeline) return shapeAt(point, places, NEAR);
     viaLifeline = true;
     return lifeline.item.owner;
@@ -393,6 +436,7 @@ function write(
 
   const shapeLines = shapes.map((shape) => {
     const facts: string[] = [shape.type];
+    if (shape.isParticipant) facts.push("participant");
     if (shape.kind) facts.push(shape.kind);
     if (parents.has(shape)) facts.push("holds other shapes");
     if (shape.parent) facts.push(`inside ${name(shape.parent)}`);
@@ -460,6 +504,10 @@ function boxOf(el: RawElement): Box {
     width: Math.abs(width),
     height: Math.abs(height),
   };
+}
+
+function centerOf({ x, y, width, height }: Box): Point {
+  return [x + width / 2, y + height / 2];
 }
 
 function pointOf(el: RawElement, point: unknown): Point {

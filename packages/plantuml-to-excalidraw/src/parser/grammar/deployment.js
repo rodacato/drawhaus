@@ -256,16 +256,24 @@ function peg$parse(input, options) {
     const relations = [];
     const nodeMap = new Map();
 
-    function ensureNode(name) {
+    function ensureNode(name, isComponent) {
       if (!nodeMap.has(name)) {
-        const n = { kind: "node", name, label: null, children: [] };
+        const n = { kind: "node", name, label: null, children: [], implicit: true };
         nodeMap.set(name, n);
         nodes.push(n);
       }
+      const known = nodeMap.get(name);
+      if (known.implicit && isComponent) known.isComponent = true;
+    }
+    function addRelation({ relation, bracketed }) {
+      ensureNode(relation.left, bracketed.left);
+      ensureNode(relation.right, bracketed.right);
+      relations.push(relation);
     }
 
     function registerNested(node) {
-      nodeMap.set(node.name, node);
+      const known = nodeMap.get(node.name);
+      if (!known || (known.implicit && !node.implicit)) nodeMap.set(node.name, node);
       for (const child of node.children) {
         registerNested(child);
       }
@@ -274,27 +282,30 @@ function peg$parse(input, options) {
     for (const el of elements) {
       if (!el) continue;
       if (el.type === "node") {
-        if (!nodeMap.has(el.value.name)) {
+        const known = nodeMap.get(el.value.name);
+        if (!known || known.implicit) {
           nodeMap.set(el.value.name, el.value);
-          nodes.push(el.value);
+          // A relation outside of the containers can have named it before.
+          const place = nodes.indexOf(known);
+          nodes.splice(place < 0 ? nodes.length : place, place < 0 ? 0 : 1, el.value);
           // Register nested children so relations can find them
           for (const child of el.value.children) {
             registerNested(child);
           }
         } else {
           // Merge children into existing node
-          const existing = nodeMap.get(el.value.name);
+          const existing = known;
           if (el.value.children.length > 0 && existing.children.length === 0) {
-            existing.children = el.value.children;
             existing.kind = el.value.kind;
           }
+          existing.children = [...existing.children, ...el.value.children];
+          el.value.children.forEach(registerNested);
           if (el.value.label) existing.label = el.value.label;
         }
       } else if (el.type === "relation") {
-        ensureNode(el.value.left);
-        ensureNode(el.value.right);
-        relations.push(el.value);
+        addRelation(el.value);
       }
+      if (el.relations) el.relations.forEach(addRelation);
     }
 
     return { type: "deployment", nodes, relations };
@@ -308,7 +319,8 @@ function peg$parse(input, options) {
   function peg$f5(kind, label, name, body) {
     return {
       type: "node",
-      value: { kind, name, label, children: body }
+      relations: body.relations,
+      value: { kind, name, label, children: body.children }
     };
   }
   function peg$f6(kind, label, name) {
@@ -320,7 +332,8 @@ function peg$parse(input, options) {
   function peg$f7(kind, name, body) {
     return {
       type: "node",
-      value: { kind, name, label: null, children: body }
+      relations: body.relations,
+      value: { kind, name, label: null, children: body.children }
     };
   }
   function peg$f8(kind, name) {
@@ -348,41 +361,58 @@ function peg$parse(input, options) {
   function peg$f25(elements) {
     const parsed = elements.map(e => e[0]);
     const children = [];
+    const relations = [];
+    const declared = new Set(parsed.filter((el) => el && el.type === "node").map((el) => el.value.name));
+    const named = new Map();
+    function nameChild(name, isComponent) {
+      if (declared.has(name)) return;
+      const child = named.get(name) ?? { kind: "node", name, label: null, children: [], implicit: true };
+      if (isComponent) child.isComponent = true;
+      named.set(name, child);
+    }
     for (const el of parsed) {
       if (!el) continue;
       if (el.type === "node") {
         children.push(el.value);
+        if (el.relations) relations.push(...el.relations);
+      } else if (el.type === "relation") {
+        const { relation, bracketed } = el.value;
+        nameChild(relation.left, bracketed.left);
+        nameChild(relation.right, bracketed.right);
+        relations.push(el.value);
       }
     }
-    return children;
+    return { children: [...children, ...named.values()], relations };
   }
   function peg$f26() {    return null;  }
-  function peg$f27() {    return null;  }
-  function peg$f28(left, arrow, right, label) {
+  function peg$f27(left, arrow, right, label) {
     return {
       type: "relation",
       value: {
-        left,
-        right,
-        relationType: arrow,
-        label: label || null
+        relation: {
+          left: left.name,
+          right: right.name,
+          relationType: arrow,
+          label: label || null
+        },
+        bracketed: { left: left.isComponent, right: right.isComponent }
       }
     };
   }
-  function peg$f29(name) {    return name.trim();  }
-  function peg$f30(name) {    return name;  }
+  function peg$f28(name) {    return { name: name.trim(), isComponent: true };  }
+  function peg$f29(name) {    return { name, isComponent: false };  }
+  function peg$f30() {    return "dependency";  }
   function peg$f31() {    return "dependency";  }
-  function peg$f32() {    return "dependency";  }
+  function peg$f32() {    return "directed";  }
   function peg$f33() {    return "directed";  }
   function peg$f34() {    return "directed";  }
   function peg$f35() {    return "directed";  }
-  function peg$f36() {    return "directed";  }
-  function peg$f37() {    return "association";  }
-  function peg$f38() {    return "dependency";  }
+  function peg$f36() {    return "association";  }
+  function peg$f37() {    return "dependency";  }
+  function peg$f38() {    return "association";  }
   function peg$f39() {    return "association";  }
-  function peg$f40() {    return "association";  }
-  function peg$f41(label) {    return label.trim();  }
-  function peg$f42(text) {    return text;  }
+  function peg$f40(label) {    return label.trim();  }
+  function peg$f41(text) {    return text;  }
   let peg$currPos = options.peg$currPos | 0;
   let peg$savedPos = peg$currPos;
   const peg$posDetailsCache = [{ line: 1, column: 1 }];
@@ -1665,13 +1695,7 @@ function peg$parse(input, options) {
     }
     s0 = s1;
     if (s0 === peg$FAILED) {
-      s0 = peg$currPos;
-      s1 = peg$parseRelation();
-      if (s1 !== peg$FAILED) {
-        peg$savedPos = s0;
-        s1 = peg$f27();
-      }
-      s0 = s1;
+      s0 = peg$parseRelation();
       if (s0 === peg$FAILED) {
         s0 = peg$parseNodeDecl();
       }
@@ -1697,7 +1721,7 @@ function peg$parse(input, options) {
             s6 = null;
           }
           peg$savedPos = s0;
-          s0 = peg$f28(s1, s3, s5, s6);
+          s0 = peg$f27(s1, s3, s5, s6);
         } else {
           peg$currPos = s0;
           s0 = peg$FAILED;
@@ -1757,7 +1781,7 @@ function peg$parse(input, options) {
         }
         if (s3 !== peg$FAILED) {
           peg$savedPos = s0;
-          s0 = peg$f29(s2);
+          s0 = peg$f28(s2);
         } else {
           peg$currPos = s0;
           s0 = peg$FAILED;
@@ -1775,7 +1799,7 @@ function peg$parse(input, options) {
       s1 = peg$parseIdentifier();
       if (s1 !== peg$FAILED) {
         peg$savedPos = s0;
-        s1 = peg$f30(s1);
+        s1 = peg$f29(s1);
       }
       s0 = s1;
     }
@@ -1796,7 +1820,7 @@ function peg$parse(input, options) {
     }
     if (s1 !== peg$FAILED) {
       peg$savedPos = s0;
-      s1 = peg$f31();
+      s1 = peg$f30();
     }
     s0 = s1;
     if (s0 === peg$FAILED) {
@@ -1810,7 +1834,7 @@ function peg$parse(input, options) {
       }
       if (s1 !== peg$FAILED) {
         peg$savedPos = s0;
-        s1 = peg$f32();
+        s1 = peg$f31();
       }
       s0 = s1;
       if (s0 === peg$FAILED) {
@@ -1824,7 +1848,7 @@ function peg$parse(input, options) {
         }
         if (s1 !== peg$FAILED) {
           peg$savedPos = s0;
-          s1 = peg$f33();
+          s1 = peg$f32();
         }
         s0 = s1;
         if (s0 === peg$FAILED) {
@@ -1838,7 +1862,7 @@ function peg$parse(input, options) {
           }
           if (s1 !== peg$FAILED) {
             peg$savedPos = s0;
-            s1 = peg$f34();
+            s1 = peg$f33();
           }
           s0 = s1;
           if (s0 === peg$FAILED) {
@@ -1852,7 +1876,7 @@ function peg$parse(input, options) {
             }
             if (s1 !== peg$FAILED) {
               peg$savedPos = s0;
-              s1 = peg$f35();
+              s1 = peg$f34();
             }
             s0 = s1;
             if (s0 === peg$FAILED) {
@@ -1866,7 +1890,7 @@ function peg$parse(input, options) {
               }
               if (s1 !== peg$FAILED) {
                 peg$savedPos = s0;
-                s1 = peg$f36();
+                s1 = peg$f35();
               }
               s0 = s1;
               if (s0 === peg$FAILED) {
@@ -1880,7 +1904,7 @@ function peg$parse(input, options) {
                 }
                 if (s1 !== peg$FAILED) {
                   peg$savedPos = s0;
-                  s1 = peg$f37();
+                  s1 = peg$f36();
                 }
                 s0 = s1;
                 if (s0 === peg$FAILED) {
@@ -1894,7 +1918,7 @@ function peg$parse(input, options) {
                   }
                   if (s1 !== peg$FAILED) {
                     peg$savedPos = s0;
-                    s1 = peg$f38();
+                    s1 = peg$f37();
                   }
                   s0 = s1;
                   if (s0 === peg$FAILED) {
@@ -1908,7 +1932,7 @@ function peg$parse(input, options) {
                     }
                     if (s1 !== peg$FAILED) {
                       peg$savedPos = s0;
-                      s1 = peg$f39();
+                      s1 = peg$f38();
                     }
                     s0 = s1;
                     if (s0 === peg$FAILED) {
@@ -1922,7 +1946,7 @@ function peg$parse(input, options) {
                       }
                       if (s1 !== peg$FAILED) {
                         peg$savedPos = s0;
-                        s1 = peg$f40();
+                        s1 = peg$f39();
                       }
                       s0 = s1;
                     }
@@ -1975,7 +1999,7 @@ function peg$parse(input, options) {
       }
       if (s4 !== peg$FAILED) {
         peg$savedPos = s0;
-        s0 = peg$f41(s4);
+        s0 = peg$f40(s4);
       } else {
         peg$currPos = s0;
         s0 = peg$FAILED;
@@ -2023,7 +2047,7 @@ function peg$parse(input, options) {
       }
       if (s3 !== peg$FAILED) {
         peg$savedPos = s0;
-        s0 = peg$f42(s2);
+        s0 = peg$f41(s2);
       } else {
         peg$currPos = s0;
         s0 = peg$FAILED;

@@ -1,6 +1,14 @@
+import "./dom.js";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { describeElements, expandLabels, validateElements } from "@drawhaus/helpers";
+import {
+  converterId,
+  describeElements,
+  expandLabels,
+  skeletonsToElements,
+  validateElements,
+} from "@drawhaus/helpers";
+import { parseMermaidToExcalidraw, withImportIds } from "../index.js";
 import {
   editElements,
   graphToElements,
@@ -540,4 +548,450 @@ describe("editElements", () => {
     });
     assert.ok(performance.now() - started < 2000, `${performance.now() - started} ms`);
   });
+});
+
+const chat = [
+  "sequenceDiagram",
+  "  autonumber",
+  "  participant A as Alice",
+  "  actor B as Bob",
+  "  participant C",
+  "  A->>+B: hi",
+  "  B-->>-A: yo",
+  "  B->>B: think",
+  "  A->>C: other",
+].join("\n");
+const drawn = async (code: string) => (await mermaidToElements(code)) as El[];
+const textsOf = (elements: El[]) =>
+  elements.filter((el) => el.type === "text").map((el) => el.text);
+
+describe("editElements on a sequence diagram", () => {
+  for (const id of ["B", "Bob", "B-top-0", "B-bottom-0", "B-bottom-5"]) {
+    it(`removes the whole participant when it is asked by ${id}`, async () => {
+      const { elements, done } = edit(await drawn(chat), { remove: [id] });
+
+      assert.deepEqual(textsOf(elements).sort(), ["4", "Alice", "Alice", "C", "C", "other"]);
+      assert.deepEqual(
+        elements.filter((el) => ["line", "arrow"].includes(el.type)).map((el) => el.type),
+        ["line", "line", "arrow"],
+      );
+      assert.ok(!elements.some((el) => el.type === "ellipse" || el.width === 10));
+      assert.equal(done.filter((line) => /^Removed "Bob" \[B-top-0\]$/.test(line)).length, 1);
+      assert.equal(done.length, 4, done.join("\n"));
+    });
+  }
+
+  it("removes a participant once when both of its boxes are asked", async () => {
+    const { done, elements } = edit(await drawn(chat), { remove: ["C-top", "C-bottom"] });
+
+    assert.deepEqual(done, [
+      'Removed "C" [C-top]',
+      'Removed the connection "Alice" [A-top] -> "C" [C-top], because it was attached',
+    ]);
+    assert.ok(!elements.some((el) => String(el.id).startsWith("C-")));
+  });
+
+  it("renames both boxes of a participant, or both names of an actor", async () => {
+    const change = [
+      { id: "A-bottom", label: "Alice the very first customer of the shop" },
+      { id: "B", label: "Robert" },
+    ];
+    const { get, elements, done } = edit(await drawn(chat), { change });
+
+    for (const side of ["top", "bottom"]) {
+      const [shape, text] = [get(`A-${side}`), get(`A-${side}:label`)];
+      assert.equal(text.originalText, change[0].label);
+      assert.ok(text.width <= shape.width && text.height <= shape.height);
+      assert.equal(get(`B-${side}-5`).text, "Robert");
+    }
+    const { x, width } = get("A-top");
+    const lifeline = elements.find((el) => {
+      return el.type === "line" && el.height > 200 && el.x > x && el.x < x + width;
+    })!;
+    assert.ok(lifeline.y >= get("A-top").y + get("A-top").height);
+    assert.ok(lifeline.y + lifeline.height <= get("A-bottom").y);
+    assert.deepEqual(done, ['Changed "Alice" [A-top]', 'Changed "Bob" [B-top-0]']);
+  });
+
+  it("never grows a name over the first or the last message", async () => {
+    const long = "A very very long participant name that needs many lines to fit in the box of it";
+    for (const code of [
+      "sequenceDiagram\n A->>B: hi\n B->>C: go",
+      "sequenceDiagram\n actor A\n actor B\n A->>B: hi\n B->>A: go",
+      "sequenceDiagram\n box Team\n participant A\n participant B\n end\n A->>B: hi\n B->>A: go",
+    ]) {
+      const before = await drawn(code);
+      let after: El[];
+      try {
+        after = edit(before, { change: [{ id: "B", label: long }] }).elements;
+      } catch (error) {
+        assert.match(String(error), /no room for that text/);
+        continue;
+      }
+      const messages = after.filter((el) => el.type === "arrow");
+      const parts = after.filter((el) => /^B-(top|bottom)/.test(el.id) && el.type !== "line");
+      for (const { y, id } of messages) {
+        for (const part of parts) {
+          assert.ok(y < part.y || y > part.y + part.height, `${part.id} is over ${id}`);
+        }
+      }
+      const others = after.filter((el) => /^[AC]-(top|bottom)$/.test(el.id));
+      for (const part of parts) assert.ok(others.every((other) => !overlap(part, other)));
+    }
+  });
+
+  it("refuses a name that has no room above nor below", async () => {
+    const before = await drawn("sequenceDiagram\n A->>B: hi");
+    const label = Array.from({ length: 40 }, () => "a long name").join("\n");
+    const ceiling = rect("ceiling", -500, -200, 2000, 100);
+
+    assert.throws(
+      () => edit([...before, ceiling], { change: [{ id: "B", label }] }),
+      /no room for that text/,
+    );
+  });
+
+  it("does not take the box of a person over a lifeline for the participant", async () => {
+    const before = await drawn("sequenceDiagram\n A->>B: hi\n B->>A: go");
+    const line = before.find((el) => el.id === "line")!;
+    const box = rect("mine", line.x - 15, line.y + 100, 30, 30);
+    const arrow = {
+      id: "to-mine",
+      type: "arrow",
+      x: line.x + 400,
+      y: line.y + 115,
+      points: [
+        [0, 0],
+        [-388, 0],
+      ],
+    };
+    const from = rect("from", line.x + 400, line.y + 90, 80, 50);
+    const board = [...before, box, from, arrow];
+
+    assert.match(describeElements(board), /\[from\] -> \(no text\) \[mine\]/);
+    const { elements } = edit(board, { remove: ["A"] });
+    for (const id of ["mine", "from", "to-mine"]) {
+      assert.ok(
+        elements.some((el) => el.id === id),
+        id,
+      );
+    }
+  });
+
+  it("connects a participant by its id in the code", async () => {
+    const { done, get } = edit(await drawn(chat), {
+      nodes: [{ id: "db", label: "DB" }],
+      edges: [{ from: "C", to: "db" }],
+    });
+
+    assert.deepEqual(done, ["Added [db]", "Connected [C-top->db]"]);
+    assert.equal(get("C-top->db").startBinding.elementId, "C-top");
+  });
+
+  it("removes a participant whose box was moved, and one that ends before the others", async () => {
+    const moved = (await drawn(chat)).map((el) =>
+      el.id === "C-top" ? { ...el, x: el.x + 200, y: el.y - 100 } : el,
+    );
+    const code =
+      "sequenceDiagram\n A->>B: a\n create participant T\n B->>T: b\n destroy T\n T-xB: c";
+    const ended = edit(await drawn(code), { remove: ["T"] });
+
+    assert.ok(!edit(moved, { remove: ["C"] }).elements.some((el) => /^C-/.test(el.id)));
+    assert.deepEqual(textsOf(ended.elements).sort(), ["A", "A", "B", "B", "a"]);
+    assert.equal(ended.elements.filter((el) => el.type === "line").length, 2);
+  });
+
+  it("asks for the id when two participants have the same name", async () => {
+    const twins = await drawn(
+      "sequenceDiagram\n participant A as Same\n participant B as Same\n A->>B: x",
+    );
+
+    assert.throws(() => edit(twins, { remove: ["Same"] }), /"A-top", "B-top"/);
+  });
+
+  it("does not join two boxes of another diagram because of their ids", async () => {
+    const boxes = [rect("api-top", 0, 0), rect("api-bottom", 0, 300)];
+    const { elements } = edit(boxes, { remove: ["api-top"] });
+
+    assert.deepEqual(
+      elements.map((el) => el.id),
+      ["api-bottom"],
+    );
+  });
+
+  for (const [name, creator] of [
+    ["the first participant", "A"],
+    ["the one beside it", "C"],
+  ]) {
+    it(`gives a longer name to a participant that a message of ${name} creates`, async () => {
+      const code = `sequenceDiagram\n participant A\n participant C\n create participant B\n ${creator}->>B: Hello\n B-->>A: ok`;
+      const before = await drawn(code);
+      const label = "Billing service of the shop with a long name";
+      const { get } = edit(before, { change: [{ id: "B", label }] });
+      const [shape, message, text] = ["B-top", "arrow:Hello", "arrow:Hello:label"].map(get);
+
+      assert.equal(get("B-top:label").originalText, label);
+      assert.ok(Math.abs(message.x + message.points.at(-1)[0] - shape.x) <= 3);
+      assert.ok(message.points.at(-1)[0] >= 30);
+      assert.ok(!overlap(text, shape));
+      assert.ok(Math.abs(text.x + text.width / 2 - message.x - message.width / 2) < 3);
+    });
+  }
+});
+
+describe("editElements on classes and entities", () => {
+  const relations = 'classDiagram\n Animal "1" --> "0..*" Leg : has\n Animal "1" --> "2" Eye';
+  const rename = "Customer account profile record history";
+
+  for (const [remove, left] of [
+    ["Leg", ["1", "2", "Animal", "Eye"]],
+    ["arrow:has", ["1", "2", "Animal", "Eye", "Leg"]],
+    ["Animal", ["Eye", "Leg"]],
+  ] as const) {
+    it(`removes the multiplicities of the relations that go with ${remove}`, async () => {
+      const { elements } = edit(await drawn(relations), { remove: [remove] });
+      assert.deepEqual(textsOf(elements).sort(), left);
+    });
+  }
+
+  it("keeps a note of a person that is near the end of a relation", async () => {
+    const board = await drawn(relations);
+    const { x, y } = board.find((el) => el.text === "0..*")!;
+    const { elements } = edit([...board, words("n", "ask Ana", x, y)], { remove: ["Leg"] });
+
+    assert.ok(elements.some((el) => el.id === "n"));
+  });
+
+  for (const [name, code, id] of [
+    ["an entity", "erDiagram\n USER {\n string name\n string email\n }", "entity-USER"],
+    ["a class", "classDiagram\n class Animal {\n +String name\n +eat()\n }", "Animal"],
+  ]) {
+    it(`makes ${name} wider for a longer name`, async () => {
+      const before = await drawn(code);
+      const { get, elements } = edit(before, { change: [{ id, label: rename }] });
+      const [shape, title, divider] = [get(id), get(`${id}:label`), get(`${id}/line`)];
+
+      assert.equal(title.text, rename);
+      assert.ok(title.y + title.height <= divider.y);
+      assert.ok(title.x >= shape.x && title.x + title.width <= shape.x + shape.width);
+      assert.deepEqual([divider.x, divider.width], [shape.x, shape.width]);
+      const row = (all: El[]) => all.find((el) => String(el.id).startsWith(`${id}/text:`))!;
+      const old = before.find((el) => el.id === id)!;
+      assert.ok(Math.abs(row(elements).x - shape.x - (row(before).x - old.x)) < 0.01);
+    });
+  }
+
+  it("moves the rows down when there is no room at the sides, and the relations follow", async () => {
+    const code =
+      'classDiagram\n class Animal {\n +String name\n +eat()\n }\n Animal "1" --> "0..*" Leg : has';
+    const before = await drawn(code);
+    const shape = before.find((el) => el.id === "Animal")!;
+    const walls = [
+      rect("w", shape.x - 40, shape.y, 30, 120),
+      rect("e", shape.x + shape.width + 10, shape.y, 30, 120),
+    ];
+    const { get, elements } = edit([...before, ...walls], {
+      change: [{ id: "Animal", label: "Customer account profile" }],
+    });
+
+    const [title, after] = [get("Animal:label"), get("Animal")];
+    assert.equal(after.width, shape.width);
+    assert.ok(title.text.includes("\n") && title.height > 25);
+    assert.ok(title.y + title.height <= get("Animal/line").y);
+    const rows = elements.filter((el) => /^Animal\/(text|line)/.test(el.id));
+    for (const row of rows) assert.ok(row.y + row.height <= after.y + after.height, row.id);
+    const [arrow, one] = [get("arrow:has"), get("text:1")];
+    assert.ok(Math.abs(arrow.y - after.y - after.height) < 3, "the relation starts at the box");
+    assert.ok(one.y >= after.y + after.height, "the multiplicity is not covered");
+  });
+
+  it("keeps the loose names of two boxes when the arrow between them is removed", () => {
+    const boxes = [rect("a", 0, 0), rect("b", 200, 0)];
+    const names = [words("text:1", "1", 85, 20), words("text:2", "2", 205, 20)];
+    const arrow = {
+      id: "ab",
+      type: "arrow",
+      x: 100,
+      y: 30,
+      points: [
+        [0, 0],
+        [100, 0],
+      ],
+      startBinding: { elementId: "a" },
+      endBinding: { elementId: "b" },
+    };
+    const { elements } = edit([...boxes, ...names, arrow], { remove: ["ab"] });
+
+    assert.deepEqual(textsOf(elements), ["1", "2"]);
+  });
+
+  it("leaves a number that a person wrote near an arrow, and says so", async () => {
+    const flow = await drawn("flowchart LR\n A --> B");
+    const arrow = flow.find((el) => el.type === "arrow")!;
+    const near = [
+      words("Vb3kq0", "3", arrow.x + 4, arrow.y + 6),
+      words("Zx81mm", "N", arrow.x + arrow.width / 2, arrow.y - 30),
+    ];
+    const { elements, done } = edit([...flow, ...near], { remove: ["B"] });
+
+    assert.deepEqual(textsOf(elements).sort(), ["3", "A", "N"]);
+    assert.match(done.join("\n"), /Left .*only near/);
+  });
+
+  it("does not put the label of an arrow over a box that grows", async () => {
+    const before = await drawn("flowchart LR\n A[Hi] -->|a long label here| B[Bye]");
+    const label = "one\ntwo words\nthree more words\nand a last line of words";
+    const { elements } = edit(before, { change: [{ id: "A", label }] });
+
+    const text = elements.find((el) => el.text?.startsWith("a long"))!;
+    for (const id of ["A", "B"]) {
+      assert.ok(
+        !overlap(
+          text,
+          elements.find((el) => el.id === id)!,
+        ),
+        `the label is over ${id}`,
+      );
+    }
+  });
+
+  it("moves the loop and the texts of a relation to itself when a class gets wider", async () => {
+    const before = await drawn('classDiagram\n class N {\n +a\n }\n N "1" --> "2" N : owns');
+    const { get, elements } = edit(before, { change: [{ id: "N", label: rename }] });
+
+    const right = get("N").x + get("N").width;
+    const loop = elements.find((el) => el.type === "arrow")!;
+    assert.ok(Math.abs(loop.x - right) < 6);
+    for (const text of elements.filter((el) => String(el.id).startsWith("text:"))) {
+      assert.ok(text.x >= right, `${text.id} is outside`);
+    }
+    assert.deepEqual(textsOf(edit(before, { remove: ["N"] }).elements), []);
+  });
+
+  it("changes the name of an interface, not its kind", async () => {
+    const code = "classDiagram\n class Shape {\n <<interface>>\n +area()\n }";
+    const { elements } = edit(await drawn(code), { change: [{ id: "Shape", label: rename }] });
+
+    assert.deepEqual(textsOf(elements).sort(), ["+area()", rename, "«interface»"]);
+  });
+});
+
+describe("editElements on a diagram that a person imported", () => {
+  const relations = 'classDiagram\n Animal "1" --> "0..*" Leg : has\n Animal "1" --> "2" Eye';
+  const imported = async (code: string) =>
+    skeletonsToElements(withImportIds(await parseMermaidToExcalidraw(code))) as El[];
+  const idOf = (elements: El[], name: string) =>
+    String(elements.find((el) => converterId(el.id) === name)!.id);
+
+  it("gives new ids each time, and the ends and groups stay in their own copy", async () => {
+    const copies = [await imported(relations), await imported(relations)];
+    const all = copies.flat();
+    assert.equal(new Set(all.map((el) => el.id)).size, all.length);
+
+    const [first, second] = copies.map((copy) => new Set(copy.flatMap((el) => el.groupIds ?? [])));
+    assert.ok(first.size > 0 && ![...first].some((group) => second.has(group)));
+    for (const copy of copies) {
+      const ids = new Set(copy.map((el) => el.id));
+      const arrows = copy.filter((el) => el.type === "arrow");
+      assert.equal(arrows.length, 2);
+      for (const { startBinding, endBinding } of arrows) {
+        assert.ok(ids.has(startBinding.elementId) && ids.has(endBinding.elementId));
+      }
+    }
+  });
+
+  it("lists each participant once, and edits both of its boxes", async () => {
+    const before = await imported(chat);
+    const text = describeElements(before);
+    assert.equal(text.match(/, participant$/gm)?.length, 3, text);
+
+    const { elements } = edit(before, { remove: ["B"], change: [{ id: "A", label: "Robert" }] });
+    assert.deepEqual(textsOf(elements).sort(), ["4", "C", "C", "Robert", "Robert", "other"]);
+  });
+
+  it("asks which one when the same diagram is on the board twice", async () => {
+    const [one, two] = [await imported(chat), await imported(chat)];
+    const id = idOf(one, "B-top-0");
+
+    for (const name of ["B", "Bob"]) {
+      assert.throws(
+        () => edit([...one, ...two], { remove: [name] }),
+        (error: Error) => [id, idOf(two, "B-top-0")].every((each) => error.message.includes(each)),
+      );
+    }
+    const { elements } = edit([...one, ...two], { remove: [id] });
+    assert.equal(textsOf(elements).filter((text) => text === "Bob").length, 2);
+    assert.ok(two.every((el) => elements.some((other) => other.id === el.id)));
+  });
+
+  it("leaves the relations of the other copy when one is over the other", async () => {
+    const [one, two] = [await imported(relations), await imported(relations)];
+    const { elements } = edit([...one, ...two], { remove: [idOf(one, "Leg")] });
+
+    assert.ok(two.every((el) => elements.some((other) => other.id === el.id)));
+    assert.equal(textsOf(elements).filter((text) => text === "0..*").length, 1);
+  });
+
+  it("removes the multiplicities with their relation, and keeps the words of a person", async () => {
+    const before = await imported(relations);
+    const { x, y } = before.find((el) => el.text === "0..*")!;
+    const { elements } = edit([...before, words("n", "ask Ana", x, y)], {
+      remove: [idOf(before, "Leg")],
+    });
+
+    assert.deepEqual(textsOf(elements).sort(), ["1", "2", "Animal", "Eye", "ask Ana"]);
+  });
+});
+
+describe("ids of a long text", () => {
+  const long = "a very long message ".repeat(20).trim();
+  const chat = `sequenceDiagram\n A->>B: ${long} one\n B->>A: ${long} two`;
+  const idsOf = (all: { id?: string }[]) => all.map((el) => String(el.id));
+
+  it("stay below what comments and edits accept, unique and the same each time", async () => {
+    const [first, again] = [await drawn(chat), await drawn(chat)];
+    const ids = idsOf(first);
+
+    assert.ok(
+      ids.every((id) => id.length <= 200),
+      "from an agent",
+    );
+    assert.equal(new Set(ids).size, ids.length);
+    assert.deepEqual(idsOf(again), ids);
+    const arrow = ids.find((id) => id.startsWith("arrow:a very long") && !id.endsWith(":label"))!;
+    const { elements } = edit(first, { remove: [arrow] });
+    assert.ok(!elements.some((el) => el.id === arrow));
+
+    const imported = idsOf(withImportIds(await parseMermaidToExcalidraw(chat)));
+    assert.ok(
+      imported.every((id) => id.length <= 200),
+      "from an import",
+    );
+    assert.equal(new Set(imported).size, imported.length);
+  });
+
+  it("do not change up to the limit", async () => {
+    const text = "x".repeat(200 - "arrow:".length);
+    const ids = idsOf(await drawn(`sequenceDiagram\n A->>B: ${text}\n B->>A: ${text}y`));
+
+    assert.ok(ids.includes(`arrow:${text}`));
+    assert.ok(!ids.includes(`arrow:${text}y`));
+  });
+
+  for (const length of [150, 193, 197, 250]) {
+    it(`keep the two boxes of a participant together with a name of ${length} letters`, async () => {
+      const name = "n".repeat(length);
+      const code = `sequenceDiagram\n participant ${name} as Ana\n ${name}->>B: hi`;
+      for (const board of [
+        await drawn(code),
+        skeletonsToElements(withImportIds(await parseMermaidToExcalidraw(code))) as El[],
+      ]) {
+        const text = describeElements(board);
+        assert.equal(text.match(/, participant$/gm)?.length, 2, text);
+        assert.ok(!text.includes("id too long"));
+        const { elements } = edit(board, { change: [{ id: "Ana", label: "Eva" }] });
+        assert.equal(textsOf(elements).filter((one) => one === "Eva").length, 2);
+      }
+    });
+  }
 });

@@ -1,5 +1,5 @@
 import { DiagramCodeError } from "../convert.js";
-import { isLinear, isShape, quoteId, type Board } from "./board.js";
+import { endsOf, isLinear, isShape, quoteId, type Board } from "./board.js";
 import {
   boxOf,
   centerOf,
@@ -14,7 +14,7 @@ import {
   type El,
   type Point,
 } from "./geometry.js";
-import { setBox } from "./resize.js";
+import { reattached, setBox } from "./resize.js";
 
 type Size = { width: number; height: number };
 export type Flow = "LR" | "TB";
@@ -75,9 +75,80 @@ export function placeNear(
   );
 }
 
-/** Whether a shape can take this box without covering something that it does not cover now. */
-export function fits(board: Board, el: El, box: Box): boolean {
-  return freeSpace(board, chainOf(board, el).slice(1), box, 0, el)(box);
+/**
+ * Whether a shape can take this box without covering something that it does not cover now. The
+ * texts of its arrows can move along with it, when there is room for them where they go.
+ */
+export function fits(
+  board: Board,
+  el: El,
+  box: Box,
+  own: ReadonlySet<string> = new Set(),
+): boolean {
+  const id = String(el.id);
+  const moved = textsMovedBy(board, el, box);
+  if (!moved) return false;
+  const moving = new Set([...own, ...moved.map(({ text }) => String(text.id))]);
+  if (!freeSpace(board, chainOf(board, el).slice(1), box, 0, el, moving)(box)) return false;
+  return moved.every(({ text, to }, i) => {
+    if (overlaps(to, box) || moved.some((other, j) => j > i && overlaps(to, other.to)))
+      return false;
+    return !board.all().some((other) => {
+      if (isLinear(other) || other.id === id || moving.has(String(other.id))) return false;
+      const isOver = (at: Box) => overlaps(grow(at, -2), boxOf(other));
+      return isOver(to) && !isOver(boxOf(text));
+    });
+  });
+}
+
+/** Where the texts of its arrows go when a shape takes a box. Nothing when an arrow has no place left. */
+function textsMovedBy(board: Board, el: El, box: Box): { text: El; to: Box }[] | undefined {
+  const moved: { text: El; to: Box }[] = [];
+  for (const arrow of board.all()) {
+    if (!isLinear(arrow) || !endsOf(arrow).includes(el.id)) continue;
+    const result = reattached(board, arrow, String(el.id), boxOf(el), box);
+    if (result === "covered") return undefined;
+    if (result?.isLoop && coversAny(board, el, arrow, result.points)) return undefined;
+    for (const { text, dx, dy } of result?.texts ?? []) {
+      const { x, y, width, height } = boxOf(text);
+      moved.push({ text, to: { x: x + dx, y: y + dy, width, height } });
+    }
+  }
+  return moved;
+}
+
+/** Whether a loop that moves goes through a shape that it did not go through. */
+function coversAny(board: Board, el: El, arrow: El, points: Point[]): boolean {
+  const [now, before] = [
+    points.slice(1).map((point, i): [Point, Point] => [points[i], point]),
+    segmentsOf(arrow),
+  ];
+  return board.all().some((other) => {
+    if (!isShape(other) || other.id === el.id) return false;
+    const goesThrough = (lines: [Point, Point][]) =>
+      lines.some((line) => crosses(line, boxOf(other)));
+    return goesThrough(now) && !goesThrough(before);
+  });
+}
+
+/** The first box that a shape can take, and rather one that no arrow of others goes through. */
+export function firstFit<T extends { box: Box }>(
+  board: Board,
+  el: El,
+  options: T[],
+): T | undefined {
+  const possible = options.filter(({ box }) => fits(board, el, box));
+  const current = boxOf(el);
+  const linesBut = (isOwn: (other: El) => boolean) =>
+    board.all().flatMap((other) => (isLinear(other) && !isOwn(other) ? segmentsOf(other) : []));
+  const lines = linesBut((other) => endsOf(other).includes(el.id));
+  const isClear = ({ box }: T) =>
+    !lines.some((line) => crosses(line, box) && !crosses(line, current)) &&
+    (textsMovedBy(board, el, box) ?? []).every(({ text, to }) => {
+      const others = linesBut((other) => other.id === text.containerId);
+      return !others.some((line) => crosses(line, to) && !crosses(line, boxOf(text)));
+    });
+  return possible.find(isClear) ?? possible[0];
 }
 
 /** Makes these groups, from the closest one out, large enough for what was put in them. */
@@ -185,8 +256,9 @@ function freeSpace(
   area: Box,
   margin: number,
   own?: El,
+  moving: ReadonlySet<string> = new Set(),
 ): (box: Box) => boolean {
-  const ignored = new Set([...chain, own].map((el) => el?.id));
+  const ignored = new Set<unknown>([...chain.map((el) => el.id), own?.id, ...moving]);
   const current = own && boxOf(own);
   const boxes: Box[] = [];
   const segments: [Point, Point][] = [];

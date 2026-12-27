@@ -2,11 +2,13 @@ import type { ExcalidrawElementSkeleton } from "../types.js";
 import type {
   ComponentDiagramAST,
   ComponentContainer,
+  ComponentNode,
   ComponentRelationType,
 } from "../parser/types.js";
 import type { DiagramTheme } from "../theme/types.js";
 import { createRect, createText, createArrow, createEllipse } from "../elements.js";
-import { layoutGraph, buildArrowPoints, type LayoutNode, type LayoutEdge } from "@drawhaus/helpers";
+import { layoutGraph, type Box, type LayoutNode } from "@drawhaus/helpers";
+import { arrangeContainers, bundleRelations, relationPaths } from "./containers.js";
 
 // ── Layout constants ────────────────────────────────────────────
 
@@ -16,9 +18,8 @@ const PADDING_X = 20;
 const PADDING_Y = 12;
 const MIN_WIDTH = 130;
 const MIN_HEIGHT = 36;
-const CONTAINER_PADDING = 40;
-const CONTAINER_HEADER_HEIGHT = 28;
 const INTERFACE_SIZE = 20;
+const EMPTY_CONTAINER_HEIGHT = 60;
 
 // ── Public API ──────────────────────────────────────────────────
 
@@ -28,98 +29,133 @@ export function mapComponentDiagram(
 ): ExcalidrawElementSkeleton[] {
   const skeletons: ExcalidrawElementSkeleton[] = [];
 
-  // Build a map of component name → container name
-  const componentContainerMap = new Map<string, string>();
-  for (const container of ast.containers) {
-    mapComponentsToContainer(container, container.name, componentContainerMap);
+  // An interface with the name of a component gets an id that no name can have.
+  const components = new Map(ast.components.map((c) => [keyOf(c), c]));
+  const interfaces = new Set(ast.interfaces.map(keyOf));
+  const isShared = (name: string) => {
+    const component = components.get(name);
+    return interfaces.has(name) && component && (!component.implicit || component.isComponent);
+  };
+  const idOfInterface = (name: string) => (isShared(name) ? `"]()${name}` : name);
+  const relations = ast.relations.map((relation) => {
+    const { left, right, interfaceEnds = [] } = relation;
+    return {
+      ...relation,
+      left: interfaceEnds.includes("left") ? idOfInterface(left) : left,
+      right: interfaceEnds.includes("right") ? idOfInterface(right) : right,
+    };
+  });
+
+  // What the layout places: components and interfaces, by the name that relations use
+  const items = new Map<string, { name: string; isInterface: boolean }>();
+  for (const [key, { name }] of components) items.set(key, { name, isInterface: false });
+  for (const one of ast.interfaces) {
+    const id = idOfInterface(keyOf(one));
+    if (!items.get(id)?.isInterface) items.set(id, { name: one.name, isInterface: true });
+  }
+  // A name that is only in a relation, without brackets, can be the one of a container.
+  for (const container of ast.containers.flatMap(withNested)) {
+    const name = keyOf(container);
+    const component = components.get(name);
+    if (component?.implicit && !component.isComponent && !interfaces.has(name)) items.delete(name);
   }
 
-  // Collect all node names for layout (components + interfaces)
-  const allNames = new Set<string>();
-  for (const c of ast.components) {
-    allNames.add(c.alias ?? c.name);
-  }
-  for (const iface of ast.interfaces) {
-    allNames.add(iface.alias ?? iface.name);
-  }
-  for (const r of ast.relations) {
-    allNames.add(r.left);
-    allNames.add(r.right);
-  }
+  const first = new Set<unknown>([...ast.components, ...ast.interfaces]);
+  const containers = arrangeContainers<ComponentContainer>(
+    ast.containers,
+    {
+      keyOf,
+      nestedOf: (container) => container.childContainers,
+      childrenOf: (container) => [
+        ...ownChildren(container).map((child) => ({
+          name: keyOf(child),
+          implicit: child.implicit,
+          isRepeated: !first.has(child) || Boolean(items.get(keyOf(child))?.isInterface),
+        })),
+        ...container.interfaces.map((child) => ({
+          name: idOfInterface(keyOf(child)),
+          isRepeated: !first.has(child),
+        })),
+      ],
+    },
+    new Set(items.keys()),
+  );
 
   // Measure nodes
   const nodeDimensions = new Map<string, { width: number; height: number }>();
-  const componentNameMap = buildComponentNameMap(ast);
-
-  for (const name of allNames) {
-    const isInterface = ast.interfaces.some((i) => (i.alias ?? i.name) === name);
-    if (isInterface) {
-      nodeDimensions.set(name, {
-        width: INTERFACE_SIZE,
-        height: INTERFACE_SIZE,
-      });
-    } else {
-      const displayName = componentNameMap.get(name) ?? name;
-      const width = Math.max(displayName.length * CHAR_WIDTH + PADDING_X * 2, MIN_WIDTH);
-      nodeDimensions.set(name, { width, height: MIN_HEIGHT });
-    }
+  for (const [id, { name, isInterface }] of items) {
+    const width = name.length * CHAR_WIDTH;
+    nodeDimensions.set(
+      id,
+      isInterface
+        ? { width: Math.max(width, INTERFACE_SIZE), height: INTERFACE_SIZE + LINE_HEIGHT }
+        : { width: Math.max(width + PADDING_X * 2, MIN_WIDTH), height: MIN_HEIGHT },
+    );
   }
 
   // Build layout graph
-  const layoutNodes: LayoutNode[] = [...allNames].map((id) => ({
+  const layoutNodes: LayoutNode[] = [...items.keys()].map((id) => ({
     id,
     ...nodeDimensions.get(id)!,
   }));
+  for (const { id, item } of containers.empty) {
+    const width = Math.max(titleOf(item).length * CHAR_WIDTH + PADDING_X * 2, MIN_WIDTH);
+    layoutNodes.push({ id, width, height: EMPTY_CONTAINER_HEIGHT });
+  }
 
-  const layoutEdges: LayoutEdge[] = ast.relations.map((r, i) => ({
-    source: r.left,
-    target: r.right,
-    id: `rel_${i}`,
-  }));
+  const bundles = bundleRelations(relations, containers);
+  const edges = bundles.flatMap(({ edge }) => edge ?? []);
 
-  const layout = layoutGraph(layoutNodes, layoutEdges, "TB", 60, 80);
+  const layout = layoutGraph(layoutNodes, edges, "TB", 60, 80, containers.parents);
+
+  const elementIds = new Map<string, string>();
+  const boxes = new Map<string, Box>(layout.nodes);
 
   // Render containers first (as background rectangles)
-  for (const container of ast.containers) {
-    const containerEls = renderContainer(container, layout, componentContainerMap, theme);
-    skeletons.push(...containerEls);
+  for (const container of containers.all) {
+    const box = layout.nodes.get(container.id)!;
+    const els = renderContainer(container.item, box, theme);
+    skeletons.push(...els);
+    const key = keyOf(container.item);
+    if (containers.byName.get(key) === container) {
+      boxes.set(key, box);
+      elementIds.set(key, els[0].id!);
+    }
   }
 
   // Render each component/interface
-  const elementIds = new Map<string, string>();
 
-  for (const name of allNames) {
-    const pos = layout.nodes.get(name);
+  for (const [id, { name, isInterface }] of items) {
+    const pos = layout.nodes.get(id);
     if (!pos) continue;
 
-    const isInterface = ast.interfaces.some((i) => (i.alias ?? i.name) === name);
-
     if (isInterface) {
+      const x = pos.x + (pos.width - INTERFACE_SIZE) / 2;
       const el = createEllipse({
-        x: pos.x,
+        x,
         y: pos.y,
         width: INTERFACE_SIZE,
         height: INTERFACE_SIZE,
         backgroundColor: theme.componentInterface.fill,
         strokeColor: theme.componentInterface.stroke,
       });
-      elementIds.set(name, el.id!);
+      elementIds.set(id, el.id!);
+      // An arrow from below ends under the name, not in it.
+      boxes.set(id, { x, y: pos.y, width: INTERFACE_SIZE, height: pos.height });
       skeletons.push(el);
 
-      const displayName = ast.interfaces.find((i) => (i.alias ?? i.name) === name)?.name ?? name;
       skeletons.push(
         createText({
-          x: pos.x + INTERFACE_SIZE / 2,
+          x: x + INTERFACE_SIZE / 2,
           y: pos.y + INTERFACE_SIZE + 4,
-          text: displayName,
+          text: name,
           fontSize: theme.memberText.fontSize,
           color: theme.memberText.color,
           textAlign: "center",
         }),
       );
     } else {
-      const displayName = componentNameMap.get(name) ?? name;
-      const dim = nodeDimensions.get(name)!;
+      const dim = nodeDimensions.get(id)!;
 
       const rect = createRect({
         x: pos.x,
@@ -131,14 +167,14 @@ export function mapComponentDiagram(
         strokeStyle: theme.component.strokeStyle,
         roundness: 4,
       });
-      elementIds.set(name, rect.id!);
+      elementIds.set(id, rect.id!);
       skeletons.push(rect);
 
       skeletons.push(
         createText({
           x: pos.x + dim.width / 2,
           y: pos.y + PADDING_Y,
-          text: displayName,
+          text: name,
           fontSize: theme.headerText.fontSize,
           color: theme.headerText.color,
           textAlign: "center",
@@ -148,14 +184,11 @@ export function mapComponentDiagram(
   }
 
   // Render relations
-  for (let i = 0; i < ast.relations.length; i++) {
-    const rel = ast.relations[i];
-    const sourcePos = layout.nodes.get(rel.left);
-    const targetPos = layout.nodes.get(rel.right);
-    if (!sourcePos || !targetPos) continue;
-
-    const edgePoints = layout.edges.get(`rel_${i}`);
-    const points = buildArrowPoints(sourcePos, targetPos, edgePoints?.points);
+  const paths = relationPaths(relations, bundles, containers, layout, boxes);
+  for (let i = 0; i < relations.length; i++) {
+    const rel = relations[i];
+    const points = paths[i];
+    if (points.length === 0) continue;
 
     const { strokeStyle, isDependency } = getArrowStyle(rel.relationType);
     const arrowTheme = isDependency ? theme.dependencyArrow : theme.arrow;
@@ -181,43 +214,10 @@ export function mapComponentDiagram(
 
 function renderContainer(
   container: ComponentContainer,
-  layout: ReturnType<typeof layoutGraph>,
-  componentContainerMap: Map<string, string>,
+  { x, y, width, height }: Box,
   theme: DiagramTheme,
 ): ExcalidrawElementSkeleton[] {
   const skeletons: ExcalidrawElementSkeleton[] = [];
-
-  // Find bounding box of all children in this container
-  const childNames: string[] = [];
-  collectChildNames(container, childNames);
-
-  if (childNames.length === 0) return skeletons;
-
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -Infinity,
-    maxY = -Infinity;
-
-  for (const name of childNames) {
-    const pos = layout.nodes.get(name);
-    if (!pos) continue;
-    minX = Math.min(minX, pos.x);
-    minY = Math.min(minY, pos.y);
-    maxX = Math.max(maxX, pos.x + pos.width);
-    maxY = Math.max(maxY, pos.y + pos.height);
-  }
-
-  if (minX === Infinity) return skeletons;
-
-  // Extra padding for parent containers that nest other containers
-  const nestingDepth = getContainerDepth(container);
-  const extraPadding = nestingDepth > 1 ? (nestingDepth - 1) * CONTAINER_PADDING : 0;
-  const pad = CONTAINER_PADDING + extraPadding;
-
-  const x = minX - pad;
-  const y = minY - pad - CONTAINER_HEADER_HEIGHT;
-  const width = maxX - minX + pad * 2;
-  const height = maxY - minY + pad * 2 + CONTAINER_HEADER_HEIGHT;
 
   // Container rectangle
   skeletons.push(
@@ -233,62 +233,38 @@ function renderContainer(
   );
 
   // Container label with kind prefix
-  const kindLabel = container.kind === "rectangle" ? "" : `«${container.kind}» `;
   skeletons.push(
     createText({
       x: x + PADDING_X,
       y: y + 6,
-      text: `${kindLabel}${container.name}`,
+      text: titleOf(container),
       fontSize: theme.stereotypeText.fontSize,
       color: theme.stereotypeText.color,
       textAlign: "left",
     }),
   );
 
-  // Render nested child containers
-  for (const child of container.childContainers) {
-    skeletons.push(...renderContainer(child, layout, componentContainerMap, theme));
-  }
-
   return skeletons;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────
 
-function mapComponentsToContainer(
-  container: ComponentContainer,
-  containerName: string,
-  map: Map<string, string>,
-): void {
-  for (const child of container.children) {
-    map.set(child.alias ?? child.name, containerName);
-  }
-  for (const child of container.childContainers) {
-    mapComponentsToContainer(child, child.name, map);
-  }
+function keyOf({ alias, name }: { alias: string | null; name: string }): string {
+  return alias ?? name;
 }
 
-function getContainerDepth(container: ComponentContainer): number {
-  if (container.childContainers.length === 0) return 1;
-  return 1 + Math.max(...container.childContainers.map(getContainerDepth));
+function withNested(container: ComponentContainer): ComponentContainer[] {
+  return [container, ...container.childContainers.flatMap(withNested)];
 }
 
-function collectChildNames(container: ComponentContainer, names: string[]): void {
-  for (const child of container.children) {
-    names.push(child.alias ?? child.name);
-  }
-  for (const child of container.childContainers) {
-    collectChildNames(child, names);
-  }
+/** The parser also lists in a container what is in the ones that it holds. */
+function ownChildren({ children, childContainers }: ComponentContainer): ComponentNode[] {
+  const nested = new Set(childContainers.flatMap((one) => one.children));
+  return children.filter((child) => !nested.has(child));
 }
 
-function buildComponentNameMap(ast: ComponentDiagramAST): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const c of ast.components) {
-    const key = c.alias ?? c.name;
-    map.set(key, c.name);
-  }
-  return map;
+function titleOf({ kind, name }: ComponentContainer): string {
+  return kind === "rectangle" ? name : `«${kind}» ${name}`;
 }
 
 function getArrowStyle(relationType: ComponentRelationType): {

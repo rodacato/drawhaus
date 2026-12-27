@@ -1,4 +1,10 @@
-import { expandLabels, MAX_ELEMENTS, shownId } from "@drawhaus/helpers";
+import {
+  converterId,
+  expandLabels,
+  areOfOtherImports,
+  MAX_ELEMENTS,
+  shownId,
+} from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import { colorOf, type NodeKind } from "../kinds.js";
 import {
@@ -25,8 +31,10 @@ import {
   type Point,
 } from "./geometry.js";
 import { chainOf, flowOf, growGroups, placeNear, type Anchor, type Flow } from "./placement.js";
+import { participantOf, renameParticipant, resolveId } from "./participants.js";
 import { pathOf, setBox } from "./resize.js";
 import { FONT_SIZE, MAX_LINE, sizeFor, widthOf } from "./size.js";
+import { isConverted } from "./terminals.js";
 import { setText } from "./text.js";
 
 export interface NewNode {
@@ -60,6 +68,7 @@ export interface EditedBoard {
 
 const MAX_LISTED = 50;
 const MAX_BENDS = 200;
+const NUMBER_ID = /^rectangle:\d+(?:~\d+)?$/;
 const BENDS = [0, 60, -60, 120, -120, 200, -200, 300, -300, 400, -400];
 
 /**
@@ -67,18 +76,30 @@ const BENDS = [0, 60, -60, 120, -120, 200, -200, 300, -300, 400, -400];
  * drew by hand. Removes first, then changes, and adds last.
  */
 export function editElements(elements: readonly unknown[], changes: BoardChanges): EditedBoard {
-  const { remove = [], change = [], nodes = [], edges = [] } = changes;
+  const { nodes = [] } = changes;
   const board = new Board(elements);
+  const added = new Set(nodes.map(({ id }) => id));
+  const resolve = (id: string) => (added.has(id) ? id : resolveId(board, id));
+  const remove = (changes.remove ?? []).map((id) => resolveId(board, id));
+  const change = (changes.change ?? []).map((one) => ({ ...one, id: resolveId(board, one.id) }));
+  const edges = (changes.edges ?? []).map((edge) => {
+    return { ...edge, from: resolve(edge.from), to: resolve(edge.to) };
+  });
   const { nameOf } = board.seen;
   const done: string[] = [];
 
   if (remove.length > 0) done.push(...removeAll(board, remove));
   for (const { id, label, kind } of change) {
     board.checkTime();
-    const el = board.get(id);
-    if (kind) setKind(board, el, kind);
-    if (label) setText(board, board.get(id), label);
-    done.push(`Changed ${nameOf(id)}`);
+    board.get(id);
+    const participant = participantOf(board, id);
+    for (const shapeId of participant?.figures.map((figure) => figure.shapeId) ?? [id]) {
+      if (kind) setKind(board, board.get(shapeId), kind);
+    }
+    if (label && participant) renameParticipant(board, participant, label);
+    else if (label) setText(board, board.get(id), label);
+    const line = `Changed ${nameOf(id)}`;
+    if (!done.includes(line)) done.push(line);
   }
   addNodes(board, nodes, edges);
   const connected = edges.map((edge) => addEdge(board, edge));
@@ -103,20 +124,28 @@ function removeAll(board: Board, ids: string[]): string[] {
     const el = board.get(id);
     doomed.add(id);
     for (const part of board.partsOf(id)) doomed.add(String(part.id));
+    const participant = participantOf(board, id);
+    if (participant) {
+      const { figures, lifeline, markIds } = participant;
+      const parts = figures.flatMap(({ partIds, textId }) => [...partIds, textId ?? id]);
+      for (const part of [...parts, lifeline.id, ...markIds]) doomed.add(part);
+    }
     // Text and lines inside a box are part of it. Other shapes are not: they stay.
     if (isShape(el) && !board.holdsShapes(el)) {
       for (const part of board.inside(el)) {
         const isDivider = part.type === "line" && !endsOf(part).some(Boolean);
+        if (areOfOtherImports(part.id, id)) continue;
         if (isLooseText(part) || isDivider) doomed.add(String(part.id));
       }
     }
     // The name of a group is a loose text in it. A text beside a shape can be a note of a person.
     for (const textId of isShape(el) ? looseTextsOf(id) : []) {
+      if (areOfOtherImports(textId, id)) continue;
       if (holds(boxOf(el), boxOf(board.get(textId)))) doomed.add(textId);
       else left.add(textId);
     }
     // What `view` shows as connected goes too, also when it only is near.
-    for (const link of linksOf(id)) attached.add(link);
+    for (const link of linksOf(id)) if (!areOfOtherImports(link, id)) attached.add(link);
   }
   for (const el of board.all()) {
     if (isLinear(el) && endsOf(el).some((end) => doomed.has(String(end)))) {
@@ -127,7 +156,17 @@ function removeAll(board: Board, ids: string[]): string[] {
   for (const id of [...attached, ...asked]) {
     doomed.add(id);
     const el = board.find(id);
-    if (el && isLinear(el)) for (const text of looseTextsOf(id)) doomed.add(text);
+    if (!el || !isLinear(el)) continue;
+    const { start, end } = board.terminalsOf(id);
+    for (const text of [...start, ...end]) doomed.add(text);
+    // A text that a person wrote near an arrow can be a note about something else.
+    for (const text of looseTextsOf(id)) {
+      if (areOfOtherImports(text, id)) continue;
+      if (isConverted(board.get(text))) doomed.add(text);
+      else left.add(text);
+    }
+    const number = numberOf(board, el);
+    if (number) doomed.add(String(number.id));
   }
   for (const el of board.all()) {
     if (el.type === "text" && doomed.has(String(el.containerId))) doomed.add(String(el.id));
@@ -145,6 +184,18 @@ function removeAll(board: Board, ids: string[]): string[] {
       .map((id) => `Left ${nameOf(id)} [${shownId(id)}], because it was only near`),
     ...(more > 0 ? [`Removed ${more} more that were attached`] : []),
   ];
+}
+
+/** The number of a message in a sequence diagram is a box over the place where it starts. */
+function numberOf(board: Board, arrow: El): El | undefined {
+  if (board.seen.participants.length === 0) return undefined;
+  if (arrow.type !== "arrow" || endsOf(arrow).some(Boolean)) return undefined;
+  const [[dx, dy]] = pointsOf(arrow);
+  const start = { x: num(arrow.x) + dx, y: num(arrow.y) + dy, width: 0, height: 0 };
+  return board.all().find((el) => {
+    const isNumber = NUMBER_ID.test(converterId(el.id)) && !areOfOtherImports(el.id, arrow.id);
+    return isNumber && holds(boxOf(el), start);
+  });
 }
 
 function setKind(board: Board, el: El, kind: NodeKind): void {

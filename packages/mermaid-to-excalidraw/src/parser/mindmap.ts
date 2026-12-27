@@ -4,8 +4,8 @@
  * Handles:
  *  - Indentation-based tree hierarchy
  *  - Node shapes: [square], (rounded), ((circle)), ))bang((, )cloud(, {{hexagon}}, default
- *  - ::icon() syntax (stored but not rendered)
- *  - :::className syntax (stripped)
+ *  - ::icon() syntax (stored but not rendered), after a node or on the line below it
+ *  - :::className syntax (stripped), in the same two places
  *  - Single root node requirement
  */
 
@@ -57,15 +57,22 @@ export function parseMermaidMindmap(definition: string): MindmapAST {
 
     let content = line.trim();
 
-    // Strip :::className
-    content = content.replace(/:::\w+/g, "").trim();
-
     // Extract ::icon(...)
     let icon: string | undefined;
-    const iconMatch = content.match(/::icon\(([^)]+)\)/);
+    const iconMatch = content.match(/::icon\(([^)]*)\)/);
     if (iconMatch) {
       icon = iconMatch[1];
-      content = content.replace(/::icon\([^)]+\)/, "").trim();
+      content = content.replace(iconMatch[0], "").trim();
+    }
+
+    // Strip :::className, which can be a list of them at the end of the line
+    content = content.replace(/:::[\w-]+(?:(?:[ \t]+[\w-]+)+$)?/g, "").trim();
+
+    // Alone on a line, they are about the node above
+    if (content === "") {
+      const previous = entries.at(-1);
+      if (previous && icon) previous.icon = icon;
+      continue;
     }
 
     // Detect shape

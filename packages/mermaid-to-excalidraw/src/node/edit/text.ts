@@ -1,8 +1,18 @@
 import { expandLabels } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
-import { isFrame, isLinear, isLooseText, isShape, quoteId, refsOf, type Board } from "./board.js";
+import {
+  isFrame,
+  isLinear,
+  isLooseText,
+  isShape,
+  noRoom,
+  quoteId,
+  refsOf,
+  type Board,
+} from "./board.js";
 import { boxOf, centerOf, num, pointsOf, type Box, type El } from "./geometry.js";
-import { fits, growGroups } from "./placement.js";
+import { headerOf, setHeader } from "./header.js";
+import { firstFit, growGroups } from "./placement.js";
 import { placeIn, setBox } from "./resize.js";
 import { sizeFor, widthOf } from "./size.js";
 
@@ -15,7 +25,9 @@ export function setText(board: Board, el: El, text: string): void {
   const id = String(el.id);
   if (el.type === "text") {
     const container = board.find(String(el.containerId));
-    if (container && CAN_HOLD_TEXT.has(String(container.type)))
+    const header = container && headerOf(board, container);
+    if (header) setHeader(board, container, header, text);
+    else if (container && CAN_HOLD_TEXT.has(String(container.type)))
       setBoundText(board, container, text);
     else setLooseText(board, el, text);
     return;
@@ -27,6 +39,12 @@ export function setText(board: Board, el: El, text: string): void {
   const title = board.titleOf(id);
   if (title) {
     setTitle(board, el, title, text);
+    return;
+  }
+
+  const header = headerOf(board, el);
+  if (header) {
+    setHeader(board, el, header, text);
     return;
   }
 
@@ -59,7 +77,13 @@ function setTitle(board: Board, group: El, title: El, text: string): void {
 }
 
 /** Keeps the style of the text that was there. The shape changes only when the text needs it. */
-function setBoundText(board: Board, container: El, text: string, style: El = {}): void {
+export function setBoundText(
+  board: Board,
+  container: El,
+  text: string,
+  style: El = {},
+  findRoom = (taller: Box) => roomFor(board, container, text, taller),
+): void {
   const id = String(container.id);
   const old = board.textIn(id);
   const label = {
@@ -85,7 +109,7 @@ function setBoundText(board: Board, container: El, text: string, style: El = {})
   let [holder, written] = expand(current);
   if (!isLinear(container)) {
     if (num(holder.height) > current.height) {
-      const box = roomFor(board, container, text, boxOf(holder));
+      const box = findRoom(boxOf(holder));
       [holder, written] = expand(box);
       const groups = board.around(container);
       setBox(board, id, boxOf(holder));
@@ -120,13 +144,14 @@ function roomFor(board: Board, el: El, text: string, taller: Box): Box {
   ];
   const [cx, cy] = centerOf(current);
   const wider = { width, height, x: cx - width / 2, y: cy - height / 2 };
-  const box = [wider, { ...wider, x: current.x, y: current.y }, taller].find((candidate) =>
-    fits(board, el, candidate),
+  const options = [wider, { ...wider, x: current.x, y: current.y }, taller];
+  const found = firstFit(
+    board,
+    el,
+    options.map((box) => ({ box })),
   );
-  if (box) return box;
-  throw new DiagramCodeError(
-    `There is no room for that text in ${quoteId(el.id)}. Use a shorter one.`,
-  );
+  if (found) return found.box;
+  throw noRoom(el.id);
 }
 
 function setLooseText(board: Board, el: El, text: string): void {

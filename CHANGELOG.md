@@ -43,6 +43,9 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **Workspace settings keep what you typed.** Edits were lost when the page behind changed. A failed save or role change is reported, and the fields have their limits.
 - **Templates of other people no longer offer Delete**, and a failed load or delete of templates says so.
 - **Moving, starring, renaming, tagging and creating a folder say so when they fail.** A repeated tag name is a `409` with the reason. A failed restore from the version preview gives the button back.
+- **Agents edit a participant, a class or an entity as one thing.** `view` lists each participant of a Mermaid sequence diagram once, and `edit` renames or removes both of its boxes, with its line and messages. Removing a class or a relation takes its multiplicities too. A longer name no longer covers the rows below it. This also works on Mermaid diagrams that a person imports from now on, and on elements with a very long text.
+- **Mermaid mindmaps** no longer draw the icons and classes on their own line as nodes.
+- **PlantUML imports.** A message from a participant to itself is visible. A relation to a package or a node ends at its box, without a second one, and nothing foreign is drawn inside it. Empty packages, interfaces inside a package and relations inside a node are drawn too. Relations between the same two things are drawn side by side, and a component and an interface can have the same name. A diagram with many relations between packages no longer freezes the tab, and a large one with many packages no longer fails. Diagrams with packages or nodes get a new layout.
 - **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password. A request to reset a password answers before the email is sent, and a failure to send it is in the server log.
 
 ### Removed

@@ -211,8 +211,11 @@ export async function restoreElements(elements: readonly unknown[]): Promise<unk
 }
 
 /** Turns the skeletons of the Mermaid and PlantUML converters into full elements. */
-export async function elementsFromSkeletons(skeletons: readonly unknown[]) {
+export async function elementsFromSkeletons(
+  skeletons: readonly unknown[],
+  { keepIds = false }: { keepIds?: boolean } = {},
+) {
   const { convertToExcalidrawElements } = await loadExcalidraw();
   type Skeletons = Parameters<typeof convertToExcalidrawElements>[0];
-  return convertToExcalidrawElements(skeletons as Skeletons);
+  return convertToExcalidrawElements(skeletons as Skeletons, { regenerateIds: !keepIds });
 }

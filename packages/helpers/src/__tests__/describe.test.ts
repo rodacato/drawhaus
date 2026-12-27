@@ -307,4 +307,39 @@ describe("describeBoard", () => {
     assert.equal(nameOf("f"), "one freedraw");
     assert.equal(nameOf("gone"), "something that is no longer on the board");
   });
+
+  it("shows a participant once, although it is drawn at both ends of its line", () => {
+    const upright = (id: string, x: number) => ({
+      id,
+      type: "line",
+      x,
+      y: 60,
+      points: [
+        [0, 0],
+        [0, 300],
+      ],
+    });
+    const { text: written, nameOf } = describeBoard([
+      box("group", -40, -40, { width: 700, height: 520 }),
+      box("web-top", 0, 0),
+      bound("wt", "Web", "web-top"),
+      box("web-bottom", 0, 360),
+      bound("wb", "Web", "web-bottom"),
+      upright("l1", 60),
+      { id: "user-top-0", type: "ellipse", x: 450, y: 0, width: 20, height: 20 },
+      text("user-top-5", "Ana", 445, 35),
+      { id: "user-bottom-0", type: "ellipse", x: 450, y: 365, width: 20, height: 20 },
+      text("user-bottom-5", "Ana", 445, 400),
+      upright("l2", 460),
+      box("rectangle", 455, 100, { width: 10, height: 80 }),
+      arrow("m", [60, 120], [455, 120]),
+    ]);
+
+    assert.match(written, /- "Web" \[web-top\]: rectangle, participant, inside/);
+    assert.match(written, /- "Ana" \[user-top-0\]: ellipse, participant, inside/);
+    assert.match(written, /- "Web" \[web-top\] -> "Ana" \[user-top-0\]/);
+    assert.doesNotMatch(written, /bottom|\[rectangle\]|Other text|Lines/);
+    for (const id of ["web-bottom", "wb", "l1"]) assert.equal(nameOf(id), '"Web" [web-top]');
+    assert.equal(nameOf("user-bottom-5"), '"Ana" [user-top-0]');
+  });
 });

@@ -1,6 +1,7 @@
 import { describeBoard, MAX_ELEMENTS, quoteText, type BoardDescription } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import { boxOf, holds, type Box, type El } from "./geometry.js";
+import { findTerminals, type Terminals } from "./terminals.js";
 
 const SHAPES = new Set([
   "rectangle",
@@ -40,6 +41,9 @@ export interface BoardDelta {
 /** An id of the board or of the agent, for a message. It cannot pass for a line of the message. */
 export const quoteId = (id: unknown) => quoteText(String(id), 200);
 
+export const noRoom = (id: unknown) =>
+  new DiagramCodeError(`There is no room for that text in ${quoteId(id)}. Use a shorter one.`);
+
 /** The elements of a scene, with the ways to find and replace them that an edit needs. */
 export class Board {
   private elements: El[];
@@ -50,6 +54,7 @@ export class Board {
   private readonly deadline: number;
   /** How the board reads before the edit, the same as in `view`. */
   readonly seen: BoardDescription;
+  private terminals?: Map<string, Terminals>;
 
   constructor(elements: readonly unknown[]) {
     this.elements = (elements as El[]).filter(
@@ -159,6 +164,14 @@ export class Board {
 
   partsOf(id: string): El[] {
     return PARTS.map((part) => this.find(`${id}${part}`)).filter((el) => el !== undefined);
+  }
+
+  /** The multiplicities at the ends of an arrow. They are found once, before anything moves. */
+  terminalsOf(arrowId: string): Terminals {
+    this.terminals ??= findTerminals(this);
+    const { start, end } = this.terminals.get(arrowId) ?? { start: [], end: [] };
+    const isThere = (id: string) => this.has(id);
+    return { start: start.filter(isThere), end: end.filter(isThere) };
   }
 
   /** An id for the text of an element. The usual one can be taken by a text that lost its shape. */

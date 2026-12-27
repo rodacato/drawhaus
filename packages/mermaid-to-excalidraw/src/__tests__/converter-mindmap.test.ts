@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { convertMindmap } from "../converter/mindmap.js";
+import { parseMermaidToExcalidraw } from "../index.js";
+import { mermaidToElements } from "../../dist/node/index.js";
 
 describe("convertMindmap", () => {
   it("converts simple mindmap to elements", async () => {
@@ -120,5 +122,18 @@ describe("convertMindmap", () => {
     // 12 branch lines (root->3 + 3*3)
     const lines = result.elements.filter((e) => e.type === "line");
     assert.equal(lines.length, 12, "Should have 12 branch lines");
+  });
+
+  it("draws nothing for an icon or a class on its own line, in the browser and in the server", async () => {
+    const code =
+      "mindmap\n  Root\n    Docs\n    ::icon(fa fa-book)\n      Guide\n    Bugs\n    :::urgent large\n";
+    const inBrowser = (await parseMermaidToExcalidraw(code)).elements;
+    const inServer = (await mermaidToElements(code)) as { type: string }[];
+
+    for (const elements of [inBrowser, inServer]) {
+      const count = (...types: string[]) => elements.filter((el) => types.includes(el.type)).length;
+      assert.equal(count("rectangle", "ellipse", "diamond"), 4);
+      assert.equal(count("line", "arrow"), 3);
+    }
   });
 });

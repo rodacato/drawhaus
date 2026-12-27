@@ -2,7 +2,8 @@ import type { ExcalidrawElementSkeleton } from "../types.js";
 import type { DeploymentDiagramAST, DeploymentNode, DeploymentNodeKind } from "../parser/types.js";
 import type { DiagramTheme, ShapeStyle } from "../theme/types.js";
 import { createRect, createText, createArrow } from "../elements.js";
-import { layoutGraph, buildArrowPoints, type LayoutNode, type LayoutEdge } from "@drawhaus/helpers";
+import { layoutGraph, type Box, type LayoutNode } from "@drawhaus/helpers";
+import { arrangeContainers, bundleRelations, relationPaths } from "./containers.js";
 
 // ── Layout constants ────────────────────────────────────────────
 
@@ -12,8 +13,7 @@ const PADDING_Y = 12;
 const MIN_WIDTH = 120;
 const MIN_HEIGHT = 36;
 const STEREOTYPE_HEIGHT = 52;
-const CONTAINER_PADDING = 40;
-const CONTAINER_HEADER_HEIGHT = 28;
+const EMPTY_CONTAINER_HEIGHT = 60;
 
 // ── Public API ──────────────────────────────────────────────────
 
@@ -31,9 +31,31 @@ export function mapDeploymentDiagram(
     collectNodes(node, leafNodes, containerNodes);
   }
 
+  // A node that a relation named before the container was declared
+  for (const { name } of containerNodes) {
+    const leaf = leafNodes.get(name);
+    if (leaf?.implicit && !leaf.isComponent) leafNodes.delete(name);
+  }
+  const containers = arrangeContainers(
+    ast.nodes.filter((node) => node.children.length > 0),
+    {
+      keyOf: (node) => node.name,
+      nestedOf: (node) => node.children.filter((child) => child.children.length > 0),
+      childrenOf: (node) =>
+        node.children
+          .filter((child) => child.children.length === 0)
+          .map((child) => ({
+            name: child.name,
+            implicit: child.implicit,
+            isRepeated: leafNodes.get(child.name) !== child,
+          })),
+    },
+    new Set(leafNodes.keys()),
+  );
+
   // Also ensure nodes from relations are in the leaf set
   for (const rel of ast.relations) {
-    if (!leafNodes.has(rel.left)) {
+    if (!leafNodes.has(rel.left) && !containers.byName.has(rel.left)) {
       leafNodes.set(rel.left, {
         kind: "node",
         name: rel.left,
@@ -41,7 +63,7 @@ export function mapDeploymentDiagram(
         children: [],
       });
     }
-    if (!leafNodes.has(rel.right)) {
+    if (!leafNodes.has(rel.right) && !containers.byName.has(rel.right)) {
       leafNodes.set(rel.right, {
         kind: "node",
         name: rel.right,
@@ -66,23 +88,32 @@ export function mapDeploymentDiagram(
     id,
     ...nodeDimensions.get(id)!,
   }));
+  for (const { id, item } of containers.empty) {
+    const width = Math.max(titleOf(item).length * CHAR_WIDTH + PADDING_X * 2, MIN_WIDTH);
+    layoutNodes.push({ id, width, height: EMPTY_CONTAINER_HEIGHT });
+  }
 
-  const layoutEdges: LayoutEdge[] = ast.relations.map((r, i) => ({
-    source: r.left,
-    target: r.right,
-    id: `rel_${i}`,
-  }));
+  const bundles = bundleRelations(ast.relations, containers);
+  const edges = bundles.flatMap(({ edge }) => edge ?? []);
 
-  const layout = layoutGraph(layoutNodes, layoutEdges, "TB", 60, 80);
+  const layout = layoutGraph(layoutNodes, edges, "TB", 60, 80, containers.parents);
+
+  const elementIds = new Map<string, string>();
+  const boxes = new Map<string, Box>(layout.nodes);
 
   // Render containers (bottom to top: largest first)
-  for (const container of containerNodes) {
-    const els = renderContainer(container, layout, theme);
+  for (const container of containers.all) {
+    const { name } = container.item;
+    const box = layout.nodes.get(container.id)!;
+    const els = renderContainer(container.item, box, theme);
     skeletons.push(...els);
+    if (containers.byName.get(name) === container) {
+      boxes.set(name, box);
+      elementIds.set(name, els[0].id!);
+    }
   }
 
   // Render leaf nodes
-  const elementIds = new Map<string, string>();
 
   for (const [name, node] of leafNodes) {
     const pos = layout.nodes.get(name);
@@ -143,14 +174,11 @@ export function mapDeploymentDiagram(
   }
 
   // Render relations
+  const paths = relationPaths(ast.relations, bundles, containers, layout, boxes);
   for (let i = 0; i < ast.relations.length; i++) {
     const rel = ast.relations[i];
-    const sourcePos = layout.nodes.get(rel.left);
-    const targetPos = layout.nodes.get(rel.right);
-    if (!sourcePos || !targetPos) continue;
-
-    const edgePoints = layout.edges.get(`rel_${i}`);
-    const points = buildArrowPoints(sourcePos, targetPos, edgePoints?.points);
+    const points = paths[i];
+    if (points.length === 0) continue;
 
     const isDep = rel.relationType === "dependency";
     const arrowTheme = isDep ? theme.dependencyArrow : theme.arrow;
@@ -184,51 +212,21 @@ function collectNodes(
     for (const child of node.children) {
       collectNodes(child, leafNodes, containerNodes);
     }
-  } else {
-    leafNodes.set(node.name, node);
+    return;
   }
+  const known = leafNodes.get(node.name);
+  if (!known || (known.implicit && !node.implicit)) leafNodes.set(node.name, node);
+  else if (known.implicit && node.isComponent) known.isComponent = true;
 }
 
 // ── Container rendering ─────────────────────────────────────────
 
 function renderContainer(
   container: DeploymentNode,
-  layout: ReturnType<typeof layoutGraph>,
+  { x, y, width, height }: Box,
   theme: DiagramTheme,
 ): ExcalidrawElementSkeleton[] {
   const skeletons: ExcalidrawElementSkeleton[] = [];
-
-  // Find bounding box of all descendant leaf nodes
-  const leafNames: string[] = [];
-  collectLeafNames(container, leafNames);
-
-  if (leafNames.length === 0) return skeletons;
-
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -Infinity,
-    maxY = -Infinity;
-
-  for (const name of leafNames) {
-    const pos = layout.nodes.get(name);
-    if (!pos) continue;
-    minX = Math.min(minX, pos.x);
-    minY = Math.min(minY, pos.y);
-    maxX = Math.max(maxX, pos.x + pos.width);
-    maxY = Math.max(maxY, pos.y + pos.height);
-  }
-
-  if (minX === Infinity) return skeletons;
-
-  // Extra padding for parent containers that nest other containers
-  const nestingDepth = getNodeDepth(container);
-  const extraPadding = nestingDepth > 1 ? (nestingDepth - 1) * CONTAINER_PADDING : 0;
-  const pad = CONTAINER_PADDING + extraPadding;
-
-  const x = minX - pad;
-  const y = minY - pad - CONTAINER_HEADER_HEIGHT;
-  const width = maxX - minX + pad * 2;
-  const height = maxY - minY + pad * 2 + CONTAINER_HEADER_HEIGHT;
 
   skeletons.push(
     createRect({
@@ -242,15 +240,11 @@ function renderContainer(
     }),
   );
 
-  const kindLabel = getKindLabel(container.kind);
-  const prefix = kindLabel ? `«${kindLabel}» ` : "";
-  const displayName = container.label ?? container.name;
-
   skeletons.push(
     createText({
       x: x + PADDING_X,
       y: y + 6,
-      text: `${prefix}${displayName}`,
+      text: titleOf(container),
       fontSize: theme.stereotypeText.fontSize,
       color: theme.stereotypeText.color,
       textAlign: "left",
@@ -260,20 +254,9 @@ function renderContainer(
   return skeletons;
 }
 
-function getNodeDepth(node: DeploymentNode): number {
-  const containerChildren = node.children.filter((c) => c.children.length > 0);
-  if (containerChildren.length === 0) return 1;
-  return 1 + Math.max(...containerChildren.map(getNodeDepth));
-}
-
-function collectLeafNames(node: DeploymentNode, names: string[]): void {
-  if (node.children.length === 0) {
-    names.push(node.name);
-  } else {
-    for (const child of node.children) {
-      collectLeafNames(child, names);
-    }
-  }
+function titleOf(container: DeploymentNode): string {
+  const kindLabel = getKindLabel(container.kind);
+  return `${kindLabel ? `«${kindLabel}» ` : ""}${container.label ?? container.name}`;
 }
 
 // ── Styling ─────────────────────────────────────────────────────
