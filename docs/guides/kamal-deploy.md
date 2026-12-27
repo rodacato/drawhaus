@@ -75,37 +75,37 @@ openssl rand -hex 32
 
 Go to **Settings → Environments → production**; both deploy jobs run in it. A **secret** is masked in the Actions logs, a **var** is printed. The repository is public, and so are its logs: anything that identifies the server is a secret, even when it is not sensitive in itself.
 
-| Name                        | Kind   | Required | Value                                                                          |
-| --------------------------- | ------ | -------- | ------------------------------------------------------------------------------ |
-| `HOST_IP`                   | secret | yes      | Server's public IP. Kamal and `ssh-keyscan` print it, so it must be masked     |
-| `SSH_PRIVATE_KEY`           | secret | yes      | Private key of the `deploy` user; must match `~/.ssh/authorized_keys` on VPS   |
-| `DATABASE_URL`              | secret | yes      | `postgresql://drawhaus:<POSTGRES_PASSWORD>@localhost:5432/drawhaus_production` |
-| `POSTGRES_PASSWORD`         | secret | yes      | `openssl rand -hex 32`                                                         |
-| `SESSION_SECRET`            | secret | yes      | `openssl rand -hex 64`                                                         |
-| `ENCRYPTION_KEY`            | secret | yes      | `openssl rand -hex 32`                                                         |
-| `REDIS_URL`                 | secret | yes      | `redis://localhost:6379/0`                                                     |
-| `APP_HOST`                  | var    | yes      | Public frontend hostname, no scheme: `draw.example.com`                        |
-| `API_HOST`                  | var    | yes      | Public backend hostname, no scheme: `draw-api.example.com`                     |
-| `COOKIE_DOMAIN`             | var    | no       | `.example.com` for cross-subdomain cookies; empty otherwise                    |
-| `FROM_EMAIL`                | var    | no       | Mail sender; defaults to `noreply@APP_HOST`                                    |
-| `RESEND_API_KEY`            | secret | no       | Resend API key; without it emails log to the console                           |
-| `GOOGLE_CLIENT_ID`          | var    | no       | Enables Google login                                                           |
-| `GOOGLE_CLIENT_SECRET`      | secret | no       | Google OAuth client secret                                                     |
-| `GH_CLIENT_ID`              | var    | no       | Enables GitHub login (GitHub reserves the `GITHUB_` prefix)                    |
-| `GH_CLIENT_SECRET`          | secret | no       | GitHub OAuth client secret                                                     |
-| `METRICS_ENABLED`           | var    | no       | `true` exposes `/metrics`; defaults to `false`                                 |
-| `METRICS_TOKEN`             | secret | no       | Bearer token for `/metrics`; required when metrics are enabled                 |
-| `SENTRY_DSN`                | secret | no       | Backend Sentry DSN                                                             |
-| `SENTRY_ENVIRONMENT`        | var    | no       | Defaults to `production`                                                       |
-| `SENTRY_TRACES_SAMPLE_RATE` | var    | no       | Defaults to `0`                                                                |
-| `VITE_SENTRY_DSN`           | secret | no       | Frontend Sentry DSN, baked into the build                                      |
-| `VITE_SENTRY_ENVIRONMENT`   | var    | no       | Defaults to `SENTRY_ENVIRONMENT`, then `production`                            |
-| `SENTRY_AUTH_TOKEN`         | secret | no       | Source-map upload during the frontend build                                    |
-| `SENTRY_ORG`                | var    | no       | Sentry organization for the source-map upload                                  |
-| `SENTRY_PROJECT`            | var    | no       | Defaults to `drawhaus-frontend`                                                |
-| `VITE_GOOGLE_API_KEY`       | var    | no       | Google API key for the frontend                                                |
-| `DOCKERHUB_USERNAME`        | var    | no       | Logs in to Docker Hub before building, against base-image pull limits          |
-| `DOCKERHUB_TOKEN`           | secret | no       | Docker Hub token, used with `DOCKERHUB_USERNAME`                               |
+| Name                        | Kind   | Required | Value                                                                                          |
+| --------------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------- |
+| `HOST_IP`                   | secret | yes      | Server's public IP. Kamal and `ssh-keyscan` print it, so it must be masked                     |
+| `SSH_PRIVATE_KEY`           | secret | yes      | Private key of the `deploy` user; must match `~/.ssh/authorized_keys` on VPS                   |
+| `DATABASE_URL`              | secret | yes      | `postgresql://drawhaus:<POSTGRES_PASSWORD>@drawhaus-backend-postgres:5432/drawhaus_production` |
+| `POSTGRES_PASSWORD`         | secret | yes      | `openssl rand -hex 32`                                                                         |
+| `SESSION_SECRET`            | secret | yes      | `openssl rand -hex 64`                                                                         |
+| `ENCRYPTION_KEY`            | secret | yes      | `openssl rand -hex 32`                                                                         |
+| `REDIS_URL`                 | secret | yes      | `redis://drawhaus-backend-redis:6379/0`                                                        |
+| `APP_HOST`                  | var    | yes      | Public frontend hostname, no scheme: `draw.example.com`                                        |
+| `API_HOST`                  | var    | yes      | Public backend hostname, no scheme: `draw-api.example.com`                                     |
+| `COOKIE_DOMAIN`             | var    | no       | `.example.com` for cross-subdomain cookies; empty otherwise                                    |
+| `FROM_EMAIL`                | var    | no       | Mail sender; defaults to `noreply@APP_HOST`                                                    |
+| `RESEND_API_KEY`            | secret | no       | Resend API key; without it emails log to the console                                           |
+| `GOOGLE_CLIENT_ID`          | var    | no       | Enables Google login                                                                           |
+| `GOOGLE_CLIENT_SECRET`      | secret | no       | Google OAuth client secret                                                                     |
+| `GH_CLIENT_ID`              | var    | no       | Enables GitHub login (GitHub reserves the `GITHUB_` prefix)                                    |
+| `GH_CLIENT_SECRET`          | secret | no       | GitHub OAuth client secret                                                                     |
+| `METRICS_ENABLED`           | var    | no       | `true` exposes `/metrics`; defaults to `false`                                                 |
+| `METRICS_TOKEN`             | secret | no       | Bearer token for `/metrics`; required when metrics are enabled                                 |
+| `SENTRY_DSN`                | secret | no       | Backend Sentry DSN                                                                             |
+| `SENTRY_ENVIRONMENT`        | var    | no       | Defaults to `production`                                                                       |
+| `SENTRY_TRACES_SAMPLE_RATE` | var    | no       | Defaults to `0`                                                                                |
+| `VITE_SENTRY_DSN`           | secret | no       | Frontend Sentry DSN, baked into the build                                                      |
+| `VITE_SENTRY_ENVIRONMENT`   | var    | no       | Defaults to `SENTRY_ENVIRONMENT`, then `production`                                            |
+| `SENTRY_AUTH_TOKEN`         | secret | no       | Source-map upload during the frontend build                                                    |
+| `SENTRY_ORG`                | var    | no       | Sentry organization for the source-map upload                                                  |
+| `SENTRY_PROJECT`            | var    | no       | Defaults to `drawhaus-frontend`                                                                |
+| `VITE_GOOGLE_API_KEY`       | var    | no       | Google API key for the frontend                                                                |
+| `DOCKERHUB_USERNAME`        | var    | no       | Logs in to Docker Hub before building, against base-image pull limits                          |
+| `DOCKERHUB_TOKEN`           | secret | no       | Docker Hub token, used with `DOCKERHUB_USERNAME`                                               |
 
 GitHub resolves each name on the environment first and the repository second, so a repository-level value also works; keep deploy values on the environment.
 
@@ -114,6 +114,8 @@ Not configured anywhere: `KAMAL_REGISTRY_PASSWORD` is the workflow's own `GITHUB
 `APP_HOST` and `API_HOST` are required and have no default: `config/deploy.*.yml` refuses to render without a bare hostname, and the workflow stops before Kamal runs. Every public URL derives from them — Kamal's proxy hosts, `FRONTEND_URL`, `VITE_API_URL` / `VITE_WS_URL`, the OAuth redirect URIs (`https://API_HOST/api/auth/{google,github}/callback`) and the default mail sender.
 
 > **Important:** `DATABASE_URL` must use the same password as `POSTGRES_PASSWORD`.
+>
+> The backend reaches PostgreSQL and Redis by the names of their containers, in Kamal's Docker network. Each name is the `service` of `config/deploy.backend.yml` and the name of the accessory. `localhost` does not work: inside the container of the backend, it is that container itself.
 
 ---
 
@@ -417,7 +419,9 @@ Kamal builds and pushes them in the Deploy workflow's `kamal deploy` step; check
 
 ### Database connection refused
 
-PostgreSQL accessory might not be running:
+If the error names `localhost` or `127.0.0.1`, `DATABASE_URL` or `REDIS_URL` has the wrong address: see [Step 2](#step-2-configure-the-production-environment).
+
+If not, the PostgreSQL accessory might not be running:
 
 ```bash
 kamal accessory details postgres -c config/deploy.backend.yml
