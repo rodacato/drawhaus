@@ -3,6 +3,9 @@
  *
  * Usage:
  *   npm run db:backup --workspace=backend
+ *   npm run db:backup --workspace=backend -- --keep-old
+ *
+ * It deletes the backups older than the retention, unless it gets --keep-old.
  */
 
 import {
@@ -12,16 +15,18 @@ import {
 } from "../infrastructure/services/backup-service";
 
 async function main() {
+  const keepOld = process.argv.includes("--keep-old");
   const cfg = await getBackupConfig();
   console.log(`📦 Creating backup → ${cfg.backupDir}`);
-  console.log(`   Retention: ${cfg.retentionDays} days\n`);
+  const retention = keepOld ? "keep all" : `${cfg.retentionDays} days`;
+  console.log(`   Retention: ${retention}\n`);
 
   const result = await createBackup();
   console.log(`  ✓ ${result.filename}`);
   console.log(`    Size: ${(result.size / 1024).toFixed(1)} KB`);
   console.log(`    Duration: ${result.durationMs}ms\n`);
 
-  const deleted = await cleanupOldBackups(cfg.retentionDays);
+  const deleted = keepOld ? [] : await cleanupOldBackups(cfg.retentionDays);
   if (deleted.length > 0) {
     console.log(`  🗑️  Cleaned up ${deleted.length} old backup(s):`);
     deleted.forEach((f) => console.log(`     - ${f}`));

@@ -79,10 +79,19 @@ jobs:
       - name: Backend tests
         run: npm run test --workspace=backend
 
+      # The runner's own client can be newer than the server, which cannot load what a newer pg_dump writes.
+      - name: Install the PostgreSQL 16 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-16
+
       - name: Backend Postgres tests
         run: npm run test:pg --workspace=backend
         env:
           DATABASE_URL: postgres://drawhaus:drawhaus@localhost:5432/drawhaus_test
+          PG_BIN_PATH: /usr/lib/postgresql/16/bin
 
       - name: Package tests
         run: npm run test:packages

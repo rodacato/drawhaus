@@ -100,6 +100,7 @@ troubleshooting.
 | `REDIS_URL`       | No         | —                       | Redis connection string. Required for multi-container deployments (Socket.IO scaling)                                                                            |
 | `ENCRYPTION_KEY`  | No         | —                       | 32-byte hex key for encrypting integration secrets and webhook secrets in DB. Generate with `openssl rand -hex 32`                                               |
 | `BACKUP_PATH`     | No         | `/data/backups`         | Directory to store backup files (filesystem path, must be an env var)                                                                                            |
+| `PG_BIN_PATH`     | No         | —                       | Directory with `pg_dump` and `psql`, of the server's major version, when backups and restores should not use the ones they find on their own                     |
 
 > **Backup schedule, retention, and enable/disable** are configured from the admin panel (Settings → Database Backups) or during the setup wizard. They are stored in the `site_settings` table. Env vars `BACKUP_ENABLED`, `BACKUP_CRON`, and `BACKUP_RETENTION_DAYS` are used as fallback defaults only if the DB values are not yet set.
 
@@ -137,30 +138,31 @@ troubleshooting.
 
 ## Commands
 
-| Command                                            | Description                                                                  |
-| -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `npm run dev`                                      | Start frontend + backend concurrently                                        |
-| `npm run dev:frontend`                             | Frontend only (Vite on :5173)                                                |
-| `npm run dev:backend`                              | Backend only (Express on :4000)                                              |
-| `npm run build`                                    | Production build (both workspaces)                                           |
-| `npm run build:packages`                           | Build `packages/*`, which both apps import (`npm run dev` does it first)     |
-| `node bin/check-install.mjs`                       | On an empty install: first admin, API key and a diagram drawn over MCP       |
-| `npm run lint`                                     | Lint all workspaces                                                          |
-| `npm run typecheck`                                | Type-check all workspaces                                                    |
-| `npm test --workspace=backend`                     | Run backend unit & integration tests                                         |
-| `npm run test:pg --workspace=backend`              | Run backend repository tests against a real PostgreSQL (`*_test` database)   |
-| `cd e2e && npm test`                               | Run Playwright end-to-end tests (starts its own servers; needs a `*_e2e` DB) |
-| `cd e2e && npm run test:smoke`                     | Run only the `@smoke` subset that gates every PR                             |
-| `cd e2e && npm run test:ui`                        | Open Playwright test runner UI                                               |
-| `npm run db:seed`                                  | Seed database with test data                                                 |
-| `npm run db:reset`                                 | Drop all tables, recreate schema, and seed                                   |
-| `npm run db:backup --workspace=backend`            | Create an on-demand database backup                                          |
-| `npm run db:restore --workspace=backend -- latest` | Restore database from most recent backup                                     |
-| `npm run docs:lint`                                | Lint OpenAPI spec with Redocly                                               |
-| `npm run docs:build`                               | Build static API docs to `docs/api/`                                         |
-| `npm run docs:preview`                             | Preview API docs locally                                                     |
-| `npm run build --workspace=@drawhaus/helpers`      | Build helpers package                                                        |
-| `npm test --workspace=@drawhaus/helpers`           | Run helpers tests (90 tests)                                                 |
+| Command                                            | Description                                                                   |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `npm run dev`                                      | Start frontend + backend concurrently                                         |
+| `npm run dev:frontend`                             | Frontend only (Vite on :5173)                                                 |
+| `npm run dev:backend`                              | Backend only (Express on :4000)                                               |
+| `npm run build`                                    | Production build (both workspaces)                                            |
+| `npm run build:packages`                           | Build `packages/*`, which both apps import (`npm run dev` does it first)      |
+| `node bin/check-install.mjs`                       | On an empty install: first admin, API key and a diagram drawn over MCP        |
+| `npm run lint`                                     | Lint all workspaces                                                           |
+| `npm run typecheck`                                | Type-check all workspaces                                                     |
+| `npm test --workspace=backend`                     | Run backend unit & integration tests                                          |
+| `npm run test:pg --workspace=backend`              | Run backend repository tests against a real PostgreSQL (`*_test` database)    |
+| `cd e2e && npm test`                               | Run Playwright end-to-end tests (starts its own servers; needs a `*_e2e` DB)  |
+| `cd e2e && npm run test:smoke`                     | Run only the `@smoke` subset that gates every PR                              |
+| `cd e2e && npm run test:ui`                        | Open Playwright test runner UI                                                |
+| `npm run db:seed`                                  | Seed database with test data                                                  |
+| `npm run db:reset`                                 | Drop all tables, recreate schema, and seed                                    |
+| `npm run db:backup --workspace=backend`            | Back up the database, and delete backups past the retention (`-- --keep-old`) |
+| `npm run db:restore --workspace=backend`           | List the backups that can be restored                                         |
+| `npm run db:restore --workspace=backend -- <file>` | Replace the database with a backup, or `latest`; stop the backend first       |
+| `npm run docs:lint`                                | Lint OpenAPI spec with Redocly                                                |
+| `npm run docs:build`                               | Build static API docs to `docs/api/`                                          |
+| `npm run docs:preview`                             | Preview API docs locally                                                      |
+| `npm run build --workspace=@drawhaus/helpers`      | Build helpers package                                                         |
+| `npm test --workspace=@drawhaus/helpers`           | Run helpers tests (90 tests)                                                  |
 
 ---
 
@@ -588,7 +590,7 @@ These run without a database, over in-memory fakes.
 npm run test:pg --workspace=backend
 ```
 
-Runs the `src/__tests__/postgres/*.pg-test.ts` suite against the database in `DATABASE_URL`, defaulting to `postgres://drawhaus:drawhaus@db:5432/drawhaus_test` (the devcontainer's Postgres). The run refuses any database whose name does not end in `_test`, creates it if missing, rebuilds its schema from the migrations, and truncates every table between tests.
+Runs the `src/__tests__/postgres/*.pg-test.ts` suite against the database in `DATABASE_URL`, defaulting to `postgres://drawhaus:drawhaus@db:5432/drawhaus_test` (the devcontainer's Postgres). The run refuses any database whose name does not end in `_test`, creates it if missing, rebuilds its schema from the migrations, and truncates every table between tests. The backup tests need `pg_dump` and `psql` of the server's major version (16), and fail without them; set `PG_BIN_PATH` when they are not on the `PATH`. They also create and drop a role and a second database, so the user must be a superuser.
 
 ### End-to-End Tests (Playwright)
 

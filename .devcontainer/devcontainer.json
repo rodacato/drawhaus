@@ -8,7 +8,9 @@
     "ghcr.io/devcontainers/features/node:2": {
       "version": "24.22.1"
     },
-    "ghcr.io/rails/devcontainer/features/postgres-client:1": {},
+    "ghcr.io/rails/devcontainer/features/postgres-client:1": {
+      "version": "16"
+    },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/git:1": {},
     "ghcr.io/devcontainers/features/sshd:1": {},

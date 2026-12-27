@@ -2,6 +2,9 @@
 import "./_admin-env-setup";
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import express from "express";
 import request from "supertest";
 import { RegisterUseCase } from "../../application/use-cases/auth/register";
@@ -694,6 +697,28 @@ test("POST /api/admin/backups/trigger returns 401 without auth", async () => {
   const app = buildBaseApp();
   const res = await request(app).post("/api/admin/backups/trigger");
   assert.equal(res.status, 401);
+});
+
+test("POST /api/admin/backups/trigger says what to install when pg_dump is missing", async (t) => {
+  // A script whose interpreter does not exist fails to start with ENOENT, as a missing tool does.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "no-pg-"));
+  fs.writeFileSync(path.join(bin, "pg_dump"), "#!/nonexistent/sh\n", { mode: 0o755 });
+  const original = process.env.PG_BIN_PATH;
+  process.env.PG_BIN_PATH = bin;
+  t.after(() => {
+    if (original === undefined) delete process.env.PG_BIN_PATH;
+    else process.env.PG_BIN_PATH = original;
+    fs.rmSync(bin, { recursive: true, force: true });
+  });
+  const app = buildBaseApp();
+  const { cookie } = await registerAdmin(app, "admin-bk-tool@example.com");
+
+  const res = await request(app).post("/api/admin/backups/trigger").set("Cookie", cookie);
+
+  assert.equal(res.status, 503);
+  assert.match(res.body.error, /pg_dump was not found.*PG_BIN_PATH/);
+  const list = await request(app).get("/api/admin/backups").set("Cookie", cookie);
+  assert.deepEqual(list.body.backups, []);
 });
 
 // NOTE: the happy path of POST /backups/trigger spawns pg_dump against

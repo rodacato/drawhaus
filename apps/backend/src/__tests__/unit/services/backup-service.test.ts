@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
+import { gzipSync } from "node:zlib";
 import { logger } from "../../../infrastructure/logger";
 
 // BACKUP_DIR in backup-service.ts is captured at module load from process.env.BACKUP_PATH.
@@ -30,6 +31,8 @@ const {
   deleteBackup,
   cleanupOldBackups,
   getBackupConfig,
+  createBackup,
+  restoreBackup,
 } = backupService;
 type Db = typeof import("../../../infrastructure/db");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -207,6 +210,61 @@ describe("listBackups", () => {
   });
 });
 
+describe("PostgreSQL tools that fail", () => {
+  let binDir: string;
+  let originalPgBinPath: string | undefined;
+
+  beforeEach(async () => {
+    originalPgBinPath = process.env.PG_BIN_PATH;
+    binDir = await fs.mkdtemp(path.join(os.tmpdir(), "pgbin-fail-"));
+    process.env.PG_BIN_PATH = binDir;
+  });
+
+  afterEach(async () => {
+    if (originalPgBinPath === undefined) delete process.env.PG_BIN_PATH;
+    else process.env.PG_BIN_PATH = originalPgBinPath;
+    await fs.rm(binDir, { recursive: true, force: true });
+  });
+
+  const writeTool = (name: string, script: string) =>
+    fs.writeFile(path.join(binDir, name), script, { mode: 0o755 });
+  // A script whose interpreter does not exist fails to start with ENOENT, as a missing tool does.
+  const MISSING = "#!/nonexistent/sh\n";
+
+  it("rejects a backup without pg_dump, says what to install and leaves no file", async () => {
+    await writeTool("pg_dump", MISSING);
+
+    await assert.rejects(createBackup(), /pg_dump was not found.*PG_BIN_PATH/);
+
+    assert.deepEqual(await fs.readdir(BACKUP_ROOT), []);
+  });
+
+  it("leaves no file when pg_dump stops halfway", async () => {
+    await writeTool(
+      "pg_dump",
+      "#!/bin/sh\necho 'CREATE TABLE a ();'\necho 'no space' >&2\nexit 1\n",
+    );
+
+    await assert.rejects(createBackup(), /pg_dump failed \(exit 1\): no space/);
+
+    assert.deepEqual(await fs.readdir(BACKUP_ROOT), []);
+  });
+
+  it("rejects a restore without psql and says that the database is as it was", async () => {
+    await writeTool("psql", MISSING);
+    const dump =
+      "COPY public.schema_migrations (id, name, run_on) FROM stdin;\n" +
+      "1\t1742342400000_baseline\t2026-01-01\n\\.\n" +
+      "--\n-- PostgreSQL database dump complete\n--\n\n";
+    await fs.writeFile(path.join(BACKUP_ROOT, "good.sql.gz"), gzipSync(dump));
+
+    await assert.rejects(
+      restoreBackup("good.sql.gz"),
+      /psql was not found.*PG_BIN_PATH.*database was not changed/,
+    );
+  });
+});
+
 describe("deleteBackup", () => {
   it("removes the file from BACKUP_DIR", async () => {
     const file = await writeBackupFile("to-delete.sql.gz");
@@ -256,6 +314,17 @@ describe("cleanupOldBackups", () => {
 
     assert.deepEqual(deleted, []);
     await assert.doesNotReject(() => fs.access(fresh));
+  });
+
+  it("deletes old partial files and keeps the one being written", async () => {
+    const stale = await writeBackupFile("a.sql.gz.1.partial");
+    const current = await writeBackupFile("b.sql.gz.2.partial");
+    await setMtime(stale, 10 * DAY_MS);
+
+    await cleanupOldBackups(7);
+
+    await assert.rejects(() => fs.access(stale));
+    await assert.doesNotReject(() => fs.access(current));
   });
 
   it("defaults retention to 7 days when neither arg nor env are set", async () => {
