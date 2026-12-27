@@ -181,6 +181,73 @@ describe("useDashboardData", () => {
     expect(toast).toHaveBeenCalledWith("Could not load dashboard data.", "error");
   });
 
+  test("a failed load clears the boards of another workspace, and keeps those of the same one", async () => {
+    stubAllApis({ workspaces: [personal, team], diagrams: [{ id: "d1", title: "Mine" }] });
+    const { result } = renderHook(() =>
+      useDashboardData({ sidebarView: "all", folderId: undefined, searchQuery: "", toast }),
+    );
+    await waitFor(() => expect(result.current.diagrams).toHaveLength(1));
+
+    vi.spyOn(diagramsApi, "list").mockRejectedValue(new Error("offline"));
+    await act(() => result.current.loadData());
+    expect(result.current.diagrams).toHaveLength(1);
+
+    act(() => result.current.setActiveWorkspaceId("ws-team"));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    expect(result.current.activeWorkspace?.name).toBe("Team");
+    expect(result.current.diagrams).toEqual([]);
+  });
+
+  test("stops waiting, and says so, when the workspaces fail and none is saved", async () => {
+    stubAllApis();
+    vi.spyOn(workspacesApi, "list").mockRejectedValue(new Error("boom"));
+
+    // As the page does with ?folderId=x: it starts in Recent, and then goes to the folder.
+    const { result, rerender } = renderHook(
+      (view: Pick<UseDashboardDataParams, "sidebarView">) =>
+        useDashboardData({ ...view, folderId: "x", searchQuery: "", toast }),
+      { initialProps: { sidebarView: "recent" } },
+    );
+    rerender({ sidebarView: "folder" });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.diagrams).toEqual([]);
+    expect(toast.mock.calls).toEqual([["Could not load your workspaces.", "error"]]);
+  });
+
+  test("a failed load of the unfiled boards does not leave those that are in folders", async () => {
+    stubAllApis({ diagrams: [{ id: "d1", title: "Filed", folderId: "f1" }] });
+    const { result, rerender } = renderHook(
+      ({ folderId }: { folderId: string | null | undefined }) =>
+        useDashboardData({ sidebarView: "all", folderId, searchQuery: "", toast }),
+      { initialProps: { folderId: undefined as string | null | undefined } },
+    );
+    await waitFor(() => expect(result.current.diagrams).toHaveLength(1));
+
+    vi.spyOn(diagramsApi, "list").mockRejectedValue(new Error("offline"));
+    rerender({ folderId: null });
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(result.current.diagrams).toEqual([]);
+  });
+
+  test("says that it is switching until the boards of the new workspace arrive", async () => {
+    stubAllApis({ workspaces: [personal, team], diagrams: [{ id: "d1", title: "Mine" }] });
+    const { result } = renderHook(() =>
+      useDashboardData({ sidebarView: "all", folderId: undefined, searchQuery: "", toast }),
+    );
+    await waitFor(() => expect(result.current.diagrams).toHaveLength(1));
+    expect(result.current.isSwitching).toBe(false);
+
+    let answer: (value: never) => void = () => {};
+    vi.spyOn(diagramsApi, "list").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    act(() => result.current.setActiveWorkspaceId("ws-team"));
+    expect(result.current.isSwitching).toBe(true);
+
+    await act(async () => answer({ diagrams: [{ id: "d2", title: "Ours" }] } as never));
+    await waitFor(() => expect(result.current.isSwitching).toBe(false));
+    expect(result.current.diagrams.map((d) => d.id)).toEqual(["d2"]);
+  });
+
   test("displayDiagrams: 'recent' sorts by updatedAt desc and caps at 10", async () => {
     const diagrams = Array.from({ length: 12 }, (_, i) => ({
       id: `d${i}`,
@@ -291,5 +358,100 @@ describe("useDashboardData", () => {
     });
 
     expect(listSpy.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  describe("a slow load that ends after a newer one", () => {
+    type Load = { resolve: (value: unknown) => void; reject: (error: Error) => void };
+    const board = (id: string) => ({ diagrams: [{ id, title: id }] });
+    const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    function slow(): { promise: Promise<never>; load: Load } {
+      let load!: Load;
+      const promise = new Promise<never>((resolve, reject) => {
+        load = { resolve: resolve as Load["resolve"], reject };
+      });
+      return { promise, load };
+    }
+
+    function mount(sidebarView: UseDashboardDataParams["sidebarView"], searchQuery = "") {
+      localStorage.setItem("drawhaus_workspace", "ws-team");
+      return renderHook((props) => useDashboardData({ ...props, folderId: undefined, toast }), {
+        initialProps: { sidebarView, searchQuery },
+      });
+    }
+
+    beforeEach(() => stubAllApis({ workspaces: [personal, team] }));
+
+    test("does not replace the boards of the workspace chosen after it", async () => {
+      const { promise, load } = slow();
+      vi.spyOn(diagramsApi, "list").mockImplementation(((params: { workspaceId?: string }) =>
+        params.workspaceId === "ws-team" ? promise : Promise.resolve(board("mine"))) as never);
+      const { result } = mount("all");
+      await flush();
+      act(() => result.current.setActiveWorkspaceId("ws-personal"));
+      await waitFor(() => expect(result.current.diagrams[0]?.id).toBe("mine"));
+
+      load.resolve(board("theirs"));
+      await flush();
+
+      expect(result.current.diagrams.map((d) => d.id)).toEqual(["mine"]);
+    });
+
+    test.each(["recent", "trash"] as const)(
+      "from '%s' does not replace a workspace",
+      async (sidebarView) => {
+        const { promise, load } = slow();
+        vi.spyOn(diagramsApi, "list").mockImplementation(((params: { workspaceId?: string }) =>
+          params.workspaceId ? Promise.resolve(board("team")) : promise) as never);
+        const { result, rerender } = mount(sidebarView);
+        await flush();
+        rerender({ sidebarView: "all", searchQuery: "" });
+        await flush();
+
+        load.resolve(board("global"));
+        await flush();
+
+        expect(result.current.diagrams.map((d) => d.id)).toEqual(["team"]);
+      },
+    );
+
+    test("does not replace the results of a newer search, nor report its own failure", async () => {
+      const [first, second] = [slow(), slow()];
+      vi.spyOn(diagramsApi, "search").mockImplementation(((query: string) => {
+        if (query === "first") return first.promise;
+        return query === "second" ? second.promise : Promise.resolve(board("third"));
+      }) as never);
+      const { result, rerender } = mount("all", "first");
+      await flush();
+      rerender({ sidebarView: "all", searchQuery: "second" });
+      await flush();
+
+      first.load.reject(new Error("late"));
+      await flush();
+      expect(result.current.loading).toBe(true);
+
+      rerender({ sidebarView: "all", searchQuery: "third" });
+      await flush();
+      second.load.resolve(board("second"));
+      await flush();
+
+      expect(result.current.loading).toBe(false);
+      expect(result.current.diagrams.map((d) => d.id)).toEqual(["third"]);
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    test("an action that started in another view reloads the one on screen", async () => {
+      vi.spyOn(diagramsApi, "list").mockImplementation((async (params: { workspaceId: string }) =>
+        board(params.workspaceId)) as never);
+      const { result } = mount("all");
+      await flush();
+      const reloadFromTheAction = result.current.loadData;
+      act(() => result.current.setActiveWorkspaceId("ws-personal"));
+      await flush();
+
+      await act(() => reloadFromTheAction());
+
+      expect(result.current.diagrams.map((d) => d.id)).toEqual(["ws-personal"]);
+    });
   });
 });

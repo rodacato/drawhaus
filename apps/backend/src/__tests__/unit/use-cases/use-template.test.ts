@@ -1,8 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { CreateDiagramUseCase } from "../../../application/use-cases/diagrams/create-diagram";
 import { UseTemplateUseCase } from "../../../application/use-cases/templates/use-template";
 import { InMemoryTemplateRepository } from "../../fakes/in-memory-template-repository";
 import { InMemoryDiagramRepository } from "../../fakes/in-memory-diagram-repository";
+import { FakeWebhookDispatcher } from "../../fakes/fake-webhook-dispatcher";
 import { InMemoryWorkspaceRepository } from "../../fakes/in-memory-workspace-repository";
 import { InMemoryFolderRepository } from "../../fakes/in-memory-folder-repository";
 import { ForbiddenError, NotFoundError } from "../../../domain/errors";
@@ -12,12 +14,15 @@ function setup() {
   const diagrams = new InMemoryDiagramRepository();
   const workspaces = new InMemoryWorkspaceRepository();
   const folders = new InMemoryFolderRepository();
+  const webhooks = new FakeWebhookDispatcher();
+  const create = new CreateDiagramUseCase(diagrams, workspaces, folders, webhooks);
   return {
     templates,
     diagrams,
     workspaces,
     folders,
-    useCase: new UseTemplateUseCase(templates, diagrams, workspaces, folders),
+    webhooks,
+    useCase: new UseTemplateUseCase(templates, workspaces, create),
   };
 }
 
@@ -50,6 +55,17 @@ describe("UseTemplateUseCase", () => {
     assert.equal(diagram.title, "Architecture");
     assert.deepEqual(diagram.elements, [{ type: "rectangle", id: "r1" }]);
     assert.equal(diagrams.store.length, 1);
+  });
+
+  it("goes to the personal workspace without one, and tells the webhooks", async () => {
+    const { templates, workspaces, webhooks, useCase } = setup();
+    const template = await createTemplate(templates);
+
+    const diagram = await useCase.execute({ templateId: template.id, userId: "user-1" });
+
+    assert.equal(diagram.workspaceId, (await workspaces.findPersonal("user-1"))!.id);
+    assert.deepEqual(webhooks.events(), ["diagram.created"]);
+    assert.equal(webhooks.emissions[0].data.id, diagram.id);
   });
 
   it("uses custom title when provided", async () => {

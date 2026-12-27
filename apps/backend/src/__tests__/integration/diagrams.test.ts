@@ -122,33 +122,32 @@ function createApp() {
     ),
   );
   const folders = new InMemoryFolderRepository();
+  const workspaces = new InMemoryWorkspaceRepository();
+  const create = new CreateDiagramUseCase(diagrams, workspaces, folders);
   app.use(
     "/api/diagrams",
     createDiagramRoutes(
       {
-        create: new CreateDiagramUseCase(diagrams, new InMemoryWorkspaceRepository(), folders),
+        create,
         get: new GetDiagramUseCase(diagrams, diagrams.scenes),
         list: new ListDiagramsUseCase(diagrams),
         search: new SearchDiagramsUseCase(diagrams),
         update: new UpdateDiagramUseCase(diagrams, diagrams.scenes),
         updateThumbnail: new UpdateThumbnailUseCase(diagrams),
-        delete: new DeleteDiagramUseCase(
-          diagrams,
-          new InMemoryWorkspaceRepository(),
-          new FakeRealtimeNotifier(),
-        ),
+        delete: new DeleteDiagramUseCase(diagrams, workspaces, new FakeRealtimeNotifier()),
         toggleStar: new ToggleStarUseCase(diagrams),
         duplicate: new DuplicateDiagramUseCase(
           diagrams,
           diagrams.scenes,
-          new InMemoryWorkspaceRepository(),
+          workspaces,
           folders,
           new InMemoryBoardFileRepository(),
+          create,
         ),
-        move: new MoveDiagramUseCase(diagrams, folders, new InMemoryWorkspaceRepository()),
+        move: new MoveDiagramUseCase(diagrams, folders, workspaces),
         transferOwnership: new TransferDiagramOwnershipUseCase(
           diagrams,
-          new InMemoryWorkspaceRepository(),
+          workspaces,
           users,
           new NoopAuditLogger(),
         ),
@@ -409,7 +408,7 @@ test("duplicate copies the board's content, not the diagram row's stale copy", a
   assert.deepEqual(res.body.diagram.elements, board);
 });
 
-test("transfer ownership", async () => {
+test("a diagram in a personal workspace cannot be transferred to somebody who is not in it", async () => {
   const app = createApp();
   const cookie1 = await registerAndGetCookie(app, "owner1@example.com");
   const cookie2 = await registerAndGetCookie(app, "owner2@example.com");
@@ -420,14 +419,14 @@ test("transfer ownership", async () => {
   const createRes = await request(app)
     .post("/api/diagrams")
     .set("Cookie", cookie1)
-    .send({ title: "Transfer me" });
+    .send({ title: "Mine" });
   const diagramId = createRes.body.diagram.id as string;
 
   const res = await request(app)
     .post("/api/diagrams/transfer-ownership")
     .set("Cookie", cookie1)
     .send({ diagramIds: [diagramId], newOwnerId: user2Id });
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 403);
 });
 
 test("validation rejects invalid UUID in params", async () => {

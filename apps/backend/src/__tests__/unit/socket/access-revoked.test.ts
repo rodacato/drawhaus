@@ -445,3 +445,49 @@ describe("closing open sockets — a diagram that goes to the trash", () => {
     await assertOpen(stranger, "somebody without access");
   });
 });
+
+describe("closing open sockets — a person who can no longer open a diagram", () => {
+  const revoke = (userId: string, ...diagramIds: string[]) =>
+    notifier.accessRevoked({ kind: "diagram-access", userId, diagramIds });
+
+  it("closes that person on those diagrams, and nothing else", async () => {
+    const { ada, bob, diagram } = await sharedBoard();
+    const second = await diagrams.create({ title: "Second", ownerId: ada.user.id });
+    diagrams.members.push({ diagramId: second.id, userId: bob.user.id, role: "viewer" });
+    const own = await diagrams.create({ title: "Own", ownerId: bob.user.id });
+    const link = await shares.create({
+      diagramId: diagram.id,
+      createdBy: ada.user.id,
+      role: "viewer",
+      expiresAt: null,
+    });
+    const cookie = await bob.signIn();
+    const lost = [
+      await joinBoard(await open({ cookie }), diagram.id),
+      await joinBoard(await open({ cookie: await bob.signIn() }), second.id),
+    ];
+    const onOwn = await joinBoard(await open({ cookie }), own.id);
+    const throughLink = await joinViaLink(await open({ cookie }), link.token);
+    const owner = await joinBoard(await open({ cookie: await ada.signIn() }), diagram.id);
+
+    revoke(bob.user.id, diagram.id, second.id);
+
+    for (const socket of lost) await assertClosedFor(socket, "access-changed");
+    await assertOpen(onOwn, "the same person on a diagram of their own");
+    await assertOpen(throughLink, "the same person through a share link");
+    await assertOpen(owner, "the owner of the diagram");
+  });
+
+  it("closes somebody who was still joining", async () => {
+    const { bob, diagram } = await sharedBoard();
+    const joining = await open({ cookie: await bob.signIn() });
+    const lookup = diagrams.hold();
+
+    joining.socket.emit("join-room", { roomId: diagram.id });
+    await lookup.started;
+    revoke(bob.user.id, diagram.id);
+    lookup.release();
+
+    await assertClosedFor(joining, "access-changed");
+  });
+});

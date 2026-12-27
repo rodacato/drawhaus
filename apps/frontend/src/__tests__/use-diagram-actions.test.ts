@@ -222,8 +222,22 @@ describe("useDiagramActions", () => {
     test("optimistically updates the matching diagram", async () => {
       vi.spyOn(diagramsApi, "toggleStar").mockResolvedValue({} as never);
       const diagrams: Diagram[] = [
-        { id: "d1", title: "A", folderId: null, thumbnail: null, starred: false },
-        { id: "d2", title: "B", folderId: null, thumbnail: null, starred: false },
+        {
+          id: "d1",
+          title: "A",
+          workspaceId: "ws-1",
+          folderId: null,
+          thumbnail: null,
+          starred: false,
+        },
+        {
+          id: "d2",
+          title: "B",
+          workspaceId: "ws-1",
+          folderId: null,
+          thumbnail: null,
+          starred: false,
+        },
       ];
       const { result, getDiagrams } = setup({ diagrams });
 
@@ -239,7 +253,9 @@ describe("useDiagramActions", () => {
   describe("renameDiagram", () => {
     test("trims title and updates state", async () => {
       const updateSpy = vi.spyOn(diagramsApi, "update").mockResolvedValue({} as never);
-      const diagrams: Diagram[] = [{ id: "d1", title: "Old", folderId: null, thumbnail: null }];
+      const diagrams: Diagram[] = [
+        { id: "d1", title: "Old", workspaceId: "ws-1", folderId: null, thumbnail: null },
+      ];
       const { result, getDiagrams } = setup({ diagrams });
 
       await act(async () => {
@@ -296,8 +312,22 @@ describe("useDiagramActions", () => {
     });
   });
 
+  describe("moveDiagram", () => {
+    test("says so when the diagram could not be moved", async () => {
+      vi.spyOn(diagramsApi, "move").mockRejectedValue(new Error("boom"));
+      const { result, toast, loadData } = setup();
+
+      await act(async () => {
+        await result.current.diagramActions.onMove("d1", null, "ws-2");
+      });
+
+      expect(toast).toHaveBeenCalledWith("Could not move the diagram.", "error");
+      expect(loadData).not.toHaveBeenCalled();
+    });
+  });
+
   describe("saveAsTemplate", () => {
-    test("reads diagram and creates template with workspace id", async () => {
+    test("saves a personal template, shared with no workspace, and says so", async () => {
       vi.spyOn(diagramsApi, "get").mockResolvedValue({
         diagram: { id: "d1", elements: [1], appState: { a: 1 }, thumbnail: "thumb" },
       } as never);
@@ -308,16 +338,17 @@ describe("useDiagramActions", () => {
         await result.current.diagramActions.onSaveAsTemplate("d1", "My Diagram");
       });
 
-      expect(createSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "My Diagram Template",
-          elements: [1],
-          appState: { a: 1 },
-          workspaceId: "ws-9",
-          thumbnail: "thumb",
-        }),
-      );
-      expect(toast).toHaveBeenCalledWith("Template saved!");
+      expect(createSpy.mock.calls).toEqual([
+        [
+          {
+            title: "My Diagram Template",
+            elements: [1],
+            appState: { a: 1 },
+            thumbnail: "thumb",
+          },
+        ],
+      ]);
+      expect(toast).toHaveBeenCalledWith("Saved to your templates");
     });
 
     test("toasts error on failure", async () => {
@@ -353,7 +384,9 @@ describe("useDiagramActions", () => {
 
     test("deleteFolder: refuses when folder still contains diagrams", async () => {
       const deleteSpy = vi.spyOn(foldersApi, "delete");
-      const diagrams: Diagram[] = [{ id: "d1", title: "X", folderId: "f1", thumbnail: null }];
+      const diagrams: Diagram[] = [
+        { id: "d1", title: "X", workspaceId: "ws-1", folderId: "f1", thumbnail: null },
+      ];
       const { result, toast } = setup({ diagrams });
       const setSearchParams = vi.fn();
 

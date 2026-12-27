@@ -20,7 +20,7 @@ type DashboardSidebarProps = {
   readonly onNavTrash: () => void;
   readonly onSelectWorkspace: (id: string) => void;
   readonly onWorkspaceCreated: (ws: Workspace) => void;
-  readonly onStatusMessage: (msg: string) => void;
+  readonly onStatusMessage: (msg: string, type?: "success" | "error") => void;
   readonly onLogout: () => Promise<void>;
   readonly onOpenWorkspaceSettings?: (workspaceId: string) => void;
 };
@@ -179,39 +179,38 @@ export function DashboardSidebar({
               )}
             </div>
           ))}
-          {workspaces.filter((w) => !w.isPersonal).length < 5 && (
-            <button
-              onClick={() => {
-                workspacesApi
-                  .create({ name: "New Workspace" })
-                  .then((res) => {
-                    onWorkspaceCreated(res.workspace);
-                    onStatusMessage("Workspace created! You can rename it in workspace settings.");
-                  })
-                  .catch(() => {
-                    onStatusMessage("Could not create workspace.");
-                  });
-              }}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm italic text-text-muted transition hover:text-primary"
-              type="button"
+          <button
+            onClick={() => {
+              workspacesApi
+                .create({ name: "New Workspace" })
+                .then((res) => {
+                  onWorkspaceCreated(res.workspace);
+                  onStatusMessage("Workspace created! You can rename it in workspace settings.");
+                })
+                .catch((err: { response?: { data?: { error?: string } } }) => {
+                  const reason = err.response?.data?.error;
+                  onStatusMessage(reason ?? "Could not create workspace.", "error");
+                });
+            }}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm italic text-text-muted transition hover:text-primary"
+            type="button"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="16" />
-                <line x1="8" y1="12" x2="16" y2="12" />
-              </svg>
-              <span className="text-sm">New Workspace</span>
-            </button>
-          )}
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="16" />
+              <line x1="8" y1="12" x2="16" y2="12" />
+            </svg>
+            <span className="text-sm">New Workspace</span>
+          </button>
         </nav>
       </div>
 

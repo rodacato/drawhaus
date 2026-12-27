@@ -19,6 +19,7 @@ const toggleSchema = z.object({
 const importSchema = z.object({
   fileId: driveId,
   fileName: z.string().min(1),
+  workspaceId: z.uuid().nullable().optional(),
 });
 
 const exportSchema = z.object({

@@ -1,6 +1,12 @@
 import crypto from "crypto";
 import type { WorkspaceRepository } from "../../domain/ports/workspace-repository";
-import type { Workspace, WorkspaceMember, WorkspaceRole } from "../../domain/entities/workspace";
+import {
+  PERSONAL_WORKSPACE,
+  type LostAccess,
+  type Workspace,
+  type WorkspaceMember,
+  type WorkspaceRole,
+} from "../../domain/entities/workspace";
 
 export class InMemoryWorkspaceRepository implements WorkspaceRepository {
   store: Workspace[] = [];
@@ -52,6 +58,11 @@ export class InMemoryWorkspaceRepository implements WorkspaceRepository {
     return workspace;
   }
 
+  async createPersonal(userId: string): Promise<void> {
+    if (await this.findPersonal(userId)) return;
+    await this.create({ ...PERSONAL_WORKSPACE, ownerId: userId, isPersonal: true });
+  }
+
   async update(
     id: string,
     data: Partial<Pick<Workspace, "name" | "description" | "color" | "icon">>,
@@ -66,9 +77,11 @@ export class InMemoryWorkspaceRepository implements WorkspaceRepository {
     return workspace;
   }
 
-  async delete(id: string): Promise<void> {
+  /** It does not know the diagrams, so it reports nobody. */
+  async delete(id: string): Promise<LostAccess[]> {
     this.store = this.store.filter((w) => w.id !== id);
     this.members = this.members.filter((m) => m.workspaceId !== id);
+    return [];
   }
 
   async findMemberRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null> {

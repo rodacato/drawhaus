@@ -53,6 +53,8 @@ export type AccessRevoked =
   | { kind: "session"; sessionToken: string }
   | { kind: "user-sessions"; userId: string }
   | { kind: "user-access"; userId: string }
+  /** These diagrams, for this user. The user keeps the others, and what a share link gives. */
+  | { kind: "diagram-access"; userId: string; diagramIds: string[] }
   | { kind: "share-link"; shareToken: string }
   | { kind: "diagram"; diagramId: string };
 

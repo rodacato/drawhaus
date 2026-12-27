@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/create-diagram";
 import { GetTemplateUseCase } from "../../application/use-cases/templates/get-template";
 import { UseTemplateUseCase } from "../../application/use-cases/templates/use-template";
 import { NotFoundError } from "../../domain/errors";
@@ -17,9 +18,8 @@ const workspaces = new PgWorkspaceRepository();
 const getTemplate = new GetTemplateUseCase(templates, workspaces);
 const useTemplate = new UseTemplateUseCase(
   templates,
-  new PgDiagramRepository(),
   workspaces,
-  new PgFolderRepository(),
+  new CreateDiagramUseCase(new PgDiagramRepository(), workspaces, new PgFolderRepository()),
 );
 
 const isNotFound = (err: unknown) => err instanceof NotFoundError;

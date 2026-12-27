@@ -1,3 +1,4 @@
+import type { LostAccess } from "../entities/workspace";
 import type { User, UserRole } from "../entities/user";
 
 export interface UserRepository {
@@ -26,5 +27,9 @@ export interface UserRepository {
   count(): Promise<number>;
   listAll(): Promise<Omit<User, "passwordHash">[]>;
   adminUpdate(id: string, data: { role?: UserRole; disabled?: boolean }): Promise<User | null>;
-  delete(id: string): Promise<void>;
+  /**
+   * With all that is theirs. With `moveContent`, what other people have in the workspaces of this
+   * user goes to the personal workspace of each of them.
+   */
+  delete(id: string, options?: { moveContent: boolean }): Promise<LostAccess[]>;
 }

@@ -7,7 +7,19 @@ function digest(token: string): string {
   return createHash("sha256").update(token).digest("base64url");
 }
 
-export function accessRoom(credential: AccessRevoked): string {
+/** Where one user has one diagram open by their own access, and not through a share link. */
+export function diagramAccessRoom(userId: string, diagramId: string): string {
+  return `access:user-diagram:${userId}:${diagramId}`;
+}
+
+export function revokedRooms(event: AccessRevoked): string[] {
+  if (event.kind !== "diagram-access") return [accessRoom(event)];
+  return event.diagramIds.map((id) => diagramAccessRoom(event.userId, id));
+}
+
+type SingleRoom = Exclude<AccessRevoked, { kind: "diagram-access" }>;
+
+export function accessRoom(credential: SingleRoom): string {
   switch (credential.kind) {
     case "session":
       return `access:session:${digest(credential.sessionToken)}`;

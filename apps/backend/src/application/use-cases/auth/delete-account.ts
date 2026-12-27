@@ -4,6 +4,7 @@ import type { Hasher } from "../../../domain/ports/hasher";
 import type { AuditLogger } from "../../../domain/ports/audit-logger";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import { NotFoundError, UnauthorizedError, ConflictError } from "../../../domain/errors";
+import { revokeLostAccess } from "../../helpers/revoke-lost-access";
 
 export class DeleteAccountUseCase {
   constructor(
@@ -51,7 +52,8 @@ export class DeleteAccountUseCase {
 
     this.audit.log({ actor: userId, action: "user.delete_account" });
     // Sessions go with the user row (ON DELETE CASCADE), so this is when they end.
-    await this.users.delete(userId);
+    const lost = await this.users.delete(userId, { moveContent: true });
     this.notifier.accessRevoked({ kind: "user-sessions", userId });
+    revokeLostAccess(this.notifier, lost);
   }
 }

@@ -20,6 +20,7 @@ import { ToggleDriveBackupUseCase } from "../../application/use-cases/drive/togg
 import { DisconnectDriveUseCase } from "../../application/use-cases/drive/disconnect-drive";
 import { ExportToDriveUseCase } from "../../application/use-cases/drive/export-to-drive";
 import { ListDriveFilesUseCase } from "../../application/use-cases/drive/list-drive-files";
+import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/create-diagram";
 import { ImportFromDriveUseCase } from "../../application/use-cases/drive/import-from-drive";
 import { createAuthRoutes } from "../../infrastructure/http/routes/auth.routes";
 import { createDriveRoutes } from "../../infrastructure/http/routes/drive.routes";
@@ -31,6 +32,7 @@ import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository
 import { InMemoryDriveBackupRepository } from "../fakes/in-memory-drive-backup-repository";
 import { InMemoryInvitationRepository } from "../fakes/in-memory-invitation-repository";
 import { InMemoryPasswordResetRepository } from "../fakes/in-memory-password-reset-repository";
+import { InMemoryFolderRepository } from "../fakes/in-memory-folder-repository";
 import { InMemoryWorkspaceRepository } from "../fakes/in-memory-workspace-repository";
 import { NoopEmailService } from "../fakes/noop-email-service";
 import { FakeHasher } from "../fakes/fake-hasher";
@@ -46,6 +48,7 @@ let driveBackup: InMemoryDriveBackupRepository;
 let driveService: FakeGoogleDriveService;
 let tokenRefresher: StubGoogleTokenRefresher;
 let diagrams: InMemoryDiagramRepository;
+let workspaces: InMemoryWorkspaceRepository;
 
 function createApp() {
   const users = new InMemoryUserRepository();
@@ -55,7 +58,7 @@ function createApp() {
   driveService = new FakeGoogleDriveService();
   tokenRefresher = new StubGoogleTokenRefresher();
   diagrams = new InMemoryDiagramRepository();
-  const workspaces = new InMemoryWorkspaceRepository();
+  workspaces = new InMemoryWorkspaceRepository();
   const hasher = new FakeHasher();
 
   const getCurrentUser = new GetCurrentUserUseCase(sessions);
@@ -136,7 +139,11 @@ function createApp() {
         disconnectDrive: new DisconnectDriveUseCase(driveBackup),
         exportToDrive: new ExportToDriveUseCase(driveService, tokenRefresher),
         listDriveFiles: new ListDriveFilesUseCase(driveService, driveBackup, tokenRefresher),
-        importFromDrive: new ImportFromDriveUseCase(driveService, diagrams, tokenRefresher),
+        importFromDrive: new ImportFromDriveUseCase(
+          driveService,
+          new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository()),
+          tokenRefresher,
+        ),
       },
       tokenRefresher,
       requireAuth,
@@ -376,6 +383,29 @@ test("POST /api/drive/import imports an excalidraw file into a new diagram", asy
   assert.equal(res.body.title, "myscene");
   assert.ok(res.body.diagramId);
   assert.equal(diagrams.store.length, 1);
+  assert.equal(diagrams.store[0].workspaceId, (await workspaces.findPersonal(userId))!.id);
+});
+
+test("POST /api/drive/import creates in the given workspace, only for its members", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "dr16@example.com");
+  await connectDrive(userId);
+  driveService.contentByFileId.set(VALID_FOLDER_ID, JSON.stringify({ elements: [] }));
+  const team = await workspaces.create({ name: "Team", ownerId: userId });
+  const foreign = await workspaces.create({ name: "Foreign", ownerId: "someone-else" });
+  const importInto = (workspaceId: string) =>
+    request(app)
+      .post("/api/drive/import")
+      .set("Cookie", cookie)
+      .send({ fileId: VALID_FOLDER_ID, fileName: "a.excalidraw", workspaceId });
+
+  assert.equal((await importInto(foreign.id)).status, 403);
+  assert.equal((await importInto("nope")).status, 400);
+  assert.equal((await importInto(team.id)).status, 200);
+  assert.deepEqual(
+    diagrams.store.map((d) => d.workspaceId),
+    [team.id],
+  );
 });
 
 test("POST /api/drive/import returns 400 on non-JSON content", async () => {

@@ -3,6 +3,8 @@ import type { z } from "zod";
 import { logger } from "../logger";
 
 export type SocketData = {
+  /** Whose session admitted the socket. A guest of a share link can have one too. */
+  accountId?: string;
   userId: string;
   userName: string;
   userEmail: string;

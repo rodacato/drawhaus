@@ -14,8 +14,8 @@ export class NotFoundError extends DomainError {
 }
 
 export class ForbiddenError extends DomainError {
-  constructor() {
-    super("FORBIDDEN", "Insufficient permissions");
+  constructor(message = "Insufficient permissions") {
+    super("FORBIDDEN", message);
   }
 }
 

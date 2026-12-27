@@ -15,10 +15,10 @@ export class CreateWorkspaceUseCase {
     color?: string;
     icon?: string;
   }) {
-    const siteSettings = await this.settings.get();
+    const { maxWorkspacesPerUser: limit } = await this.settings.get();
     const count = await this.workspaces.countByOwner(input.userId);
-    if (count >= siteSettings.maxWorkspacesPerUser) {
-      throw new ForbiddenError();
+    if (count >= limit) {
+      throw new ForbiddenError(`You reached the limit of workspaces that you can own (${limit}).`);
     }
 
     return this.workspaces.create({

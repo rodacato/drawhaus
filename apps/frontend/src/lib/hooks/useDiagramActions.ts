@@ -166,7 +166,7 @@ export function useDiagramActions({
       await diagramsApi.move(diagramId, targetFolderId, workspaceId);
       loadData();
     } catch {
-      /* silent */
+      toast("Could not move the diagram.", "error");
     }
   }
 
@@ -251,10 +251,9 @@ export function useDiagramActions({
         title: `${title} Template`,
         elements: d.elements ?? [],
         appState: d.appState ?? d.app_state ?? {},
-        workspaceId: activeWorkspaceId,
         thumbnail: d.thumbnail ?? null,
       });
-      toast("Template saved!");
+      toast("Saved to your templates");
     } catch {
       toast("Could not save template.", "error");
     }

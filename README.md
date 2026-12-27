@@ -316,7 +316,7 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | -------- | ----------------------------- | ------------------------------------------ |
 | `GET`    | `/api/diagrams`               | List diagrams (filter by folder/workspace) |
 | `GET`    | `/api/diagrams/search`        | Search by title and by the text on a board |
-| `POST`   | `/api/diagrams`               | Create diagram                             |
+| `POST`   | `/api/diagrams`               | Create diagram (default: personal space)   |
 | `GET`    | `/api/diagrams/:id`           | Get diagram                                |
 | `PATCH`  | `/api/diagrams/:id`           | Update diagram                             |
 | `DELETE` | `/api/diagrams/:id`           | Move diagram to the trash                  |
@@ -411,7 +411,7 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | `GET`    | `/api/templates`                    | List your templates, plus a workspace's with `?workspaceId=` (members only)    |
 | `GET`    | `/api/templates/:id`                | Get a template you created or one in a workspace you belong to (404 otherwise) |
 | `POST`   | `/api/templates`                    | Create custom template from current canvas                                     |
-| `POST`   | `/api/templates/:id/use`            | Create a new diagram from a template you can read                              |
+| `POST`   | `/api/templates/:id/use`            | Create a new diagram from a template you can read (default: personal space)    |
 | `PATCH`  | `/api/templates/:id`                | Update custom template (title, description, category)                          |
 | `DELETE` | `/api/templates/:id`                | Delete custom template                                                         |
 | `POST`   | `/api/templates/transfer-ownership` | Bulk transfer template ownership                                               |
@@ -439,7 +439,7 @@ Deploys run only in GitHub Actions, and `master` is the only source of what ship
 | ------ | -------------------------- | ----------------------- |
 | `GET`  | `/api/drive/status`        | Drive connection status |
 | `POST` | `/api/drive/export`        | Export diagram to Drive |
-| `POST` | `/api/drive/import`        | Import from Drive       |
+| `POST` | `/api/drive/import`        | Import to a workspace   |
 | `POST` | `/api/drive/backup/toggle` | Toggle auto-backup      |
 | `POST` | `/api/drive/disconnect`    | Disconnect Drive        |
 

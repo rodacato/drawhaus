@@ -9,6 +9,11 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 ### Fixed
 
 - **A new install starts with the steps of the guide.** `docker compose up` failed to build, and without Docker the apps did not find the packages of the repository or the database. In development, everything is now at `http://localhost:5173`, also `/mcp` for agents. PostgreSQL and Redis from Compose are only reachable from your own machine. CI now starts a clean copy both ways and draws a diagram over MCP.
+- **Templates saved from a card are only yours.** They go to your templates, and not to the workspace that was open. To share one, use the panel inside the board.
+- **No board is left without a workspace.** Drive imports, templates and copies of a version go to a workspace, and so do new folders. Older boards and folders that were in none move to the personal workspace of their owner, where its API keys can also open them. When a workspace or the account of its owner is deleted, what other people had in it goes to their personal workspace. `POST /api/diagrams` with only a `folderId` now needs that folder to be in the personal workspace. A board created without a workspace can no longer be transferred with `POST /api/diagrams/transfer-ownership`, which asks for the new owner to be in its workspace.
+- **The dashboard shows the right boards.** A slow or failed load no longer leaves the boards of another workspace on screen. Recent, Starred and search offer to move a board to the folders of its own workspace, and a failed move says so.
+- **Leaving a workspace takes it off the dashboard**, and "New Workspace" is always there. At the limit of the server, a message says so.
+- **Webhooks report every new board.** `diagram.created` is also sent for templates, duplicates and Drive imports.
 - **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password. A request to reset a password answers before the email is sent, and a failure to send it is in the server log.
 
 ---

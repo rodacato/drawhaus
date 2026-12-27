@@ -37,17 +37,13 @@ beforeEach(() => {
   folders = new InMemoryFolderRepository();
 
   const requireAuth = createRequireAuth(new GetCurrentUserUseCase(sessions));
+  const create = new CreateDiagramUseCase(diagrams, workspaces, folders);
   app = express();
   app.use(express.json());
   // Only the create/list/use routes are exercised; the rest of each router is irrelevant here.
   app.use(
     "/api/diagrams",
-    createDiagramRoutes(
-      {
-        create: new CreateDiagramUseCase(diagrams, workspaces, folders),
-      } as unknown as DiagramUseCases,
-      requireAuth,
-    ),
+    createDiagramRoutes({ create } as unknown as DiagramUseCases, requireAuth),
   );
   app.use(
     "/api/templates",
@@ -55,7 +51,7 @@ beforeEach(() => {
       {
         create: new CreateTemplateUseCase(templates, workspaces),
         list: new ListTemplatesUseCase(templates, workspaces),
-        use: new UseTemplateUseCase(templates, diagrams, workspaces, folders),
+        use: new UseTemplateUseCase(templates, workspaces, create),
       } as unknown as TemplateUseCases,
       requireAuth,
     ),
@@ -94,7 +90,7 @@ test("POST /api/diagrams into a workspace the user is not a member of is 403", a
   assert.equal(diagrams.store.length, 0);
 });
 
-test("POST /api/diagrams into a member workspace or the personal space is 201", async () => {
+test("POST /api/diagrams into a member workspace or without one, into the personal one, is 201", async () => {
   const member = await signIn("member@example.com");
   const ws = await workspaces.create({ name: "Team", ownerId: "someone-else" });
   await workspaces.addMember(ws.id, member.userId, "editor");
@@ -108,7 +104,10 @@ test("POST /api/diagrams into a member workspace or the personal space is 201", 
   assert.equal(inWorkspace.status, 201);
   assert.equal(inWorkspace.body.diagram.workspaceId, ws.id);
   assert.equal(personal.status, 201);
-  assert.equal(personal.body.diagram.workspaceId, null);
+  assert.equal(
+    personal.body.diagram.workspaceId,
+    (await workspaces.findPersonal(member.userId))!.id,
+  );
 });
 
 test("POST /api/diagrams with a folder of another workspace is 403", async () => {

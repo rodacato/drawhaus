@@ -30,7 +30,14 @@ describe("useTagActions", () => {
   beforeEach(() => vi.restoreAllMocks());
 
   test("toggleTag assigns tag when diagram doesn't have it", async () => {
-    const diagram: Diagram = { id: "d1", title: "X", folderId: null, thumbnail: null, tags: [] };
+    const diagram: Diagram = {
+      id: "d1",
+      title: "X",
+      workspaceId: "ws-1",
+      folderId: null,
+      thumbnail: null,
+      tags: [],
+    };
     const { result, getDiagrams } = setup([diagram]);
     const assignSpy = vi.spyOn(tagsApi, "assign").mockResolvedValue({} as never);
 
@@ -46,6 +53,7 @@ describe("useTagActions", () => {
     const diagram: Diagram = {
       id: "d1",
       title: "X",
+      workspaceId: "ws-1",
       folderId: null,
       thumbnail: null,
       tags: [tagRed, tagBlue],
@@ -62,7 +70,14 @@ describe("useTagActions", () => {
   });
 
   test("toggleTag is silent on API error and does not mutate state", async () => {
-    const diagram: Diagram = { id: "d1", title: "X", folderId: null, thumbnail: null, tags: [] };
+    const diagram: Diagram = {
+      id: "d1",
+      title: "X",
+      workspaceId: "ws-1",
+      folderId: null,
+      thumbnail: null,
+      tags: [],
+    };
     const { result, getDiagrams } = setup([diagram]);
     vi.spyOn(tagsApi, "assign").mockRejectedValue(new Error("boom"));
 
@@ -101,8 +116,22 @@ describe("useTagActions", () => {
 
   test("deleteTag removes tag from list and strips it from every diagram", async () => {
     const diagrams: Diagram[] = [
-      { id: "d1", title: "A", folderId: null, thumbnail: null, tags: [tagRed, tagBlue] },
-      { id: "d2", title: "B", folderId: null, thumbnail: null, tags: [tagRed] },
+      {
+        id: "d1",
+        title: "A",
+        workspaceId: "ws-1",
+        folderId: null,
+        thumbnail: null,
+        tags: [tagRed, tagBlue],
+      },
+      {
+        id: "d2",
+        title: "B",
+        workspaceId: "ws-1",
+        folderId: null,
+        thumbnail: null,
+        tags: [tagRed],
+      },
     ];
     const { result, getTags, getDiagrams } = setup(diagrams, [tagRed, tagBlue]);
     vi.spyOn(tagsApi, "delete").mockResolvedValue({} as never);

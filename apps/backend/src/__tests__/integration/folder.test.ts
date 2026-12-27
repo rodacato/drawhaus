@@ -148,7 +148,7 @@ beforeEach(() => {
   workspaces = new InMemoryWorkspaceRepository();
 });
 
-test("POST /api/folders creates a folder", async () => {
+test("POST /api/folders without a workspace creates it in the personal one", async () => {
   const app = createApp();
   const cookie = await registerAndGetCookie(app, "fcreate@example.com");
 
@@ -159,7 +159,9 @@ test("POST /api/folders creates a folder", async () => {
 
   assert.equal(res.status, 201);
   assert.equal(res.body.folder.name, "Sketches");
-  assert.equal(res.body.folder.workspaceId, null);
+  const [personal] = workspaces.store;
+  assert.ok(personal.isPersonal);
+  assert.equal(res.body.folder.workspaceId, personal.id);
   assert.ok(res.body.folder.id);
 });
 

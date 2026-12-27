@@ -15,6 +15,7 @@ import { SnapshotItem } from "./SnapshotItem";
 
 type SnapshotPanelProps = {
   readonly diagramId: string;
+  readonly workspaceId?: string | null;
   readonly canEdit: boolean;
   readonly excalidrawApiRef: React.RefObject<ExcalidrawApi | null>;
   readonly onRestored?: () => void;
@@ -23,6 +24,7 @@ type SnapshotPanelProps = {
 
 export function SnapshotPanel({
   diagramId,
+  workspaceId,
   canEdit,
   excalidrawApiRef,
   onRestored,
@@ -258,6 +260,7 @@ export function SnapshotPanel({
       {previewSnapshot && (
         <SnapshotPreview
           snapshot={previewSnapshot}
+          workspaceId={workspaceId}
           filesOf={(elements) =>
             filesFor(diagramId, elements, excalidrawApiRef.current?.getFiles() ?? {})
           }

@@ -1,6 +1,12 @@
 import type { WorkspaceRepository } from "../../domain/ports/workspace-repository";
-import type { Workspace, WorkspaceMember, WorkspaceRole } from "../../domain/entities/workspace";
+import type {
+  LostAccess,
+  Workspace,
+  WorkspaceMember,
+  WorkspaceRole,
+} from "../../domain/entities/workspace";
 import { pool, withTransaction } from "../db";
+import { insertPersonalWorkspaces, moveContentToPersonal } from "./personal-workspaces";
 
 type WorkspaceRow = {
   id: string;
@@ -146,9 +152,17 @@ export class PgWorkspaceRepository implements WorkspaceRepository {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
-  async delete(id: string): Promise<void> {
-    // Diagrams and folders get workspace_id = NULL (ON DELETE SET NULL)
-    await pool.query("DELETE FROM workspaces WHERE id = $1", [id]);
+  async createPersonal(userId: string): Promise<void> {
+    await insertPersonalWorkspaces(pool, [userId]);
+  }
+
+  async delete(id: string, { moveContent } = { moveContent: false }): Promise<LostAccess[]> {
+    return withTransaction(async (client) => {
+      const lost = moveContent ? await moveContentToPersonal(client, [id]) : [];
+      // Diagrams and folders that are still in it get workspace_id = NULL (ON DELETE SET NULL)
+      await client.query("DELETE FROM workspaces WHERE id = $1", [id]);
+      return lost;
+    });
   }
 
   async findMemberRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null> {

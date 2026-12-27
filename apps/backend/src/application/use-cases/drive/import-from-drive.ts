@@ -1,18 +1,18 @@
 import type { GoogleDriveService } from "../../../domain/ports/google-drive-service";
-import type { DiagramRepository } from "../../../domain/ports/diagram-repository";
 import type { TokenRefresherPort } from "../../../domain/ports/token-refresher";
 import { InvalidInputError } from "../../../domain/errors";
+import type { CreateDiagramUseCase } from "../diagrams/create-diagram";
 
 export class ImportFromDriveUseCase {
   constructor(
     private readonly driveService: GoogleDriveService,
-    private readonly diagrams: DiagramRepository,
+    private readonly create: CreateDiagramUseCase,
     private readonly tokenRefresher: TokenRefresherPort,
   ) {}
 
   async execute(
     userId: string,
-    data: { fileId: string; fileName: string },
+    data: { fileId: string; fileName: string; workspaceId?: string | null },
   ): Promise<{ diagramId: string; title: string }> {
     const accessToken = await this.tokenRefresher.getValidAccessToken(userId);
 
@@ -37,8 +37,9 @@ export class ImportFromDriveUseCase {
     const title = data.fileName.replace(/\.excalidraw$/i, "") || "Imported Diagram";
 
     // Create a new diagram
-    const diagram = await this.diagrams.create({
+    const diagram = await this.create.execute({
       ownerId: userId,
+      workspaceId: data.workspaceId,
       title,
       elements: parsed.elements,
       appState: parsed.appState ?? {},

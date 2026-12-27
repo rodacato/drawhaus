@@ -35,6 +35,7 @@ export function handshakeAuth(authenticate: AuthenticateSocketUseCase) {
       const admission = await authenticate.execute(credentialsOf(socket.handshake));
       if (!admission) return next(rejection("unauthenticated"));
       await socket.join(admissionRooms(admission));
+      if (admission.via === "session") socket.data.accountId = admission.userId;
       next();
     } catch (error: unknown) {
       logger.error({ err: error, socketId: socket.id }, "socket handshake auth failed");

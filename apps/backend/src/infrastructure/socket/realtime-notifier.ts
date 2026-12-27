@@ -11,7 +11,7 @@ import type {
 import { formatReply, formatThread } from "../serializers/comment";
 import { formatSnapshot } from "../serializers/snapshot";
 import { logger } from "../logger";
-import { accessRoom } from "./access-rooms";
+import { revokedRooms } from "./access-rooms";
 
 const COMMENT_EVENTS = {
   created: "comment-created",
@@ -24,6 +24,7 @@ const REVOKED_REASONS = {
   session: "session-ended",
   "user-sessions": "session-ended",
   "user-access": "access-changed",
+  "diagram-access": "access-changed",
   "share-link": "share-link-revoked",
   diagram: "diagram-deleted",
 } as const;
@@ -93,10 +94,10 @@ export class SocketIoRealtimeNotifier implements RealtimeNotifier {
 
   accessRevoked(event: AccessRevoked): void {
     if (!this.io) return;
-    const room = accessRoom(event);
+    const rooms = revokedRooms(event);
     try {
-      this.io.to(room).emit("access-revoked", { reason: REVOKED_REASONS[event.kind] });
-      this.io.in(room).disconnectSockets(true);
+      this.io.to(rooms).emit("access-revoked", { reason: REVOKED_REASONS[event.kind] });
+      this.io.in(rooms).disconnectSockets(true);
     } catch (err) {
       logger.warn({ err, kind: event.kind }, "revoked sockets not disconnected");
     }
