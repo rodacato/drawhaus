@@ -25,11 +25,13 @@ export class AcceptInviteUseCase {
     if (existing) throw new ConflictError("A user with this email already exists");
 
     const passwordHash = await this.hasher.hash(input.password);
-    const user = await this.users.create({
+    const user = await this.users.createNext({
       email: invitation.email,
       name: input.name,
       passwordHash,
     });
+    // Whoever invited them was the last person, and the invitation went with them.
+    if (!user) throw new NotFoundError("Invitation");
 
     if (invitation.role === "admin") {
       await this.users.adminUpdate(user.id, { role: "admin" });

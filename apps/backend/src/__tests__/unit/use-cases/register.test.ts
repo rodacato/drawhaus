@@ -74,4 +74,35 @@ describe("RegisterUseCase", () => {
     await useCase.execute({ email: "UPPER@CASE.COM", name: "U", password: "password123" });
     assert.equal(users.store[0].email, "upper@case.com");
   });
+
+  it("makes only one admin of two first sign-ups at the same moment", async () => {
+    const { users, siteSettings, useCase } = setup();
+    await siteSettings.update({ registrationOpen: true });
+
+    await Promise.all(
+      ["a@b.com", "c@d.com"].map((email) =>
+        useCase.execute({ email, name: "X", password: "password123" }),
+      ),
+    );
+
+    assert.equal(users.store.length, 2);
+    assert.equal(users.store.filter((u) => u.role === "admin").length, 1);
+  });
+
+  it("refuses the second of two first sign-ups when the registration is closed", async () => {
+    const { users, siteSettings, useCase } = setup();
+    await siteSettings.update({ registrationOpen: false });
+
+    const results = await Promise.allSettled(
+      ["a@b.com", "c@d.com"].map((email) =>
+        useCase.execute({ email, name: "X", password: "password123" }),
+      ),
+    );
+
+    assert.equal(results.filter((r) => r.status === "rejected").length, 1);
+    assert.deepEqual(
+      users.store.map((u) => u.role),
+      ["admin"],
+    );
+  });
 });

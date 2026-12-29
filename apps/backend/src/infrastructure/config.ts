@@ -36,6 +36,7 @@ export const config = {
   metricsEnabled: process.env.METRICS_ENABLED === "true",
   metricsToken: process.env.METRICS_TOKEN ?? "",
   frontendUrl,
+  apiHost: process.env.API_HOST ?? "",
   databaseUrl: isProduction
     ? requireEnv("DATABASE_URL")
     : (process.env.DATABASE_URL ?? "postgres://drawhaus:drawhaus@db:5432/drawhaus"),

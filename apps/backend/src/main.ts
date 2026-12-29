@@ -18,6 +18,7 @@ import { createSetupLock } from "./infrastructure/http/middleware/setup-lock";
 import { config } from "./infrastructure/config";
 import { runMigrations, pool } from "./infrastructure/db";
 import { logger } from "./infrastructure/logger";
+import { redirectUriProblem } from "./infrastructure/own-redirect-uri";
 import { requestId } from "./infrastructure/http/middleware/request-id";
 import { errorHandler } from "./infrastructure/http/middleware/error-handler";
 import { requestLogger } from "./infrastructure/http/middleware/request-logger";
@@ -473,6 +474,17 @@ async function startServer(): Promise<void> {
       await import("./infrastructure/http/public-api/middleware/api-rate-limit");
     upgradeRateLimiters(redisClient);
     upgradeApiRateLimiter(redisClient);
+  }
+
+  for (const key of ["GOOGLE_REDIRECT_URI", "GH_REDIRECT_URI"] as const) {
+    const value = await services.configProvider.get(key);
+    // It keeps working: an older instance may not have API_HOST yet.
+    if (value && redirectUriProblem(key, value)) {
+      logger.warn(
+        { key },
+        "This redirect URI is not on a known host of this server. If you do not recognize it, clear it in the admin panel; if you do, set API_HOST",
+      );
+    }
   }
 
   const httpServer = createServer(app);

@@ -10,9 +10,8 @@ import type {
   OAuthTokens,
 } from "../../../domain/ports/oauth-provider";
 import { grantsDrive } from "../../../domain/entities/oauth-token";
-import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
+import { signUp } from "../../helpers/sign-up";
 import { ConflictError, DriveTokenError, ForbiddenError } from "../../../domain/errors";
-import { requireOpenRegistration } from "../../helpers/require-open-registration";
 import { config } from "../../../infrastructure/config";
 
 export class GoogleAuthUseCase {
@@ -82,24 +81,13 @@ export class GoogleAuthUseCase {
       );
     }
 
-    const userCount = await this.users.count();
-    const isFirstUser = userCount === 0;
-
-    if (!isFirstUser) requireOpenRegistration(await this.siteSettings.get());
-
-    const created = await this.users.create({
+    return signUp(this.users, this.siteSettings, {
       email,
       name: profile.name ?? "",
       passwordHash: null,
       googleId: profile.providerId,
       avatarUrl: profile.avatarUrl ?? undefined,
     });
-
-    if (isFirstUser) {
-      await makeFirstUserAdmin(this.users, this.siteSettings, created);
-    }
-
-    return created;
   }
 
   async handleLinkCallback(code: string, userId: string): Promise<void> {

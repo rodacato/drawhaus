@@ -1,9 +1,10 @@
-import type { DeletedWithUser, UserRepository } from "../../domain/ports/user-repository";
+import type { DeletedWithUser, NewUser, UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
 import type { PoolClient } from "pg";
 import type { AccessChange } from "../../domain/entities/workspace";
 import { LastAdminError } from "../../domain/errors";
 import { pool, withTransaction } from "../db";
+import { lockInstance } from "./lock-instance";
 import { moveContentToPersonal } from "./personal-workspaces";
 
 type UserRow = {
@@ -37,6 +38,29 @@ function toDomain(row: UserRow): User {
     avatarUrl: row.avatar_url,
     createdAt: new Date(row.created_at),
   };
+}
+
+async function insertUser(
+  db: Pick<PoolClient, "query">,
+  data: NewUser,
+  role: UserRole,
+): Promise<User> {
+  const { rows } = await db.query<UserRow>(
+    `INSERT INTO users (email, name, password_hash, google_id, github_id, github_username, avatar_url, role)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING ${SELECT_COLS}`,
+    [
+      data.email,
+      data.name,
+      data.passwordHash,
+      data.googleId ?? null,
+      data.githubId ?? null,
+      data.githubUsername ?? null,
+      data.avatarUrl ?? null,
+      role,
+    ],
+  );
+  return toDomain(rows[0]);
 }
 
 /** Locks the active admins, so two of them who leave at the same time cannot both be let go. */
@@ -85,30 +109,22 @@ export class PgUserRepository implements UserRepository {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
-  async create(data: {
-    email: string;
-    name: string;
-    passwordHash: string | null;
-    googleId?: string;
-    githubId?: string;
-    githubUsername?: string;
-    avatarUrl?: string;
-  }): Promise<User> {
-    const { rows } = await pool.query<UserRow>(
-      `INSERT INTO users (email, name, password_hash, google_id, github_id, github_username, avatar_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING ${SELECT_COLS}`,
-      [
-        data.email,
-        data.name,
-        data.passwordHash,
-        data.googleId ?? null,
-        data.githubId ?? null,
-        data.githubUsername ?? null,
-        data.avatarUrl ?? null,
-      ],
-    );
-    return toDomain(rows[0]);
+  async create(data: NewUser): Promise<User> {
+    return insertUser(pool, data, "user");
+  }
+
+  async createFirst(data: NewUser): Promise<User | null> {
+    return withTransaction(async (client) => {
+      const { hasUsers } = await lockInstance(client);
+      return hasUsers ? null : insertUser(client, data, "admin");
+    });
+  }
+
+  async createNext(data: NewUser): Promise<User | null> {
+    return withTransaction(async (client) => {
+      const { hasUsers } = await lockInstance(client);
+      return hasUsers ? insertUser(client, data, "user") : null;
+    });
   }
 
   async update(
@@ -225,6 +241,12 @@ export class PgUserRepository implements UserRepository {
     return withTransaction(async (client) => {
       // One at a time: each one locks its user, and can need the user that the other one locked.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('delete-user'))");
+      // Only an admin can be the last one, so other deletions do not make the sign-ups wait.
+      const { rowCount: isAdmin } = await client.query(
+        "SELECT 1 FROM users WHERE id = $1 AND role = 'admin'",
+        [id],
+      );
+      if (isAdmin) await lockInstance(client);
       await assertAdminRemains(client, id, false);
       // Locked, so the user gets nothing new meanwhile, and no workspace is given to somebody else.
       await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [id]);
@@ -250,6 +272,12 @@ export class PgUserRepository implements UserRepository {
         [id],
       );
       await client.query("DELETE FROM users WHERE id = $1", [id]);
+      const { rowCount: others } = await client.query("SELECT 1 FROM users LIMIT 1");
+      if (!others) {
+        // The next visitor becomes the admin, and must not get what this person had set up.
+        await client.query("DELETE FROM integration_secrets");
+        await client.query("DELETE FROM webhooks");
+      }
       return {
         lost: moved.lost,
         links: {
@@ -257,6 +285,7 @@ export class PgUserRepository implements UserRepository {
           readOnly: moved.links.readOnly,
         },
         diagramIds: boards.filter((board) => !board.trashed).map((board) => board.id),
+        emptied: !others,
       };
     });
   }

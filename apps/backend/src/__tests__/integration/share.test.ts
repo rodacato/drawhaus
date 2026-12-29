@@ -93,6 +93,7 @@ function createApp() {
           new NoopAuditLogger(),
           workspaces,
           new FakeRealtimeNotifier(),
+          () => {},
         ),
         googleAuth: new GoogleAuthUseCase(
           users,

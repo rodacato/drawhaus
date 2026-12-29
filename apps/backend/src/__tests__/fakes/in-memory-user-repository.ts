@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import type { DeletedWithUser, UserRepository } from "../../domain/ports/user-repository";
+import type { DeletedWithUser, NewUser, UserRepository } from "../../domain/ports/user-repository";
 import type { User, UserRole } from "../../domain/entities/user";
 import { LastAdminError } from "../../domain/errors";
 
@@ -22,15 +22,18 @@ export class InMemoryUserRepository implements UserRepository {
     return this.store.find((u) => u.githubId === githubId) ?? null;
   }
 
-  async create(data: {
-    email: string;
-    name: string;
-    passwordHash: string | null;
-    googleId?: string;
-    githubId?: string;
-    githubUsername?: string;
-    avatarUrl?: string;
-  }): Promise<User> {
+  async createFirst(data: NewUser): Promise<User | null> {
+    if (this.store.length > 0) return null;
+    const user = await this.create(data);
+    user.role = "admin";
+    return user;
+  }
+
+  async createNext(data: NewUser): Promise<User | null> {
+    return this.store.length > 0 ? this.create(data) : null;
+  }
+
+  async create(data: NewUser): Promise<User> {
     const user: User = {
       id: crypto.randomUUID(),
       email: data.email,
@@ -99,6 +102,11 @@ export class InMemoryUserRepository implements UserRepository {
   async delete(id: string): Promise<DeletedWithUser> {
     this.assertAdminRemains(id, false);
     this.store = this.store.filter((u) => u.id !== id);
-    return { lost: [], links: { ended: [], readOnly: [] }, diagramIds: [] };
+    return {
+      lost: [],
+      links: { ended: [], readOnly: [] },
+      diagramIds: [],
+      emptied: this.store.length === 0,
+    };
   }
 }

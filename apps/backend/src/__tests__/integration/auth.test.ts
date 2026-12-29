@@ -77,6 +77,7 @@ function createApp(emailService: EmailService = new NoopEmailService()) {
     audit,
     new InMemoryWorkspaceRepository(),
     new FakeRealtimeNotifier(),
+    () => {},
   );
   googleProvider = new FakeOAuthProvider();
   googleProvider.tokens = { ...googleProvider.tokens, scopes: GOOGLE_DRIVE_SCOPE };

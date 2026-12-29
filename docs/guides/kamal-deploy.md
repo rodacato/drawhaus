@@ -325,14 +325,15 @@ kamal app details -c config/deploy.frontend.yml
 
 ### Backend (clear)
 
-| Variable                                  | Value                                                      | Description         |
-| ----------------------------------------- | ---------------------------------------------------------- | ------------------- |
-| `PORT`                                    | `4000`                                                     | Express server port |
-| `NODE_ENV`                                | `production`                                               | Environment mode    |
-| `FILES_PATH`                              | `/data/files`                                              | Upload storage path |
-| `FRONTEND_URL`                            | `https://APP_HOST`                                         | Public frontend URL |
-| `GH_REDIRECT_URI` / `GOOGLE_REDIRECT_URI` | `https://API_HOST/api/auth/{github,google}/callback`       | OAuth callbacks     |
-| `FROM_EMAIL`                              | the `FROM_EMAIL` variable, or empty for `noreply@APP_HOST` | Mail sender         |
+| Variable                                  | Value                                                      | Description                                                                |
+| ----------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `PORT`                                    | `4000`                                                     | Express server port                                                        |
+| `NODE_ENV`                                | `production`                                               | Environment mode                                                           |
+| `FILES_PATH`                              | `/data/files`                                              | Upload storage path                                                        |
+| `FRONTEND_URL`                            | `https://APP_HOST`                                         | Public frontend URL                                                        |
+| `API_HOST`                                | `API_HOST`                                                 | The only host, with `APP_HOST`, for redirect URIs saved in the admin panel |
+| `GH_REDIRECT_URI` / `GOOGLE_REDIRECT_URI` | `https://API_HOST/api/auth/{github,google}/callback`       | OAuth callbacks                                                            |
+| `FROM_EMAIL`                              | the `FROM_EMAIL` variable, or empty for `noreply@APP_HOST` | Mail sender                                                                |
 
 ### Backend (secret)
 

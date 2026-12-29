@@ -129,6 +129,23 @@ describe("IntegrationSecretsPanel", () => {
     expect(toastFn).toHaveBeenCalledWith("Integration secret updated", "success");
   });
 
+  test("says why the server refused a value", async () => {
+    mockGetIntegrations(baseIntegrations);
+    const error = "The redirect URI has to be the address of this server.";
+    vi.mocked(adminApi.updateIntegration).mockRejectedValue({
+      response: { status: 400, data: { error } },
+    });
+    const user = userEvent.setup();
+    render(<IntegrationSecretsPanel />);
+    await waitFor(() => expect(screen.queryByText(/Loading integrations/i)).toBeNull());
+
+    await user.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    await user.type(screen.getByPlaceholderText(/Enter Client ID/i), "anything");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(toastFn).toHaveBeenCalledWith(error, "error"));
+  });
+
   test("save error path toasts an error", async () => {
     mockGetIntegrations(baseIntegrations);
     vi.mocked(adminApi.updateIntegration).mockRejectedValue(new Error("boom"));

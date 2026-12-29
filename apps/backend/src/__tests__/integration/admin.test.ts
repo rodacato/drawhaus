@@ -126,6 +126,7 @@ function buildBaseApp(opts?: { withSecrets?: boolean }) {
           new NoopAuditLogger(),
           workspaces,
           new FakeRealtimeNotifier(),
+          () => {},
         ),
         googleAuth: new GoogleAuthUseCase(
           users,
@@ -664,7 +665,7 @@ test("PATCH /api/admin/integrations records who changed which key, never its val
   const { cookie, userId } = await registerAdmin(app, "admin-pi5@example.com");
   const key = "GOOGLE_REDIRECT_URI";
 
-  for (const value of ["https://api.test/callback", ""]) {
+  for (const value of ["http://localhost:4000/api/auth/google/callback", ""]) {
     await request(app).patch("/api/admin/integrations").set("Cookie", cookie).send({ key, value });
   }
 
@@ -684,6 +685,22 @@ test("PATCH /api/admin/integrations returns 400 for unknown key", async () => {
     .send({ key: "DEFINITELY_NOT_A_KEY", value: "x" });
 
   assert.equal(res.status, 400);
+});
+
+test("PATCH /api/admin/integrations refuses a redirect URI of another host, and keeps the old one", async () => {
+  const app = buildBaseApp({ withSecrets: true });
+  const { cookie } = await registerAdmin(app, "admin-pi6@example.com");
+  await secrets.set("GH_REDIRECT_URI", "before");
+
+  const res = await request(app)
+    .patch("/api/admin/integrations")
+    .set("Cookie", cookie)
+    .send({ key: "GH_REDIRECT_URI", value: "https://evil.test/api/auth/github/callback" });
+
+  assert.equal(res.status, 400);
+  assert.match(res.body.error as string, /API_HOST/);
+  assert.equal(await secrets.get("GH_REDIRECT_URI"), "before");
+  assert.deepEqual(auditEvents, []);
 });
 
 // ---------------- GET /backups ----------------

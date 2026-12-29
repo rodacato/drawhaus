@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
@@ -6,9 +6,13 @@ import { config } from "../../infrastructure/config";
 import { pool } from "../../infrastructure/db";
 import { PgWebhookRepository } from "../../infrastructure/persistence/pg-webhook-repository";
 import type { WebhookPayload } from "../../domain/entities/webhook";
+import { createUser } from "./fixtures";
 import { useTestDatabase } from "./test-database";
 
 useTestDatabase();
+beforeEach(async () => {
+  await createUser();
+});
 
 const KEY = "a".repeat(64);
 const webhooks = new PgWebhookRepository(KEY);

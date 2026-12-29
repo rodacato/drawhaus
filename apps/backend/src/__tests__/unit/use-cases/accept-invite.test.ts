@@ -13,6 +13,7 @@ function setup() {
   const invitations = new InMemoryInvitationRepository();
   const hasher = new FakeHasher();
   const useCase = new AcceptInviteUseCase(users, sessions, invitations, hasher);
+  void users.create({ email: "inviter@example.com", name: "I", passwordHash: "x" });
   return { users, sessions, invitations, hasher, useCase };
 }
 
@@ -82,10 +83,10 @@ describe("AcceptInviteUseCase", () => {
         password: "pw12345678",
       });
 
-      assert.equal(users.store.length, 1);
-      assert.equal(users.store[0].email, "newuser@example.com");
-      assert.equal(users.store[0].name, "New User");
-      assert.equal(users.store[0].role, "user");
+      assert.equal(users.store.length, 2);
+      assert.equal(users.store[1].email, "newuser@example.com");
+      assert.equal(users.store[1].name, "New User");
+      assert.equal(users.store[1].role, "user");
       assert.equal(sessions.sessions.length, 1);
       assert.equal(result.sessionToken, sessions.sessions[0].token);
       assert.equal(result.user.email, "newuser@example.com");
@@ -103,7 +104,7 @@ describe("AcceptInviteUseCase", () => {
         password: "pw12345678",
       });
 
-      assert.equal(users.store[0].role, "admin");
+      assert.equal(users.store[1].role, "admin");
       assert.equal(result.user.role, "admin");
     });
 
@@ -124,7 +125,19 @@ describe("AcceptInviteUseCase", () => {
 
       await useCase.execute({ token: "invite-token", name: "X", password: "pw12345678" });
 
-      assert.equal(users.store[0].passwordHash, "hashed_pw12345678");
+      assert.equal(users.store[1].passwordHash, "hashed_pw12345678");
+    });
+
+    it("answers that the invitation is gone when whoever sent it was the last person", async () => {
+      const { users, invitations, useCase } = setup();
+      await createInvite(invitations);
+      users.store = [];
+
+      await assert.rejects(
+        useCase.execute({ token: "invite-token", name: "N", password: "password123" }),
+        NotFoundError,
+      );
+      assert.equal(users.store.length, 0);
     });
   });
 });
