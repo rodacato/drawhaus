@@ -58,6 +58,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **The admin panel only accepts OAuth redirect URIs of the server itself.** An instance whose API has its own host has to set the new `API_HOST` variable to change them there; Kamal sets it. The ones already saved keep working, and the panel says why it refuses a value.
 - **Only one first sign-up becomes admin,** also when two people sign up at the same moment.
 - **When the last person deletes their account, the integration keys and webhooks of the instance go too.** Keys in environment variables stay, and with several backend containers the others can still use a deleted key for up to a minute.
+- **Logs and error reports no longer have the tokens of links.** Password resets, invitations, share links and embeds show as `[hidden]`, in the backend, the frontend server and Sentry.
 
 ### Removed
 

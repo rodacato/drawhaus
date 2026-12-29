@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { hideLinkTokens } from "@drawhaus/helpers";
 
 const UNLOGGED_PATHS = new Set(["/metrics", "/health", "/v1/health"]);
 
@@ -12,9 +13,10 @@ export const requestLogger: RequestHandler = (req, res, next) => {
 
   res.on("finish", () => {
     const duration = Date.now() - start;
+    const url = hideLinkTokens(req.originalUrl);
     req.log.info(
-      { method: req.method, url: req.originalUrl, status: res.statusCode, duration },
-      `${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`,
+      { method: req.method, url, status: res.statusCode, duration },
+      `${req.method} ${url} ${res.statusCode} ${duration}ms`,
     );
   });
 

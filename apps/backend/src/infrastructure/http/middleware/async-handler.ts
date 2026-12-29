@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/node";
 import { DomainError } from "../../../domain/errors";
 import { domainErrorToStatus } from "./error-mapper";
 import { logger } from "../../logger";
+import { hideLinkTokens } from "@drawhaus/helpers";
 
 import type { UserRole } from "../../../domain/entities/user";
 
@@ -22,7 +23,7 @@ function isPostgresInvalidInput(error: unknown): boolean {
 export function reportRouteError(req: Request, error: unknown): void {
   (req.log ?? logger).error(error, "Route failed");
   Sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
-    extra: { method: req.method, url: req.originalUrl },
+    extra: { method: req.method, url: hideLinkTokens(req.originalUrl) },
   });
 }
 

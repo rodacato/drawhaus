@@ -64,3 +64,6 @@ export {
 export { converterId, areOfOtherImports, MAX_ID, newImportPrefix } from "./converter-ids.js";
 export type { Participant, ParticipantFigure } from "./participants.js";
 export { quoteText } from "./quote.js";
+
+// Logs and error reports
+export { hideLinkTokens, withoutLinkTokens } from "./link-tokens.js";
