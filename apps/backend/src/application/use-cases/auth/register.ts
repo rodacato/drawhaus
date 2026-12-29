@@ -3,7 +3,7 @@ import type { SessionRepository } from "../../../domain/ports/session-repository
 import type { SiteSettingsRepository } from "../../../domain/ports/site-settings-repository";
 import type { Hasher } from "../../../domain/ports/hasher";
 import { ConflictError, ForbiddenError } from "../../../domain/errors";
-import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
+import { signUp } from "../../helpers/sign-up";
 
 export class RegisterUseCase {
   constructor(
@@ -36,11 +36,11 @@ export class RegisterUseCase {
     if (existing) throw new ConflictError("Email already registered");
 
     const passwordHash = await this.hasher.hash(input.password);
-    const user = await this.users.create({ email, name: input.name, passwordHash });
-
-    if (isFirstUser) {
-      await makeFirstUserAdmin(this.users, this.siteSettings, user);
-    }
+    const user = await signUp(this.users, this.siteSettings, {
+      email,
+      name: input.name,
+      passwordHash,
+    });
 
     const session = await this.sessions.create(user.id);
 

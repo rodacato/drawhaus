@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { DeleteAccountUseCase } from "../../../application/use-cases/auth/delete-account";
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
@@ -20,14 +20,16 @@ function setup() {
   const hasher = new FakeHasher();
   const audit = new RecordingAuditLogger();
   const workspaces = new InMemoryWorkspaceRepository();
+  const forgetKeys = mock.fn();
   const useCase = new DeleteAccountUseCase(
     users,
     hasher,
     audit,
     workspaces,
     new FakeRealtimeNotifier(),
+    forgetKeys,
   );
-  return { users, hasher, audit, workspaces, useCase };
+  return { users, hasher, audit, workspaces, forgetKeys, useCase };
 }
 
 describe("DeleteAccountUseCase", () => {
@@ -190,5 +192,18 @@ describe("DeleteAccountUseCase", () => {
     await useCase.execute(user.id, "secret");
 
     assert.equal(auditCountAtDelete, 1);
+  });
+
+  it("forgets the integration keys only when nobody is left", async () => {
+    const { users, forgetKeys, useCase } = setup();
+    const create = (name: string) =>
+      users.create({ email: `${name}@example.com`, name, passwordHash: null });
+    const [first, last] = [await create("a"), await create("b")];
+
+    await useCase.execute(first.id, null);
+    assert.equal(forgetKeys.mock.callCount(), 0);
+
+    await useCase.execute(last.id, null);
+    assert.equal(forgetKeys.mock.callCount(), 1);
   });
 });

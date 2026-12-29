@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { LastAdminError } from "../../domain/errors";
+import { ForbiddenError, LastAdminError } from "../../domain/errors";
+import { pool } from "../../infrastructure/db";
+import { PgIntegrationSecretsRepository } from "../../infrastructure/persistence/pg-integration-secrets-repository";
+import { PgWebhookRepository } from "../../infrastructure/persistence/pg-webhook-repository";
 import { PgUserRepository } from "../../infrastructure/persistence/pg-user-repository";
 import { countRows, createUser } from "./fixtures";
 import { useTestDatabase } from "./test-database";
@@ -71,5 +74,70 @@ describe("PgUserRepository — the last active admin", () => {
     await users.delete(user);
 
     assert.equal(await users.count(), 1);
+  });
+});
+
+describe("PgUserRepository — the first user", () => {
+  const signUp = (email: string) => users.createFirst({ email, name: "X", passwordHash: "x" });
+
+  it("is only one of many at the same moment, and an admin", async () => {
+    const created = await Promise.all(["a", "b", "c", "d"].map((n) => signUp(`${n}@x.test`)));
+
+    assert.equal(created.filter(Boolean).length, 1);
+    assert.equal(await users.count(), 1);
+    assert.equal(await activeAdmins(), 1);
+  });
+
+  it("never leaves an instance with users and without an admin", async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const admin = await createAdmin();
+      const next = users.createNext({ email: `n${round}@x.test`, name: "N", passwordHash: "x" });
+
+      await Promise.allSettled([users.delete(admin), next]);
+
+      if (await users.count()) assert.equal(await activeAdmins(), 1);
+      await pool.query("TRUNCATE users CASCADE");
+    }
+  });
+
+  it("creates nobody who is not the first in an empty instance", async () => {
+    assert.equal(await users.createNext({ email: "a@x.test", name: "A", passwordHash: "x" }), null);
+    assert.equal(await users.count(), 0);
+  });
+
+  it("gets no key or webhook from a request of the last person that arrives late", async () => {
+    const secrets = new PgIntegrationSecretsRepository("a".repeat(64));
+    const webhooks = new PgWebhookRepository("a".repeat(64));
+    const hook = { url: "https://x.test", secret: "s", events: ["diagram.created" as const] };
+    const admin = await createAdmin();
+
+    await Promise.allSettled([
+      users.delete(admin),
+      ...Array.from({ length: 5 }, () => secrets.set("RESEND_API_KEY", "old")),
+      ...Array.from({ length: 5 }, () => webhooks.create(hook)),
+    ]);
+
+    assert.equal(await users.count(), 0);
+    assert.equal(await countRows("integration_secrets", "true", []), 0);
+    assert.equal(await countRows("webhooks", "true", []), 0);
+    await assert.rejects(secrets.set("RESEND_API_KEY", "old"), ForbiddenError);
+  });
+
+  it("finds no keys or webhooks of the last person who left", async () => {
+    const admin = await createAdmin();
+    const other = await createUser();
+    await pool.query(
+      "INSERT INTO integration_secrets (key, encrypted_value, iv, auth_tag) VALUES ('RESEND_API_KEY', 'x', 'x', 'x')",
+    );
+    await pool.query(
+      "INSERT INTO webhooks (url, events, encrypted_secret, secret_iv, secret_auth_tag) VALUES ('https://x.test', '{diagram.created}', 'x', 'x', 'x')",
+    );
+
+    assert.equal((await users.delete(other)).emptied, false);
+    assert.equal(await countRows("integration_secrets", "true", []), 1);
+
+    assert.equal((await users.delete(admin)).emptied, true);
+    assert.equal(await countRows("integration_secrets", "true", []), 0);
+    assert.equal(await countRows("webhooks", "true", []), 0);
   });
 });

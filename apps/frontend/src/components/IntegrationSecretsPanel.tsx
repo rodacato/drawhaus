@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { LoadError } from "@/components/LoadError";
 import { adminApi } from "@/api/admin";
+import { getErrorMessage } from "@/lib/api-error";
 import { ui } from "@/lib/ui";
 import { useToast } from "@/components/Toast";
 
@@ -68,8 +69,8 @@ export function IntegrationSecretsPanel() {
       setEditing(null);
       setEditValue("");
       toast("Integration secret updated", "success");
-    } catch {
-      toast("Failed to update secret", "error");
+    } catch (err) {
+      toast(getErrorMessage(err, "Failed to update secret"), "error");
     } finally {
       setSaving(false);
     }

@@ -288,6 +288,7 @@ describe("closing open sockets — every session of a user", () => {
           audit,
           new InMemoryWorkspaceRepository(),
           notifier,
+          () => {},
         ).execute(userId, "secret"),
     ],
   ];

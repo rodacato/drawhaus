@@ -22,6 +22,7 @@ import type { ConfigProvider } from "../../services/config-provider";
 import { INTEGRATION_KEYS } from "../../../domain/entities/integration-secret";
 import { WEBHOOK_EVENTS } from "../../../domain/entities/webhook";
 import { formatWebhook, formatWebhookDelivery } from "../../serializers/webhook";
+import { redirectUriProblem } from "../../own-redirect-uri";
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams, validateQuery } from "../middleware/validate";
 
@@ -258,6 +259,9 @@ export function createAdminRoutes(
             "ENCRYPTION_KEY not configured — secrets can only be set via environment variables",
         });
       }
+
+      const problem = req.body.value && redirectUriProblem(req.body.key, req.body.value);
+      if (problem) return res.status(400).json({ error: problem });
 
       if (req.body.value === "") {
         await integrationSecrets.repo.delete(req.body.key);

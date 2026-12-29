@@ -196,6 +196,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     services.auditLogger,
     repos.workspaceRepo,
     services.realtimeNotifier,
+    () => services.configProvider.invalidate(),
   );
   const googleAuth = new GoogleAuthUseCase(
     repos.userRepo,

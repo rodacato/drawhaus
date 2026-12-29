@@ -18,6 +18,8 @@ export class DeleteAccountUseCase {
     private readonly audit: AuditLogger,
     private readonly workspaces: WorkspaceRepository,
     private readonly notifier: RealtimeNotifier,
+    /** Drops the integration keys that the server keeps in memory. */
+    private readonly forgetKeys: () => void,
   ) {}
 
   async execute(userId: string, password: string | null) {
@@ -70,5 +72,6 @@ export class DeleteAccountUseCase {
     });
     this.notifier.accessRevoked({ kind: "user-sessions", userId });
     revokeDeletedWithUser(this.notifier, gone);
+    if (gone.emptied) this.forgetKeys();
   }
 }

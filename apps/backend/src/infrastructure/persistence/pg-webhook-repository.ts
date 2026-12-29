@@ -13,7 +13,8 @@ import type {
 } from "../../domain/entities/webhook";
 import { isWebhookEvent } from "../../domain/entities/webhook";
 import { decrypt, encrypt } from "../services/encryption";
-import { pool } from "../db";
+import { pool, withTransaction } from "../db";
+import { requireUsers } from "./lock-instance";
 
 type WebhookRow = {
   id: string;
@@ -81,21 +82,24 @@ export class PgWebhookRepository implements WebhookRepository {
 
   async create(draft: WebhookDraft): Promise<Webhook> {
     const secret = encrypt(draft.secret, this.encryptionKey);
-    const { rows } = await pool.query<WebhookRow>(
-      `INSERT INTO webhooks (url, description, events, active, encrypted_secret, secret_iv, secret_auth_tag)
+    return withTransaction(async (client) => {
+      await requireUsers(client);
+      const { rows } = await client.query<WebhookRow>(
+        `INSERT INTO webhooks (url, description, events, active, encrypted_secret, secret_iv, secret_auth_tag)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${WEBHOOK_COLS}`,
-      [
-        draft.url,
-        draft.description ?? "",
-        draft.events,
-        draft.active ?? true,
-        secret.encrypted,
-        secret.iv,
-        secret.authTag,
-      ],
-    );
-    return toWebhook(rows[0]);
+        [
+          draft.url,
+          draft.description ?? "",
+          draft.events,
+          draft.active ?? true,
+          secret.encrypted,
+          secret.iv,
+          secret.authTag,
+        ],
+      );
+      return toWebhook(rows[0]);
+    });
   }
 
   async findById(id: string): Promise<Webhook | null> {

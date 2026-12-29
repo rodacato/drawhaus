@@ -450,6 +450,7 @@ describe("what other people have in a workspace that is deleted", () => {
       new NoopAuditLogger(),
       workspaces,
       new FakeRealtimeNotifier(),
+      () => {},
     ).execute(shared.owner, null);
 
     await assertFormerKeepsAll(shared);

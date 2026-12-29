@@ -55,6 +55,9 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **Open boards follow every change of access.** Moving or transferring a diagram, or deleting an account, closes the board at once for whoever can no longer open or edit it, guests included.
 - **A transfer or a move is all or nothing.** If a diagram or a template changes meanwhile, the request is refused and nothing is left half done.
 - **Sign-in and sign-up give more uniform answers** when they refuse someone. A disabled account is only told so with its right password. A request to reset a password answers before the email is sent, and a failure to send it is in the server log.
+- **The admin panel only accepts OAuth redirect URIs of the server itself.** An instance whose API has its own host has to set the new `API_HOST` variable to change them there; Kamal sets it. The ones already saved keep working, and the panel says why it refuses a value.
+- **Only one first sign-up becomes admin,** also when two people sign up at the same moment.
+- **When the last person deletes their account, the integration keys and webhooks of the instance go too.** Whoever signs up next starts clean. Keys in environment variables stay.
 
 ### Removed
 

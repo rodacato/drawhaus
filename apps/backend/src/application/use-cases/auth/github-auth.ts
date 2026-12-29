@@ -5,8 +5,7 @@ import type { OAuthTokenRepository } from "../../../domain/ports/oauth-token-rep
 import type { SiteSettingsRepository } from "../../../domain/ports/site-settings-repository";
 import type { OAuthProviderPort, OAuthProfile } from "../../../domain/ports/oauth-provider";
 import { ConflictError, ForbiddenError } from "../../../domain/errors";
-import { makeFirstUserAdmin } from "../../helpers/make-first-user-admin";
-import { requireOpenRegistration } from "../../helpers/require-open-registration";
+import { signUp } from "../../helpers/sign-up";
 import { config } from "../../../infrastructure/config";
 
 export class GitHubAuthUseCase {
@@ -81,12 +80,7 @@ export class GitHubAuthUseCase {
       );
     }
 
-    const userCount = await this.users.count();
-    const isFirstUser = userCount === 0;
-
-    if (!isFirstUser) requireOpenRegistration(await this.siteSettings.get());
-
-    const created = await this.users.create({
+    return signUp(this.users, this.siteSettings, {
       email: email.toLowerCase(),
       name: profile.name ?? login,
       passwordHash: null,
@@ -94,12 +88,6 @@ export class GitHubAuthUseCase {
       githubUsername: login,
       avatarUrl: profile.avatarUrl ?? undefined,
     });
-
-    if (isFirstUser) {
-      await makeFirstUserAdmin(this.users, this.siteSettings, created);
-    }
-
-    return created;
   }
 
   async handleLinkCallback(code: string, userId: string): Promise<void> {

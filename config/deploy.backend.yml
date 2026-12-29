@@ -49,6 +49,8 @@ env:
     FRONTEND_URL: "https://<%= ENV["APP_HOST"] %>"
     GH_REDIRECT_URI: "https://<%= ENV["API_HOST"] %>/api/auth/github/callback"
     GOOGLE_REDIRECT_URI: "https://<%= ENV["API_HOST"] %>/api/auth/google/callback"
+    # The admin panel only accepts redirect URIs on this host.
+    API_HOST: "<%= ENV["API_HOST"] %>"
     # Empty falls back to noreply@APP_HOST in the backend.
     FROM_EMAIL: "<%= ENV.fetch("FROM_EMAIL", "") %>"
     SENTRY_ENVIRONMENT: "<%= ENV.fetch("SENTRY_ENVIRONMENT", "production") %>"

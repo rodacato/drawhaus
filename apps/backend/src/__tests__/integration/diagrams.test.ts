@@ -101,6 +101,7 @@ function createApp() {
           new NoopAuditLogger(),
           new InMemoryWorkspaceRepository(),
           new FakeRealtimeNotifier(),
+          () => {},
         ),
         googleAuth: new GoogleAuthUseCase(
           users,

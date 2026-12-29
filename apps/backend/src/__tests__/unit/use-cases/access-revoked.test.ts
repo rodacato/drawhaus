@@ -230,6 +230,7 @@ describe("DeleteAccountUseCase — closing open sockets", () => {
       new NoopAuditLogger(),
       new InMemoryWorkspaceRepository(),
       ctx.notifier,
+      () => {},
     );
 
     await useCase.execute(ada.id, "secret");
@@ -248,6 +249,7 @@ describe("DeleteAccountUseCase — closing open sockets", () => {
       new NoopAuditLogger(),
       new InMemoryWorkspaceRepository(),
       ctx.notifier,
+      () => {},
     );
 
     await assert.rejects(() => useCase.execute(ada.id, "wrong"));

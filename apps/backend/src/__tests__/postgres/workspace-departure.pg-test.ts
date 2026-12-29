@@ -279,10 +279,14 @@ describe("a deleted account", () => {
     [
       "by the person",
       (id, notifier) =>
-        new DeleteAccountUseCase(users, new FakeHasher(), audit, workspaces, notifier).execute(
-          id,
-          null,
-        ),
+        new DeleteAccountUseCase(
+          users,
+          new FakeHasher(),
+          audit,
+          workspaces,
+          notifier,
+          () => {},
+        ).execute(id, null),
     ],
     [
       "by an admin",
