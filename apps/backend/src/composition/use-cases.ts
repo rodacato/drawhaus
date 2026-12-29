@@ -165,12 +165,13 @@ export function createUseCases(repos: Repositories, services: Services) {
   );
   const logout = new LogoutUseCase(repos.sessionRepo, services.realtimeNotifier);
   const getCurrentUser = new GetCurrentUserUseCase(repos.sessionRepo);
-  const updateProfile = new UpdateProfileUseCase(repos.userRepo);
+  const updateProfile = new UpdateProfileUseCase(repos.userRepo, repos.passwordResetRepo);
   const changePassword = new ChangePasswordUseCase(
     repos.userRepo,
     services.hasher,
     repos.sessionRepo,
     services.realtimeNotifier,
+    repos.passwordResetRepo,
   );
   const acceptInvite = new AcceptInviteUseCase(
     repos.userRepo,

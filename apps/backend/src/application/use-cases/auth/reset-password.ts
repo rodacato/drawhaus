@@ -6,6 +6,8 @@ import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import type { PasswordResetToken } from "../../../domain/entities/password-reset-token";
 import { NotFoundError, ExpiredError, ConflictError } from "../../../domain/errors";
 
+const alreadyUsed = () => new ConflictError("This reset link has already been used");
+
 export class ResetPasswordUseCase {
   constructor(
     private readonly users: UserRepository,
@@ -28,8 +30,10 @@ export class ResetPasswordUseCase {
     const reset = await this.assertUsableResetToken(input.token);
 
     const passwordHash = await this.hasher.hash(input.newPassword);
+    // Before the password, so two requests with the same link cannot both change it.
+    const ended = await this.resetTokens.endAll(reset.userId);
+    if (!ended.includes(reset.id)) throw alreadyUsed();
     await this.users.update(reset.userId, { passwordHash });
-    await this.resetTokens.markUsed(reset.id);
 
     await this.sessions.deleteAllForUser(reset.userId);
     this.notifier.accessRevoked({ kind: "user-sessions", userId: reset.userId });
@@ -38,7 +42,7 @@ export class ResetPasswordUseCase {
   private async assertUsableResetToken(token: string): Promise<PasswordResetToken> {
     const reset = await this.resetTokens.findByToken(token);
     if (!reset) throw new NotFoundError("Reset token");
-    if (reset.usedAt) throw new ConflictError("This reset link has already been used");
+    if (reset.usedAt) throw alreadyUsed();
     if (reset.expiresAt.getTime() <= Date.now()) throw new ExpiredError("Reset token");
     return reset;
   }

@@ -4,6 +4,7 @@ import { ChangePasswordUseCase } from "../../../application/use-cases/auth/chang
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
 import { InMemorySessionRepository } from "../../fakes/in-memory-session-repository";
 import { FakeRealtimeNotifier } from "../../fakes/fake-realtime-notifier";
+import { InMemoryPasswordResetRepository } from "../../fakes/in-memory-password-reset-repository";
 import { FakeHasher } from "../../fakes/fake-hasher";
 import { ForbiddenError, NotFoundError } from "../../../domain/errors";
 
@@ -12,8 +13,9 @@ function setup() {
   const hasher = new FakeHasher();
   const sessions = new InMemorySessionRepository(() => users.store);
   const notifier = new FakeRealtimeNotifier();
-  const useCase = new ChangePasswordUseCase(users, hasher, sessions, notifier);
-  return { users, hasher, sessions, notifier, useCase };
+  const resetTokens = new InMemoryPasswordResetRepository();
+  const useCase = new ChangePasswordUseCase(users, hasher, sessions, notifier, resetTokens);
+  return { users, hasher, sessions, notifier, resetTokens, useCase };
 }
 
 describe("ChangePasswordUseCase", () => {
@@ -129,5 +131,21 @@ describe("ChangePasswordUseCase", () => {
 
     assert.equal(sessions.sessions.length, 2);
     assert.deepEqual(notifier.accessesRevoked, []);
+  });
+
+  it("ends the reset links that were asked for before", async () => {
+    const { users, resetTokens, useCase } = setup();
+    const user = await users.create({ email: "u@x.test", name: "U", passwordHash: "hashed_old" });
+    await resetTokens.create({
+      userId: user.id,
+      token: "tok",
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+
+    await assert.rejects(useCase.execute(user.id, { currentPassword: "no", newPassword: "new" }));
+    assert.equal((await resetTokens.findByToken("tok"))?.usedAt, null);
+
+    await useCase.execute(user.id, { currentPassword: "old", newPassword: "new" });
+    assert.ok((await resetTokens.findByToken("tok"))?.usedAt);
   });
 });

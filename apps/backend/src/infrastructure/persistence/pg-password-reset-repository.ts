@@ -47,7 +47,13 @@ export class PgPasswordResetRepository implements PasswordResetRepository {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
-  async markUsed(id: string): Promise<void> {
-    await pool.query("UPDATE password_reset_tokens SET used_at = now() WHERE id = $1", [id]);
+  async endAll(userId: string): Promise<string[]> {
+    const { rows } = await pool.query<{ id: string }>(
+      `UPDATE password_reset_tokens SET used_at = now()
+       WHERE user_id = $1 AND used_at IS NULL
+       RETURNING id`,
+      [userId],
+    );
+    return rows.map((row) => row.id);
   }
 }

@@ -26,8 +26,9 @@ export class InMemoryPasswordResetRepository implements PasswordResetRepository 
     return this.store.find((r) => r.token === token) ?? null;
   }
 
-  async markUsed(id: string): Promise<void> {
-    const reset = this.store.find((r) => r.id === id);
-    if (reset) reset.usedAt = new Date();
+  async endAll(userId: string): Promise<string[]> {
+    const ended = this.store.filter((r) => r.userId === userId && !r.usedAt);
+    for (const link of ended) link.usedAt = new Date();
+    return ended.map((link) => link.id);
   }
 }

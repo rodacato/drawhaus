@@ -130,6 +130,13 @@ export class ResendEmailService implements EmailService {
   ): Promise<void> {
     const subject = singleLine(rawSubject);
     const resend = await this.getResend();
+    if (!resend && config.nodeEnv === "production") {
+      logger.warn(
+        { to, subject },
+        "[Email] Not sent: there is no RESEND_API_KEY. To get its link, see dist/scripts/account-link.js in the deploy guide",
+      );
+      return;
+    }
     if (!resend) {
       logger.info(
         { to, subject, actionUrl },

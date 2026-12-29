@@ -36,6 +36,12 @@ export class InMemoryWorkspaceInvitationRepository implements WorkspaceInvitatio
     return this.store.find((i) => i.token === token) ?? null;
   }
 
+  async listUsable(email: string): Promise<WorkspaceInvitation[]> {
+    return this.store.filter(
+      (i) => i.email.toLowerCase() === email && !i.usedAt && i.expiresAt > new Date(),
+    );
+  }
+
   async accept(id: string, userId: string): Promise<WorkspaceRole | null> {
     const invite = this.store.find((i) => i.id === id);
     if (!invite || invite.usedAt || invite.expiresAt <= new Date()) return null;

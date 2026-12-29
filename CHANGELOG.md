@@ -59,6 +59,8 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **Only one first sign-up becomes admin,** also when two people sign up at the same moment.
 - **When the last person deletes their account, the integration keys and webhooks of the instance go too.** Keys in environment variables stay, and with several backend containers the others can still use a deleted key for up to a minute.
 - **Logs and error reports no longer have the tokens of links.** Password resets, invitations, share links and embeds show as `[hidden]`, in the backend, the frontend server and Sentry.
+- **An old password reset link stops working** after any change of the password or the email of the account, and one link never works twice.
+- **Without an email provider, a production log no longer has the links.** It says that the email was not sent. The new `account:link` command prints the links of an email for whoever runs the instance; the deploy guide has the steps.
 
 ### Removed
 

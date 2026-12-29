@@ -72,6 +72,16 @@ export class PgWorkspaceInvitationRepository implements WorkspaceInvitationRepos
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
+  async listUsable(email: string): Promise<WorkspaceInvitation[]> {
+    const { rows } = await pool.query<WorkspaceInvitationRow>(
+      `SELECT ${COLUMNS} FROM workspace_invitations
+       WHERE lower(email) = $1 AND used_at IS NULL AND expires_at > now()
+       ORDER BY created_at DESC`,
+      [email],
+    );
+    return rows.map(toDomain);
+  }
+
   async accept(id: string, userId: string): Promise<WorkspaceRole | null> {
     return withTransaction(async (client) => {
       await lockUsers(client, [userId]);

@@ -48,7 +48,7 @@ describe("ResetPasswordUseCase", () => {
         token: "tok",
         expiresAt: new Date(Date.now() + 3600_000),
       });
-      await resetTokens.markUsed(reset.id);
+      await resetTokens.endAll(reset.userId);
 
       assert.deepEqual(await useCase.validate("tok"), { valid: false });
     });
@@ -105,7 +105,7 @@ describe("ResetPasswordUseCase", () => {
         token: "tok",
         expiresAt: new Date(Date.now() + 3600_000),
       });
-      await resetTokens.markUsed(reset.id);
+      await resetTokens.endAll(reset.userId);
 
       await assert.rejects(
         () => useCase.execute({ token: "tok", newPassword: "newpass1234" }),
@@ -125,6 +125,39 @@ describe("ResetPasswordUseCase", () => {
         () => useCase.execute({ token: "tok", newPassword: "newpass1234" }),
         (err: unknown) => err instanceof ExpiredError,
       );
+    });
+
+    it("ends the other links of the account, and only those", async () => {
+      const { users, resetTokens, useCase } = setup();
+      const ada = await users.create({ email: "a@example.com", name: "A", passwordHash: "x" });
+      const bob = await users.create({ email: "b@example.com", name: "B", passwordHash: "x" });
+      const expiresAt = new Date(Date.now() + 3600_000);
+      await resetTokens.create({ userId: ada.id, token: "first", expiresAt });
+      await resetTokens.create({ userId: ada.id, token: "second", expiresAt });
+      await resetTokens.create({ userId: bob.id, token: "of-bob", expiresAt });
+
+      await useCase.execute({ token: "second", newPassword: "new-password" });
+
+      assert.deepEqual(await useCase.validate("first"), { valid: false });
+      await assert.rejects(
+        useCase.execute({ token: "first", newPassword: "other" }),
+        ConflictError,
+      );
+      assert.deepEqual(await useCase.validate("of-bob"), { valid: true });
+    });
+
+    it("lets one of two resets at the same moment through", async () => {
+      const { users, resetTokens, useCase } = setup();
+      const ada = await users.create({ email: "a@example.com", name: "A", passwordHash: "x" });
+      const expiresAt = new Date(Date.now() + 3600_000);
+      await resetTokens.create({ userId: ada.id, token: "tok", expiresAt });
+
+      const results = await Promise.allSettled([
+        useCase.execute({ token: "tok", newPassword: "one" }),
+        useCase.execute({ token: "tok", newPassword: "two" }),
+      ]);
+
+      assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
     });
   });
 });

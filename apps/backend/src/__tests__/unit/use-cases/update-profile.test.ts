@@ -2,12 +2,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { UpdateProfileUseCase } from "../../../application/use-cases/auth/update-profile";
 import { InMemoryUserRepository } from "../../fakes/in-memory-user-repository";
+import { InMemoryPasswordResetRepository } from "../../fakes/in-memory-password-reset-repository";
 import { ConflictError, NotFoundError } from "../../../domain/errors";
 
 function setup() {
   const users = new InMemoryUserRepository();
-  const useCase = new UpdateProfileUseCase(users);
-  return { users, useCase };
+  const resetTokens = new InMemoryPasswordResetRepository();
+  const useCase = new UpdateProfileUseCase(users, resetTokens);
+  return { users, resetTokens, useCase };
 }
 
 describe("UpdateProfileUseCase", () => {
@@ -83,5 +85,21 @@ describe("UpdateProfileUseCase", () => {
       (err: unknown) => err instanceof ConflictError,
     );
     assert.equal(users.store[1].email, "u@example.com");
+  });
+
+  it("ends the reset links of the account only when its email changes", async () => {
+    const { users, resetTokens, useCase } = setup();
+    const user = await users.create({ email: "old@x.test", name: "U", passwordHash: "h" });
+    await resetTokens.create({
+      userId: user.id,
+      token: "tok",
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+
+    await useCase.execute(user.id, { name: "New", email: "OLD@x.test" });
+    assert.equal((await resetTokens.findByToken("tok"))?.usedAt, null);
+
+    await useCase.execute(user.id, { email: "new@x.test" });
+    assert.ok((await resetTokens.findByToken("tok"))?.usedAt);
   });
 });
