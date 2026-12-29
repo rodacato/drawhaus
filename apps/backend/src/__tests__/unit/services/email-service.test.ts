@@ -59,9 +59,10 @@ const ORIGINAL_CONFIG = {
   frontendUrl: config.frontendUrl,
   resendApiKey: config.resendApiKey,
   fromEmail: config.fromEmail,
+  nodeEnv: config.nodeEnv,
 };
 
-type ConfigMut = { frontendUrl: string; resendApiKey: string; fromEmail: string };
+type ConfigMut = Record<keyof typeof ORIGINAL_CONFIG, string>;
 const mutableConfig = config as unknown as ConfigMut;
 
 beforeEach(() => {
@@ -293,6 +294,23 @@ describe("ResendEmailService — send orchestration", () => {
     assert.equal(meta.to, "user@example.com");
     assert.equal(meta.subject, "Reset your password");
     assert.match(meta.actionUrl, /\/reset-password\/tok-1$/);
+  });
+
+  it("in production without a key, says that the email was not sent and hides the link", async () => {
+    const logged: unknown[][] = [];
+    for (const level of ["info", "warn", "error"] as const) {
+      mock.method(logger, level, (...args: unknown[]) => logged.push(args));
+    }
+    Object.assign(mutableConfig, { nodeEnv: "production" });
+    const service = new TestableEmailService(null);
+
+    await service.sendPasswordResetEmail("user@example.com", "tok-1");
+    await service.sendInviteEmail("user@example.com", "tok-2", "Ana", "Acme");
+    await service.sendWorkspaceInviteEmail("user@example.com", "tok-3", "Ana", "Team");
+
+    assert.equal(logged.length, 3);
+    assert.ok(logged.every(([, message]) => /not sent/i.test(String(message))));
+    assert.doesNotMatch(JSON.stringify(logged), /tok-\d/);
   });
 
   it("when Resend returns an error, logs at error level and throws with the error message", async () => {

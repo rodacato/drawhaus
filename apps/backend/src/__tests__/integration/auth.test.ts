@@ -53,15 +53,16 @@ function createApp(emailService: EmailService = new NoopEmailService()) {
   const login = new LoginUseCase(users, sessions, hasher, audit);
   const logout = new LogoutUseCase(sessions, new FakeRealtimeNotifier());
   const getCurrentUser = new GetCurrentUserUseCase(sessions);
-  const updateProfile = new UpdateProfileUseCase(users);
+  const passwordResets = new InMemoryPasswordResetRepository();
+  const updateProfile = new UpdateProfileUseCase(users, passwordResets);
   const changePassword = new ChangePasswordUseCase(
     users,
     hasher,
     sessions,
     new FakeRealtimeNotifier(),
+    passwordResets,
   );
   const invitations = new InMemoryInvitationRepository(users);
-  const passwordResets = new InMemoryPasswordResetRepository();
   const acceptInvite = new AcceptInviteUseCase(users, sessions, invitations, hasher);
   const forgotPassword = new ForgotPasswordUseCase(users, passwordResets, emailService);
   const resetPassword = new ResetPasswordUseCase(

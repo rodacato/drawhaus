@@ -1,7 +1,7 @@
-import crypto from "node:crypto";
 import type { UserRepository } from "../../../domain/ports/user-repository";
 import type { PasswordResetRepository } from "../../../domain/ports/password-reset-repository";
 import type { EmailService } from "../../../domain/ports/email-service";
+import { createResetToken } from "../../helpers/create-reset-token";
 
 export class ForgotPasswordUseCase {
   constructor(
@@ -17,10 +17,7 @@ export class ForgotPasswordUseCase {
   }
 
   private async deliver(user: { id: string; email: string }): Promise<void> {
-    const token = crypto.randomBytes(32).toString("base64url");
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
-
-    await this.resetTokens.create({ userId: user.id, token, expiresAt });
+    const token = await createResetToken(this.resetTokens, user.id);
     await this.emailService.sendPasswordResetEmail(user.email, token);
   }
 }

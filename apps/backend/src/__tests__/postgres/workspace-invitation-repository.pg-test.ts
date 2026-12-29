@@ -29,3 +29,31 @@ describe("PgWorkspaceInvitationRepository.accept", () => {
     assert.equal(await countRows("workspace_members", "workspace_id = $1", [workspaceId]), 2);
   });
 });
+
+describe("PgWorkspaceInvitationRepository.listUsable", () => {
+  it("lists the ones of an email that are not used or expired", async () => {
+    const invitedBy = await createUser();
+    const workspaceId = await createWorkspace(invitedBy);
+    const invite = (token: string, email: string, expiresIn: number) =>
+      invitations.create({
+        workspaceId,
+        email,
+        role: "viewer",
+        token,
+        invitedBy,
+        expiresAt: new Date(Date.now() + expiresIn),
+      });
+    await invite("good", "Guest@test.local", 60_000);
+    await invite("expired", "guest@test.local", -60_000);
+    await invite("of-other", "other@test.local", 60_000);
+
+    const usable = await invitations.listUsable("guest@test.local");
+    assert.deepEqual(
+      usable.map((i) => i.token),
+      ["good"],
+    );
+
+    await invitations.accept(usable[0].id, await createUser());
+    assert.deepEqual(await invitations.listUsable("guest@test.local"), []);
+  });
+});

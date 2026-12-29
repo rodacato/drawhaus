@@ -1,6 +1,7 @@
 import type { UserRepository } from "../../../domain/ports/user-repository";
 import type { SessionRepository } from "../../../domain/ports/session-repository";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
+import type { PasswordResetRepository } from "../../../domain/ports/password-reset-repository";
 import type { Hasher } from "../../../domain/ports/hasher";
 import { ForbiddenError, NotFoundError } from "../../../domain/errors";
 
@@ -10,6 +11,7 @@ export class ChangePasswordUseCase {
     private readonly hasher: Hasher,
     private readonly sessions: SessionRepository,
     private readonly notifier: RealtimeNotifier,
+    private readonly resetTokens: PasswordResetRepository,
   ) {}
 
   async execute(
@@ -32,6 +34,7 @@ export class ChangePasswordUseCase {
 
     const newHash = await this.hasher.hash(input.newPassword);
     await this.users.update(userId, { passwordHash: newHash });
+    await this.resetTokens.endAll(userId);
 
     const ended = currentSessionToken
       ? await this.sessions.deleteOthersForUser(userId, currentSessionToken)

@@ -117,7 +117,7 @@ troubleshooting.
 | `GH_CLIENT_ID`              | —                                    | GitHub OAuth client ID. Leave blank to disable GitHub login. Uses `GH_` prefix because GitHub reserves `GITHUB_`         |
 | `GH_CLIENT_SECRET`          | —                                    | GitHub OAuth client secret                                                                                               |
 | `GH_REDIRECT_URI`           | —                                    | GitHub OAuth callback URL (e.g. `https://api.yourdomain.com/api/auth/github/callback`). Kamal derives it from `API_HOST` |
-| `RESEND_API_KEY`            | —                                    | Resend API key for emails. If blank, emails log to console                                                               |
+| `RESEND_API_KEY`            | —                                    | Resend API key. If blank, no email is sent; see `account:link`                                                           |
 | `FROM_EMAIL`                | `noreply@` + the `FRONTEND_URL` host | Sender address for transactional emails                                                                                  |
 | `SENTRY_DSN`                | —                                    | Sentry DSN for backend error monitoring (optional)                                                                       |
 | `SENTRY_ENVIRONMENT`        | `NODE_ENV`                           | Sentry environment label (e.g. `staging`, `production`)                                                                  |
@@ -139,31 +139,32 @@ troubleshooting.
 
 ## Commands
 
-| Command                                            | Description                                                                   |
-| -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `npm run dev`                                      | Start frontend + backend concurrently                                         |
-| `npm run dev:frontend`                             | Frontend only (Vite on :5173)                                                 |
-| `npm run dev:backend`                              | Backend only (Express on :4000)                                               |
-| `npm run build`                                    | Production build (both workspaces)                                            |
-| `npm run build:packages`                           | Build `packages/*`, which both apps import (`npm run dev` does it first)      |
-| `node bin/check-install.mjs`                       | On an empty install: first admin, API key and a diagram drawn over MCP        |
-| `npm run lint`                                     | Lint all workspaces                                                           |
-| `npm run typecheck`                                | Type-check all workspaces                                                     |
-| `npm test --workspace=backend`                     | Run backend unit & integration tests                                          |
-| `npm run test:pg --workspace=backend`              | Run backend repository tests against a real PostgreSQL (`*_test` database)    |
-| `cd e2e && npm test`                               | Run Playwright end-to-end tests (starts its own servers; needs a `*_e2e` DB)  |
-| `cd e2e && npm run test:smoke`                     | Run only the `@smoke` subset that gates every PR                              |
-| `cd e2e && npm run test:ui`                        | Open Playwright test runner UI                                                |
-| `npm run db:seed`                                  | Seed database with test data                                                  |
-| `npm run db:reset`                                 | Drop all tables, recreate schema, and seed                                    |
-| `npm run db:backup --workspace=backend`            | Back up the database, and delete backups past the retention (`-- --keep-old`) |
-| `npm run db:restore --workspace=backend`           | List the backups that can be restored                                         |
-| `npm run db:restore --workspace=backend -- <file>` | Replace the database with a backup, or `latest`; stop the backend first       |
-| `npm run docs:lint`                                | Lint OpenAPI spec with Redocly                                                |
-| `npm run docs:build`                               | Build static API docs to `docs/api/`                                          |
-| `npm run docs:preview`                             | Preview API docs locally                                                      |
-| `npm run build --workspace=@drawhaus/helpers`      | Build helpers package                                                         |
-| `npm test --workspace=@drawhaus/helpers`           | Run helpers tests (90 tests)                                                  |
+| Command                                               | Description                                                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `npm run dev`                                         | Start frontend + backend concurrently                                         |
+| `npm run dev:frontend`                                | Frontend only (Vite on :5173)                                                 |
+| `npm run dev:backend`                                 | Backend only (Express on :4000)                                               |
+| `npm run build`                                       | Production build (both workspaces)                                            |
+| `npm run build:packages`                              | Build `packages/*`, which both apps import (`npm run dev` does it first)      |
+| `node bin/check-install.mjs`                          | On an empty install: first admin, API key and a diagram drawn over MCP        |
+| `npm run lint`                                        | Lint all workspaces                                                           |
+| `npm run typecheck`                                   | Type-check all workspaces                                                     |
+| `npm test --workspace=backend`                        | Run backend unit & integration tests                                          |
+| `npm run test:pg --workspace=backend`                 | Run backend repository tests against a real PostgreSQL (`*_test` database)    |
+| `cd e2e && npm test`                                  | Run Playwright end-to-end tests (starts its own servers; needs a `*_e2e` DB)  |
+| `cd e2e && npm run test:smoke`                        | Run only the `@smoke` subset that gates every PR                              |
+| `cd e2e && npm run test:ui`                           | Open Playwright test runner UI                                                |
+| `npm run db:seed`                                     | Seed database with test data                                                  |
+| `npm run db:reset`                                    | Drop all tables, recreate schema, and seed                                    |
+| `npm run db:backup --workspace=backend`               | Back up the database, and delete backups past the retention (`-- --keep-old`) |
+| `npm run db:restore --workspace=backend`              | List the backups that can be restored                                         |
+| `npm run db:restore --workspace=backend -- <file>`    | Replace the database with a backup, or `latest`; stop the backend first       |
+| `npm run account:link --workspace=backend -- <email>` | Print the reset link or invitations of an email, when no emails are sent      |
+| `npm run docs:lint`                                   | Lint OpenAPI spec with Redocly                                                |
+| `npm run docs:build`                                  | Build static API docs to `docs/api/`                                          |
+| `npm run docs:preview`                                | Preview API docs locally                                                      |
+| `npm run build --workspace=@drawhaus/helpers`         | Build helpers package                                                         |
+| `npm test --workspace=@drawhaus/helpers`              | Run helpers tests (90 tests)                                                  |
 
 ---
 

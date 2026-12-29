@@ -1,15 +1,20 @@
 import type { UserRepository } from "../../../domain/ports/user-repository";
+import type { PasswordResetRepository } from "../../../domain/ports/password-reset-repository";
 import { ConflictError, NotFoundError } from "../../../domain/errors";
 
 export class UpdateProfileUseCase {
-  constructor(private readonly users: UserRepository) {}
+  constructor(
+    private readonly users: UserRepository,
+    private readonly resetTokens: PasswordResetRepository,
+  ) {}
 
   async execute(userId: string, input: { name?: string; email?: string }) {
     const user = await this.users.findById(userId);
     if (!user) throw new NotFoundError("User");
 
     const email = input.email?.toLowerCase();
-    if (email && email !== user.email) {
+    const emailChanges = !!email && email !== user.email;
+    if (emailChanges) {
       const existing = await this.users.findByEmail(email);
       if (existing) throw new ConflictError("Email already in use");
     }
@@ -19,6 +24,8 @@ export class UpdateProfileUseCase {
       email,
     });
     if (!updated) throw new NotFoundError("User");
+    // They were sent to the old address.
+    if (emailChanges) await this.resetTokens.endAll(userId);
 
     return { id: updated.id, email: updated.email, name: updated.name };
   }

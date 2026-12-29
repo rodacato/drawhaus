@@ -88,7 +88,7 @@ Go to **Settings → Environments → production**; both deploy jobs run in it. 
 | `API_HOST`                  | var    | yes      | Public backend hostname, no scheme: `draw-api.example.com`                                     |
 | `COOKIE_DOMAIN`             | var    | no       | `.example.com` for cross-subdomain cookies; empty otherwise                                    |
 | `FROM_EMAIL`                | var    | no       | Mail sender; defaults to `noreply@APP_HOST`                                                    |
-| `RESEND_API_KEY`            | secret | no       | Resend API key; without it emails log to the console                                           |
+| `RESEND_API_KEY`            | secret | no       | Resend API key; without it no email is sent, see [Without email](#without-email)               |
 | `GOOGLE_CLIENT_ID`          | var    | no       | Enables Google login                                                                           |
 | `GOOGLE_CLIENT_SECRET`      | secret | no       | Google OAuth client secret                                                                     |
 | `GH_CLIENT_ID`              | var    | no       | Enables GitHub login (GitHub reserves the `GITHUB_` prefix)                                    |
@@ -233,6 +233,16 @@ kamal accessory exec postgres --reuse --raw \
 ```
 
 `--reuse` runs the command in the container already up on the server, so it needs no registry login, and `--raw` keeps Kamal's log prefixes out of the dump.
+
+### Without email
+
+Without `RESEND_API_KEY`, password resets and invitations are created but not sent, and the log says so without the link. To help somebody, print their links in your terminal and send each one only to its owner:
+
+```bash
+kamal app exec --reuse 'node dist/scripts/account-link.js ada@example.com' -c config/deploy.backend.yml
+```
+
+For an account it makes a new password reset link, which lasts one hour. For an email without an account it prints the pending invitation, and in both cases the pending invitations to workspaces. The output is a way into the account: run it from your own machine, never in a CI job that keeps its log.
 
 ### Restore a backup
 
