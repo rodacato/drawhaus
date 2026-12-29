@@ -23,6 +23,7 @@ import { requestId } from "./infrastructure/http/middleware/request-id";
 import { errorHandler } from "./infrastructure/http/middleware/error-handler";
 import { requestLogger } from "./infrastructure/http/middleware/request-logger";
 import { asyncPublicRoute } from "./infrastructure/http/middleware/async-handler";
+import { withoutLinkTokens } from "@drawhaus/helpers";
 import { registerMetrics } from "./infrastructure/metrics";
 
 // --- Sentry (must be configured before other imports) ---
@@ -51,8 +52,9 @@ if (config.sentryDsn) {
         delete event.request.data;
         delete event.request.cookies;
       }
-      return event;
+      return withoutLinkTokens(event);
     },
+    beforeSendSpan: withoutLinkTokens,
   });
 }
 

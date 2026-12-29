@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import * as Sentry from "@sentry/react";
+import { withoutLinkTokens } from "@drawhaus/helpers";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ToastProvider } from "@/components/Toast";
@@ -36,6 +37,7 @@ if (import.meta.env.VITE_SENTRY_DSN) {
       queues: false,
       graphQL: { document: false, variables: false },
     },
+    beforeSend: withoutLinkTokens,
   });
 }
 
