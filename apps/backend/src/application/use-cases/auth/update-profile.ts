@@ -19,13 +19,14 @@ export class UpdateProfileUseCase {
       if (existing) throw new ConflictError("Email already in use");
     }
 
+    // They were sent to the old address. First, so a failure never leaves one alive.
+    if (emailChanges) await this.resetTokens.endAll(userId);
+
     const updated = await this.users.update(userId, {
       name: input.name,
       email,
     });
     if (!updated) throw new NotFoundError("User");
-    // They were sent to the old address.
-    if (emailChanges) await this.resetTokens.endAll(userId);
 
     return { id: updated.id, email: updated.email, name: updated.name };
   }

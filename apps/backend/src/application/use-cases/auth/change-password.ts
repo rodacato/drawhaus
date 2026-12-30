@@ -33,8 +33,9 @@ export class ChangePasswordUseCase {
     // If user has no password (Google-only), allow setting one without currentPassword
 
     const newHash = await this.hasher.hash(input.newPassword);
-    await this.users.update(userId, { passwordHash: newHash });
+    // First, so a failure never leaves an old link alive.
     await this.resetTokens.endAll(userId);
+    await this.users.update(userId, { passwordHash: newHash });
 
     const ended = currentSessionToken
       ? await this.sessions.deleteOthersForUser(userId, currentSessionToken)

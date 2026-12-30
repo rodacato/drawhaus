@@ -9,8 +9,8 @@ type Entry = { level: string; obj: Record<string, unknown>; msg: string };
 
 function appWithLog(entries: Entry[]) {
   const app = express();
-  const log = (level: string) => (obj: Record<string, unknown>, msg: string) =>
-    entries.push({ level, obj, msg });
+  const log = (level: string) => (obj: Record<string, unknown> | string, msg: string) =>
+    entries.push(typeof obj === "string" ? { level, obj: {}, msg: obj } : { level, obj, msg });
   app.use((req, _res, next) => {
     req.log = { info: log("info"), warn: log("warn"), error: log("error") } as never;
     next();
@@ -18,6 +18,9 @@ function appWithLog(entries: Entry[]) {
   app.use(requestLogger);
   app.get("/boom", () => {
     throw new Error("kaboom");
+  });
+  app.get("/api/share/link/:token", (_req, res) => {
+    res.json({ ok: true });
   });
   app.get("/health", (_req, res) => {
     res.json({ ok: true });
@@ -39,6 +42,20 @@ describe("errorHandler", () => {
     const logged = entries.find((e) => e.level === "error");
     assert.equal(logged?.msg, "unhandled request error");
     assert.equal((logged?.obj.err as Error).message, "kaboom");
+  });
+
+  it("answers 400 to a link with a broken %, and never logs its token", async () => {
+    const entries: Entry[] = [];
+    const res = await request(appWithLog(entries)).get("/api/share/link/s3cret%x");
+
+    assert.equal(res.status, 400);
+    assert.deepEqual(res.body, { error: "Invalid URL" });
+    const logged = entries.map(({ level, obj, msg }) => {
+      const err = obj.err as Error | undefined;
+      return [level, msg, JSON.stringify(obj), err?.message, err?.stack].join(" ");
+    });
+    assert.ok(logged.some((line) => line.startsWith("warn rejected request")));
+    assert.doesNotMatch(logged.join("\n"), /s3cret/);
   });
 });
 
