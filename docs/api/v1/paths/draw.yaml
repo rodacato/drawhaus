@@ -9,6 +9,10 @@ post:
     required. With `diagramId` it replaces the content of that diagram, and boards that are open
     update without a reload. What was on the board is saved first in its version history.
 
+    With `folder`, a new diagram goes in the folder of the workspace that has exactly that name. It
+    is never created: a name that does not exist gets a 400 that lists the folders of the workspace.
+    A name that more than one folder has gets a 400 too. In both cases nothing is drawn.
+
     Each node keeps its id as the id of its element, so comments stay on it after a redraw.
 
     Mermaid types that become editable elements: flowchart, sequence, class, state, ER, mindmap,

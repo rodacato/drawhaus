@@ -494,6 +494,15 @@ describe("MCP", () => {
       assert.equal(diagrams.store.length, 0);
     });
 
+    test("a workspace with many folders does not fill the answer with them", async () => {
+      for (let i = 1; i <= 53; i++) await addFolder(`Folder ${i}`);
+
+      const { text } = await call("draw", { ...flow, folder: "Drawhaus" });
+
+      assert.match(text, /"Folder 50", and 3 more\.$/);
+      assert.doesNotMatch(text, /Folder 51/);
+    });
+
     test("a folder of another workspace looks like one that does not exist", async () => {
       await addFolder("Mine");
       await addFolder("Secret", crypto.randomUUID());
