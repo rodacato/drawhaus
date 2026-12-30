@@ -60,7 +60,7 @@ function createApp() {
   const app = express();
   app.use(express.json());
 
-  const invitations = new InMemoryInvitationRepository();
+  const invitations = new InMemoryInvitationRepository(users);
   const passwordResets = new InMemoryPasswordResetRepository();
   const emailService = new NoopEmailService();
   app.use(

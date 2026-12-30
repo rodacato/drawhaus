@@ -71,7 +71,7 @@ function buildBaseApp(opts?: { withSecrets?: boolean }) {
   sessions = new InMemorySessionRepository(() => users.store);
   settings = new InMemorySiteSettingsRepository();
   maintenance = new MaintenanceMode(settings);
-  invitations = new InMemoryInvitationRepository();
+  invitations = new InMemoryInvitationRepository(users);
   secrets = new InMemoryIntegrationSecretsRepository();
   metricsPayload = {
     totalUsers: 0,

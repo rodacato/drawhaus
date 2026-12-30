@@ -14,7 +14,7 @@ import type {
 import { isWebhookEvent } from "../../domain/entities/webhook";
 import { decrypt, encrypt } from "../services/encryption";
 import { pool, withTransaction } from "../db";
-import { requireUsers } from "./lock-instance";
+import { requireStillAdmin } from "./lock-instance";
 
 type WebhookRow = {
   id: string;
@@ -80,10 +80,10 @@ function toDelivery(row: DeliveryRow): WebhookDelivery {
 export class PgWebhookRepository implements WebhookRepository {
   constructor(private readonly encryptionKey: string) {}
 
-  async create(draft: WebhookDraft): Promise<Webhook> {
+  async create(draft: WebhookDraft, adminId: string): Promise<Webhook> {
     const secret = encrypt(draft.secret, this.encryptionKey);
     return withTransaction(async (client) => {
-      await requireUsers(client);
+      await requireStillAdmin(client, adminId);
       const { rows } = await client.query<WebhookRow>(
         `INSERT INTO webhooks (url, description, events, active, encrypted_secret, secret_iv, secret_auth_tag)
        VALUES ($1, $2, $3, $4, $5, $6, $7)

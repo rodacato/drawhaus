@@ -22,7 +22,7 @@ import type { ConfigProvider } from "../../services/config-provider";
 import { INTEGRATION_KEYS } from "../../../domain/entities/integration-secret";
 import { WEBHOOK_EVENTS } from "../../../domain/entities/webhook";
 import { formatWebhook, formatWebhookDelivery } from "../../serializers/webhook";
-import { redirectUriProblem } from "../../own-redirect-uri";
+import { normalizeRedirectUri, redirectUriProblem } from "../../own-redirect-uri";
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams, validateQuery } from "../middleware/validate";
 
@@ -266,7 +266,8 @@ export function createAdminRoutes(
       if (req.body.value === "") {
         await integrationSecrets.repo.delete(req.body.key);
       } else {
-        await integrationSecrets.repo.set(req.body.key, req.body.value);
+        const value = normalizeRedirectUri(req.body.key, req.body.value);
+        await integrationSecrets.repo.set(req.body.key, value, req.authUser.id);
       }
       integrationSecrets.configProvider.invalidate(req.body.key);
       integrationSecrets.audit.log({
@@ -332,7 +333,7 @@ export function createAdminRoutes(
     validate(createWebhookSchema),
     asyncRoute(async (req, res) => {
       if (!webhooks) return webhooksUnavailable(res);
-      const { webhook, secret } = await webhooks.create.execute(req.body);
+      const { webhook, secret } = await webhooks.create.execute(req.body, req.authUser.id);
       return res.status(201).json({ webhook: formatWebhook(webhook), secret });
     }),
   );

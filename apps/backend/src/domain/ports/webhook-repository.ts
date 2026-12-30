@@ -24,7 +24,8 @@ export type DeliveryDraft = {
 };
 
 export interface WebhookRepository {
-  create(draft: WebhookDraft): Promise<Webhook>;
+  /** Throws ForbiddenError when `adminId` is no longer an active admin. */
+  create(draft: WebhookDraft, adminId: string): Promise<Webhook>;
   findById(id: string): Promise<Webhook | null>;
   list(): Promise<Webhook[]>;
   update(id: string, patch: WebhookPatch): Promise<Webhook | null>;

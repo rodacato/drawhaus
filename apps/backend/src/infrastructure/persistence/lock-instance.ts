@@ -11,7 +11,12 @@ export async function lockInstance(client: PoolClient): Promise<{ hasUsers: bool
   return { hasUsers: !!rowCount };
 }
 
-/** For what an admin saves: a request that was on its way when the last one left saves nothing. */
-export async function requireUsers(client: PoolClient): Promise<void> {
-  if (!(await lockInstance(client)).hasUsers) throw new ForbiddenError();
+/** For what an admin saves: a request that was on its way when that admin left saves nothing. */
+export async function requireStillAdmin(client: PoolClient, userId: string): Promise<void> {
+  await lockInstance(client);
+  const { rowCount } = await client.query(
+    "SELECT 1 FROM users WHERE id = $1 AND role = 'admin' AND disabled = false",
+    [userId],
+  );
+  if (!rowCount) throw new ForbiddenError();
 }
