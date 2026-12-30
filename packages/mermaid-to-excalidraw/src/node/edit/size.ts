@@ -15,7 +15,9 @@ export function sizeFor(
   const height = lines.length * fontSize * 1.25;
   if (type === "diamond") return { width: (width + 14) * 2, height: (height + 12) * 2 };
   if (type === "ellipse") return { width: (width + 14) * 1.42, height: (height + 12) * 1.42 };
-  return { width: Math.max(width, 20) + 36, height: height + 29 };
+  // A note has a wider padding, and its date at the bottom.
+  const around = type === "stickynote" ? 52 : 29;
+  return { width: Math.max(width, 20) + 36, height: height + around };
 }
 
 export function widthOf(text: string, fontSize: number): number {
