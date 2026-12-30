@@ -17,7 +17,7 @@ export type LayoutProblem =
   | { kind: "text-overflow"; ids: [string] }
   | { kind: "small-text"; ids: [string] }
   | { kind: "crossing"; ids: [arrow: string, shape: string] }
-  /** The text of an arrow is over a shape, over another arrow or over its text. */
+  /** The text of an arrow is over a shape, a loose text, another arrow or its text. */
   | { kind: "label"; ids: [arrow: string, other: string] };
 
 const SOLID = new Set(["rectangle", "ellipse", "diamond", "stickynote", "image", "embeddable"]);
@@ -88,10 +88,9 @@ export function layoutProblems(
   const paths = new Map<string, { path: Point[]; bound: string[] }>();
   for (const arrow of live) {
     if (arrow.type !== "arrow" || num(arrow.angle)) continue;
-    const path = pointsOf(arrow).map(([x, y]): Point => [num(arrow.x) + x, num(arrow.y) + y]);
     const [from, to] = [boundTo(arrow.startBinding), boundTo(arrow.endBinding)];
     // The messages of a sequence diagram and the marks of a timeline go over shapes on purpose.
-    if (from && to) paths.set(String(arrow.id), { path, bound: [from, to] });
+    if (from && to) paths.set(String(arrow.id), { path: pathOf(arrow), bound: [from, to] });
   }
   for (const [id, { path, bound }] of paths) {
     const ends = [path[0], path[path.length - 1]];
@@ -112,29 +111,54 @@ export function layoutProblems(
   const labels = live
     .filter((el) => el.type === "text" && paths.has(String(el.containerId)))
     .map((el) => ({ id: String(el.id), arrow: String(el.containerId), box: grow(boxOf(el), -2) }));
+  const lines = live
+    .filter((el) => el.type === "arrow" && !num(el.angle))
+    .map((el) => ({ id: String(el.id), path: pathOf(el) }));
+  const loose = live.filter((el) => el.type === "text" && !el.containerId && !num(el.angle));
   for (const [i, label] of labels.entries()) {
     const isAsked = matters(label.id, label.arrow);
     const under = new Set<string>();
+    const over = new Set<string>();
     for (const other of labels.slice(i + 1)) {
       if (++steps > MAX_STEPS) return problems;
-      if (!isAsked && !matters(other.id, other.arrow)) continue;
-      if (overlaps(label.box, other.box)) under.add(other.arrow);
+      const isOtherAsked = matters(other.id, other.arrow);
+      if (!(isAsked || isOtherAsked) || !overlaps(label.box, other.box)) continue;
+      // The first one is the text to make shorter: the one of the change, or the longest.
+      const isFirst = isAsked === isOtherAsked ? label.box.width >= other.box.width : isAsked;
+      (isFirst ? under : over).add(other.arrow);
     }
+    const covered: Box[] = [];
     for (const shape of obstacles) {
       if (++steps > MAX_STEPS) return problems;
-      if ((isAsked || matters(shape.id)) && overlaps(label.box, core(shape))) under.add(shape.id);
+      if (!(isAsked || matters(shape.id)) || !overlaps(label.box, core(shape))) continue;
+      under.add(shape.id);
+      covered.push(shape.box);
     }
-    for (const [id, { path }] of paths) {
+    for (const text of loose) {
+      if (++steps > MAX_STEPS) return problems;
+      const box = boxOf(text);
+      if (!(isAsked || matters(text.id)) || !overlaps(label.box, grow(box, -2))) continue;
+      // The text in a box says nothing more than the box.
+      if (!covered.some((shape) => holds(shape, box))) under.add(String(text.id));
+    }
+    for (const { id, path } of lines) {
       if ((steps += path.length) > MAX_STEPS) return problems;
-      if (id === label.arrow || !(isAsked || matters(id))) continue;
+      if (id === label.arrow || over.has(id) || !(isAsked || matters(id))) continue;
       if (path.some((point, j) => j > 0 && crosses([path[j - 1], point], label.box))) under.add(id);
     }
-    for (const id of under) {
+    for (const ids of [
+      ...[...under].map((id): [string, string] => [label.arrow, id]),
+      ...[...over].map((id): [string, string] => [id, label.arrow]),
+    ]) {
       if (problems.length >= MAX_PROBLEMS) return problems;
-      problems.push({ kind: "label", ids: [label.arrow, id] });
+      problems.push({ kind: "label", ids });
     }
   }
   return problems;
+}
+
+function pathOf(arrow: El): Point[] {
+  return pointsOf(arrow).map(([x, y]) => [num(arrow.x) + x, num(arrow.y) + y]);
 }
 
 /** The part of the box that a shape surely covers: the corners of an ellipse are empty. */

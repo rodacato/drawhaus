@@ -165,6 +165,43 @@ describe("layout problems", () => {
       assert.deepEqual(layoutProblems(elements, new Set(["d"])), []);
     });
 
+    it("names first the text of the change, and the longest without one", () => {
+      const bottom = arrow("bottom", [[100, 330], [400, 330]], "c", "d"); // prettier-ignore
+      const elements = [
+        ...row,
+        top,
+        bottom,
+        textOf("top", 200, 160, 40),
+        textOf("bottom", 180, 170, 160),
+      ];
+      const idsFor = (among?: string) =>
+        layoutProblems(elements, among ? new Set([among]) : undefined).map(({ ids }) => ids);
+
+      assert.deepEqual(idsFor("bottom"), [["bottom", "top"]]);
+      assert.deepEqual(idsFor("top"), [["top", "bottom"]]);
+      assert.deepEqual(idsFor(), [["bottom", "top"]]);
+    });
+
+    it("is over what a person drew without attaching it", () => {
+      const free = arrow("free", [[250, 0], [250, 100]]); // prettier-ignore
+      const words = box("words", 220, 20, 60, 25, "text");
+
+      for (const drawn of [free, words]) {
+        assert.deepEqual(layoutProblems([...row, top, drawn, textOf("top", 200, 18)]), [
+          { kind: "label", ids: ["top", drawn.id] },
+        ]);
+      }
+    });
+
+    it("is over a box once, and not also over the text in it", () => {
+      const inside = box("inside", 225, 40, 80, 20, "text");
+      const other = box("other", 220, 32);
+
+      assert.deepEqual(layoutProblems([...row, other, inside, top, textOf("top", 200, 22)]), [
+        { kind: "label", ids: ["top", "other"] },
+      ]);
+    });
+
     it("can cross the border of a group", () => {
       const group = box("g", -20, -20, 260, 200);
 

@@ -69,17 +69,17 @@ export function placeNear(
   const from = isInside ? anchor : childOf(board, group);
   const target = centerOf(anchor ? boxOf(anchor.el) : box);
   const beside = from ? candidates(size, flow, from) : [];
-  let first: Found | undefined;
+  let best: Found | undefined;
   for (const [spots, margin] of [
     [() => beside, MARGIN],
     [() => spotsIn(box, size, target), MARGIN * 2],
     [() => spotsIn(box, size, target), MARGIN],
   ] as const) {
     const found = bestFree(board, spots(), chain, margin, crossings);
-    if (found?.isClear) return found.box;
-    first ??= found;
+    if (found && (!best || found.shapes < best.shapes)) best = found;
+    if (best?.shapes === 0 || found?.isLast) break;
   }
-  if (first) return first.box;
+  if (best) return best.box;
   throw new DiagramCodeError(
     `There is no room for another shape in ${quoteId(group.id)}. Add it without a group.`,
   );
@@ -189,7 +189,8 @@ function childOf(board: Board, group: El): Anchor | undefined {
  * between the shapes that it connects gets.
  */
 export type Crossings = (box: Box) => { shapes: number; lines: number; detour: number } | undefined;
-type Found = { box: Box; isClear: boolean };
+/** The last one is what there was when the time to compare ended. */
+type Found = { box: Box; shapes: number; isLast?: boolean };
 
 const NOTHING = { shapes: 0, lines: 0, detour: 0 };
 /** How many steps further a shape goes so that its arrows do not cross another one. */
@@ -209,17 +210,16 @@ function bestFree(
   if (spots.length === 0) return undefined;
   const area = grow(spots.map(({ box }) => box).reduce(union), margin);
   const isFree = freeSpace(board, chain, area, margin);
-  let best: (Found & { cost: number; shapes: number }) | undefined;
+  let best: (Found & { cost: number }) | undefined;
   for (const { box, cost } of spots) {
-    if (best?.isClear && cost >= best.cost) break;
+    if (best?.shapes === 0 && cost >= best.cost) break;
     if (!isFree(box)) continue;
     const crossed = crossings(box);
-    // There is no time left to compare, so it stays with what it has.
-    if (!crossed) return best ?? { box, isClear: false };
+    if (!crossed) return { ...(best ?? { box, shapes: Infinity }), isLast: true };
     const { shapes, lines, detour } = crossed;
     const total = cost + lines * LINE_COST + detour / STEP;
     if (!best || shapes < best.shapes || (shapes === best.shapes && total < best.cost)) {
-      best = { box, isClear: shapes === 0, shapes, cost: total };
+      best = { box, shapes, cost: total };
     }
   }
   return best;
