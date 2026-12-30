@@ -179,6 +179,7 @@ describe("MCP", () => {
       "direction",
       "nodes",
       "edges",
+      "notes",
     ]);
   });
 
@@ -427,6 +428,28 @@ describe("MCP", () => {
     const { text } = await call("view", { diagramId: id });
     assert.match(text, /- "Builds it" \[a\]: rectangle, detail "build\.ts"/);
     assert.ok(text.includes(`- "Final JSON" [b]: rectangle, code ${JSON.stringify(code)}`));
+  });
+
+  test("a note says which shape it is about, and does not go with Mermaid", async () => {
+    const id = await draw({
+      title: "Push",
+      nodes: [
+        { id: "a", label: "Sends it" },
+        { id: "b", label: "Phone" },
+      ],
+      edges: [{ from: "a", to: "b" }],
+      notes: [{ id: "n1", about: "a", text: "Only text" }],
+    });
+    await call("edit", { diagramId: id, notes: [{ id: "n2", about: "b", text: "Android too" }] });
+
+    const { text } = await call("view", { diagramId: id });
+    assert.match(text, /- "Only text" \[n1\]: stickynote, about "Sends it" \[a\]/);
+    assert.match(text, /- "Android too" \[n2\]: stickynote, about "Phone" \[b\]/);
+
+    const notes = [{ id: "n", about: "a", text: "x" }];
+    const refused = await call("draw", { title: "x", mermaid: "flowchart LR\n a --> b", notes });
+    assert.ok(refused.failed);
+    assert.match(refused.text, /notes only go with nodes/);
   });
 
   test("a code that is too wide is refused with what to do", async () => {

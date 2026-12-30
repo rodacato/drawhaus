@@ -89,3 +89,24 @@ properties:
           type: string
           minLength: 1
           maxLength: 300
+  notes:
+    type: array
+    maxItems: 20
+    description: Sticky notes, each tied to a node by a dashed line. Only with `nodes`
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, about, text]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: An id that no node has
+        about:
+          type: string
+          description: Id of the node that it is about
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300

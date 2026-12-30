@@ -7,6 +7,7 @@ import {
 } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import { colorOf, type NodeKind } from "../kinds.js";
+import { drawNote, noteSize, notesAbout, TIE_STYLE, type Note } from "../note.js";
 import { drawWithPart, partFrom, readPart, sizeWithPart, type PartInput } from "../part.js";
 import { headerOf } from "./header.js";
 import {
@@ -29,6 +30,7 @@ import {
   middleOf,
   num,
   pointsOf,
+  type Box,
   type El,
   type Point,
 } from "./geometry.js";
@@ -59,6 +61,7 @@ export interface BoardChanges {
   change?: ({ id: string; label?: string; kind?: NodeKind } & PartInput)[];
   nodes?: NewNode[];
   edges?: NewEdge[];
+  notes?: Note[];
 }
 
 export interface EditedBoard {
@@ -79,7 +82,7 @@ const BENDS = [0, 60, -60, 120, -120, 200, -200, 300, -300, 400, -400];
  * drew by hand. Removes first, then changes, and adds last.
  */
 export function editElements(elements: readonly unknown[], changes: BoardChanges): EditedBoard {
-  const { nodes = [] } = changes;
+  const { nodes = [], notes = [] } = changes;
   const board = new Board(elements);
   const added = new Set(nodes.map(({ id }) => id));
   const resolve = (id: string) => (added.has(id) ? id : resolveId(board, id));
@@ -119,9 +122,14 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
   }
   addNodes(board, nodes, edges);
   const connected = edges.map((edge) => addEdge(board, edge));
+  for (const note of notes) addNote(board, { ...note, about: resolve(note.about) });
   if (nodes.length > 0) done.push(`Added ${nodes.map(({ id }) => `[${shownId(id)}]`).join(", ")}`);
   if (edges.length > 0)
     done.push(`Connected ${connected.map((id) => `[${shownId(id)}]`).join(", ")}`);
+
+  if (notes.length > 0) {
+    done.push(`Added the notes ${notes.map(({ id }) => `[${shownId(id)}]`).join(", ")}`);
+  }
 
   if (board.all().length > MAX_ELEMENTS) {
     throw new DiagramCodeError(`The board would have more than ${MAX_ELEMENTS} elements.`);
@@ -131,7 +139,8 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
 
 function removeAll(board: Board, ids: string[]): string[] {
   const { nameOf, linksOf, looseTextsOf } = board.seen;
-  const asked = new Set(ids);
+  // What an agent wrote about a shape says nothing without it.
+  const asked = new Set(ids.flatMap((id) => [id, ...notesAbout(board.all(), id)]));
   const doomed = new Set<string>();
   const attached = new Set<string>();
   const left = new Set<string>();
@@ -321,6 +330,37 @@ function addNode(board: Board, node: NewNode, flow: Flow, anchor?: Anchor): void
   }
   const labeled = { ...shape, label: { text: node.label } };
   board.add(...(expandLabels([labeled], () => labelId) as El[]));
+}
+
+/** Beside its shape and out of the way of the arrows, which follow the direction of the board. */
+function addNote(board: Board, { id, about, text }: Note): void {
+  if (board.has(id)) {
+    throw new DiagramCodeError(
+      `${quoteId(id)} is already on the board. Use change, or another id.`,
+    );
+  }
+  const shape = board.get(about);
+  if (!isShape(shape)) {
+    throw new DiagramCodeError(`${quoteId(about)} is not a shape, so a note cannot be about it.`);
+  }
+  const across: Flow = flowOf(board) === "LR" ? "TB" : "LR";
+  const anchor = { el: shape, forward: true, labelWidth: 0 };
+  const [group] = board.around(shape);
+  const place = (inside?: El) => placeNear(board, noteSize(text), across, anchor, inside);
+  let box: Box;
+  try {
+    box = place(group);
+    if (group) growGroups(board, chainOf(board, group), box);
+  } catch (error) {
+    // Out of a group that is full, the note still has its line.
+    if (!group || !(error instanceof DiagramCodeError)) throw error;
+    board.checkTime();
+    box = place();
+  }
+  board.add(
+    ...drawNote({ id, ...box, frameId: shape.frameId ?? null }, text, board.labelIdFor(id)),
+  );
+  board.update(addEdge(board, { from: id, to: about }), TIE_STYLE);
 }
 
 /** The text of a box that will hold shapes leaves them the middle. */
