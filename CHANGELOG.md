@@ -6,6 +6,14 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+---
+
+## [0.15.1] - 2026-12-29
+
+Boards keep your work when the connection fails, and more than 50 bugs are fixed.
+
+**Before you deploy it on an existing server:** make a database backup. The upgrade moves some boards and folders to another workspace or owner, and ends some share links and invitations. Going back to the previous version does not undo it. Reload the boards that are open during the deploy.
+
 ### Added
 
 - **Agents keep the diagrams of a project in its folder.** `draw` over MCP and `POST /v1/draw` take the name of a `folder` for a new diagram. If it does not exist, nothing is created and the answer lists the ones that do. `find` names the folder of each diagram, and can look in only one.
