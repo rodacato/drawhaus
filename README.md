@@ -211,7 +211,7 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 
 ### Public API `/v1/`
 
-All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and `X-Drawhaus-Client` headers. Operations are scoped to the API key's workspace. The full contract is the [OpenAPI spec](docs/api/v1/openapi.yaml); an instance serves it at `/v1/docs`.
+All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and `X-Drawhaus-Client` headers. Operations are scoped to the API key's workspace. The full contract is the [OpenAPI spec](docs/api/v1/openapi.yaml).
 
 | Method   | Endpoint                 | Auth    | Description                                |
 | -------- | ------------------------ | ------- | ------------------------------------------ |
