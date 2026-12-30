@@ -234,6 +234,8 @@ The backend serves MCP over HTTP at `/mcp`, with the same API keys as `/v1/`. Cr
 claude mcp add --transport http --scope user drawhaus https://api.example.com/mcp \
   --header "Authorization: Bearer $DRAWHAUS_API_KEY"
 
+# To change the key later, first run: claude mcp remove drawhaus
+
 # Codex reads the key from the variable each time it runs
 codex mcp add drawhaus --url https://api.example.com/mcp \
   --bearer-token-env-var DRAWHAUS_API_KEY

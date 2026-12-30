@@ -32,6 +32,8 @@ type Client = {
   name: string;
   hint: string;
   snippets: (key: string) => { label: string; text: string }[];
+  /** For who already connected it with another key. */
+  replace?: { hint: string; label: string; text: string };
 };
 
 const CLIENTS: Client[] = [
@@ -45,6 +47,11 @@ const CLIENTS: Client[] = [
         text: `claude mcp add --transport http --scope user drawhaus ${MCP_URL} --header "Authorization: Bearer ${key}"`,
       },
     ],
+    replace: {
+      hint: "Already connected with another key? Run this first: Claude Code keeps the old one otherwise.",
+      label: "Remove command",
+      text: "claude mcp remove drawhaus",
+    },
   },
   {
     id: "codex",
@@ -124,6 +131,18 @@ export function ConnectAgent({ apiKey, copied, copyFailed, onCopy }: Props) {
             ? "Your new key is already in it. Copy it now: it won't be shown again."
             : `Replace ${KEY_PLACEHOLDER} with your key. A key is only shown when you create it, so create another one if you lost it.`}
         </p>
+        {client.replace && (
+          <>
+            <p className={ui.muted}>{client.replace.hint}</p>
+            <Snippet
+              label={client.replace.label}
+              text={client.replace.text}
+              copied={copied}
+              copyFailed={copyFailed}
+              onCopy={onCopy}
+            />
+          </>
+        )}
       </div>
 
       <div className="space-y-3">
