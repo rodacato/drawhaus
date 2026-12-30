@@ -10,6 +10,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 - **An agent knows how to draw well with only an API key.** The MCP server has a `guide` tool with what used to be in the skill: when to draw, which form to use and examples. When `draw` gets more than 12 nodes, its answer suggests how to split the board. The skill is still optional, and now follows the same guide.
 - **Settings → API Keys explains how to work with an agent.** It has the commands for Claude Code, Codex and other agents, a first prompt to copy, and how to ask for changes. The command for Claude Code now connects all your projects.
+- **An agent can leave sticky notes on a board.** Over MCP and in `POST /v1/draw`, `notes` are tied with a dashed line to the shape that each one is about. `view` says which one, and `edit` removes a note with its shape.
 - **An agent can draw a map of code.** Over MCP and in `POST /v1/draw`, a box takes a `detail`, a smaller text for a function or a file, or a block of `code` that keeps its spaces and lines. `edit` changes them and `view` reads them. The skill and the MCP server say when to use a map of code, and when a table is better.
 
 ### Fixed

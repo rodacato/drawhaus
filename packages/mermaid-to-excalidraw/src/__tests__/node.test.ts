@@ -291,6 +291,50 @@ describe("graphToElements", () => {
     await assert.rejects(draw({ detail: "x", kind: "decision" }), /cannot hold a detail/);
   });
 
+  it("puts the notes beside their shapes and moves nothing else", async () => {
+    const plain = {
+      direction: "LR" as const,
+      nodes: [
+        { id: "a", label: "First", group: "G" },
+        { id: "b", label: "Second", detail: "second.ts", group: "G" },
+        { id: "c", label: "Third" },
+      ],
+      edges: [
+        { from: "a", to: "b", label: "calls" },
+        { from: "b", to: "c" },
+      ],
+    };
+    const text = "Its answers are not saved, so a retry starts again";
+    const notes = [
+      { id: "n1", about: "b", text },
+      { id: "n2", about: "c", text: "Who owns it?" },
+    ];
+    const before = (await graphToElements(plain)) as El[];
+    const elements = (await graphToElements({ ...plain, notes })) as El[];
+    const get = (id: string) => elements.find((el) => el.id === id)!;
+
+    for (const id of ["a", "b", "c"]) {
+      const { x, y } = before.find((el) => el.id === id)!;
+      assert.deepEqual([get(id).x, get(id).y], [x, y]);
+    }
+    assert.equal(get("n1").type, "stickynote");
+    assert.equal(textIn(elements, "n1")!.replaceAll("\n", " "), text);
+    const tie = get("n1->b");
+    assert.deepEqual([tie.startBinding.elementId, tie.endBinding.elementId], ["n1", "b"]);
+    assert.deepEqual([tie.strokeStyle, tie.endArrowhead], ["dashed", null]);
+    const [note, group] = [get("n1"), get("group:G")];
+    assert.ok(note.y + note.height <= group.y + group.height);
+    assert.deepEqual(layoutProblems(elements), []);
+  });
+
+  it("refuses a note about nothing, or with the id of a node", async () => {
+    const draw = (note: object) =>
+      graphToElements({ ...graph, notes: [{ id: "n", about: "web", text: "x", ...note }] });
+
+    await assert.rejects(draw({ about: "ghost" }), /about "ghost", which is not a node/);
+    await assert.rejects(draw({ id: "end" }), /Two shapes have the id "end"/);
+  });
+
   it("names the node that an edge does not find", async () => {
     const edges = [{ from: "web", to: "ghost" }];
 

@@ -1,12 +1,15 @@
 import { DiagramCodeError, mermaidToElements } from "./convert.js";
+import { editElements } from "./edit/index.js";
 import { FONT_SIZE, widthOf } from "./edit/size.js";
 import { colorOf, type NodeKind } from "./kinds.js";
+import type { Note } from "./note.js";
 import { drawWithPart, partFrom, sizeWithPart, type Part, type PartInput } from "./part.js";
 
 export interface Graph {
   direction?: "TB" | "LR";
   nodes: ({ id: string; label: string; kind?: NodeKind; group?: string } & PartInput)[];
   edges: { from: string; to: string; label?: string }[];
+  notes?: Note[];
 }
 
 /** Lays a graph out as a flowchart, so it gets the same shapes, groups and arrows as Mermaid code. */
@@ -26,7 +29,9 @@ export async function graphToElements(graph: Graph): Promise<unknown[]> {
     const kind = kinds.get(el.id as string);
     return kind ? { ...el, customData: { kind } } : el;
   });
-  return parts.size > 0 ? withParts(drawn, graph, parts) : drawn;
+  const complete = parts.size > 0 ? withParts(drawn, graph, parts) : drawn;
+  // Mermaid would bend the arrows around the notes, so they go in once the rest has its place.
+  return graph.notes?.length ? editElements(complete, { notes: graph.notes }).elements : complete;
 }
 
 function partsOf({ nodes }: Graph): Map<string, Part> {
@@ -73,7 +78,7 @@ function withParts(
   });
 }
 
-function checkNames({ nodes, edges }: Graph): void {
+function checkNames({ nodes, edges, notes = [] }: Graph): void {
   const known = new Set<string>();
   for (const { id } of nodes) {
     if (known.has(id)) throw new DiagramCodeError(`Two nodes have the id "${id}".`);
@@ -81,6 +86,13 @@ function checkNames({ nodes, edges }: Graph): void {
   }
   for (const id of edges.flatMap(({ from, to }) => [from, to])) {
     if (!known.has(id)) throw new DiagramCodeError(`An edge names "${id}", which is not a node.`);
+  }
+  for (const { id, about } of notes) {
+    if (!nodes.some((node) => node.id === about)) {
+      throw new DiagramCodeError(`The note "${id}" is about "${about}", which is not a node.`);
+    }
+    if (known.has(id)) throw new DiagramCodeError(`Two shapes have the id "${id}".`);
+    known.add(id);
   }
 }
 

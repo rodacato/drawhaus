@@ -148,7 +148,7 @@ function advanceOf(line: string): number {
 }
 
 /** Breaks a path or a long name after one of its separators, or anywhere when it has none. */
-function breakWords(text: string, maxLine: number, fontSize: number): string {
+export function breakWords(text: string, maxLine: number, fontSize: number): string {
   return text.replace(/[^ \n]+/g, (word) => {
     const pieces: string[] = [];
     let rest = word;

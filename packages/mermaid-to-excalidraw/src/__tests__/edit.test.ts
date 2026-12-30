@@ -645,6 +645,63 @@ describe("editElements", () => {
     assert.throws(() => edit(two, { change: [{ id: "r", detail: "x" }] }), /more than one text/);
   });
 
+  describe("notes", () => {
+    const pair = [rect("a", 0, 0), rect("b", 0, 300)];
+    const notes = [{ id: "n", about: "a", text: "Not saved" }];
+
+    it("adds a note, changes its text and removes it with its line", () => {
+      const added = edit(pair, { notes, edges: [{ from: "a", to: "b" }] });
+      assert.match(added.done.join("\n"), /Added the notes \[n\]/);
+      assert.ok(added.get("n").x >= 100, "beside the shape, because the arrow goes down");
+      assert.match(describeElements(added.elements), /\[n\]: stickynote, about \(no text\) \[a\]/);
+
+      const text = "Not saved, and nobody is told about it until the next day";
+      const changed = edit(added.elements, { change: [{ id: "n", label: text }] });
+      assert.equal(changed.get("n:label").originalText, text);
+      assert.equal(changed.get("n:label").fontSize, 16);
+
+      const left = edit(changed.elements, { remove: ["n"] }).elements.map((el) => el.id);
+      assert.deepEqual(left, ["a", "b", "a->b"]);
+    });
+
+    it("removes the note of an agent with its shape, and leaves the one of a person", () => {
+      const { elements } = edit(pair, { notes });
+      const theirs = [
+        { ...rect("mine", -300, 0), type: "stickynote" },
+        {
+          id: "line",
+          type: "arrow",
+          x: -200,
+          y: 30,
+          points: [[0, 0], [200, 0]], // prettier-ignore
+          startArrowhead: null,
+          endArrowhead: null,
+          startBinding: { elementId: "mine" },
+          endBinding: { elementId: "a" },
+        },
+      ];
+      const left = edit([...elements, ...theirs], { remove: ["a"] }).elements.map((el) => el.id);
+
+      assert.deepEqual(left, ["b", "mine"]);
+    });
+
+    it("can be about a shape of the same edit, and never about an arrow", () => {
+      const { get } = edit(pair, {
+        nodes: [{ id: "c", label: "New" }],
+        notes: [{ id: "n", about: "c", text: "x" }],
+      });
+      assert.equal(get("n->c").endBinding.elementId, "c");
+
+      const joined = edit(pair, { edges: [{ from: "a", to: "b" }] }).elements;
+      const about = [{ id: "n", about: "a->b", text: "x" }];
+      assert.throws(() => edit(joined, { notes: about }), /is not a shape/);
+      assert.throws(
+        () => edit(pair, { notes: [{ ...notes[0], id: "b" }] }),
+        /already on the board/,
+      );
+    });
+  });
+
   it("adds a box with a code", () => {
     const { get } = edit([rect("a", 0, 0)], {
       nodes: [{ id: "n", label: "JSON", code: "{\n  1\n}" }],

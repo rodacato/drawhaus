@@ -6,6 +6,7 @@ import type { DiagramSource } from "../../../domain/ports/diagram-drawer";
 const MAX_CODE_LENGTH = 50_000;
 const MAX_NODES = 300;
 const MAX_EDGES = 500;
+const MAX_NOTES = 20;
 
 // The board uses these ids for its elements, and comments point at them.
 // The ones that Mermaid diagrams get are accepted too, so an agent can send back what it reads.
@@ -58,6 +59,23 @@ export const partFields = {
         'Example: label "Final JSON", code "{\\n  \\"type\\": \\"enter\\"\\n}".',
     ),
 };
+/** A note over MCP or `/v1/draw`. `about` is what each of them accepts as the id of a shape. */
+export const notesOf = (about: z.ZodType<string>) =>
+  z
+    .array(
+      z.strictObject({
+        id: nodeId.describe("An id that no shape has."),
+        about: about.describe("Id of the shape that it is about."),
+        text: label,
+      }),
+    )
+    .max(MAX_NOTES)
+    .optional()
+    .describe(
+      "Sticky notes, each tied to a shape, for a warning, an exception or an open question. " +
+        "One or two are enough for most boards. " +
+        'Example: about "push", text "Its answers are not saved".',
+    );
 export const folderName = z.string().trim().min(1).max(100);
 
 /** One flat object, so that an error names the field that is wrong. `/v1/draw` and MCP share it. */
@@ -113,6 +131,7 @@ export const drawSchema = z
       )
       .max(MAX_EDGES)
       .optional(),
+    notes: notesOf(nodeId),
   })
   .superRefine((body, ctx) => {
     const wrong = (path: string, message: string) =>
@@ -123,13 +142,19 @@ export const drawSchema = z
       wrong("folder", "folder only goes with a new diagram: a redraw does not move it");
     }
     if (!body.mermaid === !body.nodes) wrong("mermaid", "Send either mermaid or nodes");
-    if (body.mermaid && (body.edges || body.direction)) {
-      wrong("mermaid", "edges and direction only go with nodes");
+    if (body.mermaid && (body.edges || body.direction || body.notes)) {
+      wrong("mermaid", "edges, direction and notes only go with nodes");
     }
   });
 
 export type DrawInput = z.infer<typeof drawSchema>;
 
-export function sourceOf({ mermaid, nodes = [], edges = [], direction }: DrawInput): DiagramSource {
-  return mermaid ? { mermaid } : { graph: { direction, nodes, edges } };
+export function sourceOf({
+  mermaid,
+  nodes = [],
+  edges = [],
+  notes,
+  direction,
+}: DrawInput): DiagramSource {
+  return mermaid ? { mermaid } : { graph: { direction, nodes, edges, notes } };
 }

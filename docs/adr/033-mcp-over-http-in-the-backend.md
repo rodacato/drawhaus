@@ -27,6 +27,8 @@ This ADR records the removal and the direction.
 
 **Update (2026-12-30), the guide:** `guide` returns how to draw well, and the skill only calls it. A tool, because the model can call it by itself in any client: a person has to type a prompt, and clients differ in who reads a resource. Skills served over MCP would fit too, but the SDK and most clients do not support them yet. The text is the same for every key. A text written by each workspace was rejected: a member would steer the agent of another, and nobody has asked for it. An agent can still skip the guide, so the essential rules stay in the instructions of the server.
 
+**Update (2026-12-30), the notes:** `notes` came next, in `draw`, `edit` and `/v1/draw`: sticky notes, each tied to a shape by an arrow without heads, because a line has no bindings that follow a shape. The server adds them after the layout, beside their shape, because Mermaid bends the arrows around them when it places them itself. They are also the place for more text about an arrow, beside one of its ends.
+
 ## Alternatives Considered
 
 - **Keep the stdio package and improve it** — rejected: the install and release cost stays, and conversion would run on each client.

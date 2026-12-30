@@ -451,24 +451,34 @@ function write(
   const names = new Map(shapes.map((shape) => [shape, describe(shape, MAX_REFERENCE)]));
   const name = (shape: Shape) => names.get(shape)!;
 
+  // A note says something about the shape that it is tied to, so the line between them is not news.
+  const isNote = ({ type }: Shape) => type === "stickynote";
+  const ties = links.filter(({ from, to, heads, label, guessed }) => {
+    return heads === "--" && !label && !guessed && isNote(from) !== isNote(to);
+  });
   const shapeLines = shapes.map((shape) => {
     const facts: string[] = [shape.type];
     if (shape.isParticipant) facts.push("participant");
     if (shape.kind) facts.push(shape.kind);
     if (parents.has(shape)) facts.push("holds other shapes");
     if (shape.parent) facts.push(`inside ${name(shape.parent)}`);
+    for (const { from, to } of isNote(shape) ? ties : []) {
+      if (from === shape || to === shape) facts.push(`about ${name(from === shape ? to : from)}`);
+    }
     if (shape.detail) facts.push(`detail ${quote(shape.detail)}`);
     if (shape.code) facts.push(`code ${quote(shape.code, MAX_CODE)}`);
     if (shape.guessedText) facts.push("text guessed: it is beside the shape");
     return `- ${describe(shape, MAX_TEXT)}: ${facts.join(", ")}`;
   });
-  const linkLines = links.map(({ id, from, to, heads, label, cardinality, guessed }) => {
-    const many = cardinality ? ` (${cardinality})` : "";
-    const text = (label ? `: ${quote(label.text)}` : "") + many;
-    const unsure = label?.guessed ? " (text guessed: it is near the arrow)" : "";
-    const doubt = guessed ? " (connection guessed: near them, not attached)" : "";
-    return `- ${name(from)} ${heads} ${name(to)}${text}${unsure}${doubt}, id [${shownId(id)}]`;
-  });
+  const linkLines = links
+    .filter((link) => !ties.includes(link))
+    .map(({ id, from, to, heads, label, cardinality, guessed }) => {
+      const many = cardinality ? ` (${cardinality})` : "";
+      const text = (label ? `: ${quote(label.text)}` : "") + many;
+      const unsure = label?.guessed ? " (text guessed: it is near the arrow)" : "";
+      const doubt = guessed ? " (connection guessed: near them, not attached)" : "";
+      return `- ${name(from)} ${heads} ${name(to)}${text}${unsure}${doubt}, id [${shownId(id)}]`;
+    });
   const textLines = free.map(({ text, inside }) => {
     return `- ${quote(text)}${inside ? ` inside ${name(inside)}` : ""}`;
   });

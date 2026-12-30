@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { uuid } from "../../uuid";
 import { NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
-import { label, nodeId, partFields } from "../public-api/draw-input";
+import { label, nodeId, notesOf, partFields } from "../public-api/draw-input";
 
 const boardId = z.string().min(1).max(200);
 const kind = z.enum(NODE_KINDS).optional().describe("Sets the color or the shape.");
@@ -33,6 +33,7 @@ export const editSchema = z
       .max(100)
       .optional()
       .describe("Arrows to add."),
+    notes: notesOf(boardId),
     change: z
       .array(
         z
@@ -56,7 +57,8 @@ export const editSchema = z
       .describe("Ids of shapes or connections. The arrows attached to a shape go with it."),
   })
   .refine(
-    ({ nodes, edges, change, remove }) => [nodes, edges, change, remove].some((l) => l?.length),
+    ({ nodes, edges, notes, change, remove }) =>
+      [nodes, edges, notes, change, remove].some((l) => l?.length),
     {
       message: "Send something to add, change or remove",
     },
