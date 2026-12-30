@@ -3,14 +3,9 @@ import { apiKeysApi, type ApiKeyResponse } from "@/api/api-keys";
 import { workspacesApi, type Workspace } from "@/api/workspaces";
 import { ui } from "@/lib/ui";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { ConnectAgent } from "@/components/ConnectAgent";
 import { endOfLocalDay, localDay } from "@/lib/format-utils";
 import { getErrorMessage } from "@/lib/api-error";
-
-const API_URL = import.meta.env.VITE_API_URL || window.location.origin;
-
-function connectCommand(key: string): string {
-  return `claude mcp add --transport http drawhaus ${API_URL}/mcp --header "Authorization: Bearer ${key}"`;
-}
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -167,21 +162,6 @@ export function ApiKeysSettings() {
               {copied === createdKey ? "Copied!" : "Copy"}
             </button>
           </div>
-          <p className="pt-2 text-sm text-text-primary">
-            To connect Claude Code, run this in a terminal. Other agents need the same URL and key.
-          </p>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 rounded bg-surface px-3 py-2 text-sm font-mono text-text-primary break-all border border-border">
-              {connectCommand(createdKey)}
-            </code>
-            <button
-              className={`${ui.btn} ${ui.btnSecondary}`}
-              onClick={() => handleCopy(connectCommand(createdKey))}
-              aria-label="Copy command"
-            >
-              {copied === connectCommand(createdKey) ? "Copied!" : "Copy"}
-            </button>
-          </div>
         </div>
       )}
 
@@ -318,6 +298,8 @@ export function ApiKeysSettings() {
           </table>
         </div>
       )}
+
+      <ConnectAgent apiKey={createdKey} copied={copied} onCopy={handleCopy} />
     </div>
   );
 }

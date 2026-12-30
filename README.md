@@ -231,7 +231,7 @@ The backend serves MCP over HTTP at `/mcp`, with the same API keys as `/v1/`. Cr
 
 ```bash
 # Claude Code
-claude mcp add --transport http drawhaus https://api.example.com/mcp \
+claude mcp add --transport http --scope user drawhaus https://api.example.com/mcp \
   --header "Authorization: Bearer $DRAWHAUS_API_KEY"
 
 # Codex reads the key from the variable each time it runs
@@ -245,6 +245,7 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 
 | Tool    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `guide` | Tells the agent how to make a board that a person understands: when to draw, which form to use, how much to put in it, and examples. The agent calls it before its first diagram                                                                                                                                                                                                                                                    |
 | `draw`  | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history. The answer names what came out hard to read: shapes that overlap, text that does not fit and arrows through a shape. A new diagram can go in a `folder` of the workspace, by its name; it has to exist. A box can hold a `detail` or a block of `code` under its label |
 | `edit`  | Adds, changes or removes shapes and connections by id. Everything else stays where it is, also what a person drew or moved. It also names what is hard to read around what changed                                                                                                                                                                                                                                                  |
 | `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about                                                                                                                                                                                                               |
@@ -263,14 +264,16 @@ curl https://api.example.com/v1/diagrams/$DIAGRAM_ID/image -o docs/login.png \
   -H "Authorization: Bearer $DRAWHAUS_API_KEY" -H "X-Drawhaus-Client: curl"
 ```
 
-**Teach the agent when to draw.** [`skills/drawhaus`](skills/drawhaus/SKILL.md) is an optional skill: it tells the agent to draw when you ask how something works across several parts or what a fix changes, to keep it to one simple idea, and to answer in words for the rest. From a clone of this repo:
+**The agent learns from the server.** There is nothing else to install: the server tells the agent when to draw, and its `guide` tool says how. Settings → API Keys has the commands for each agent and a first prompt to try.
+
+[`skills/drawhaus`](skills/drawhaus/SKILL.md) is optional. It makes an agent think of a diagram more often, and follows the same `guide`. From a clone of this repo:
 
 ```bash
 # Claude Code, for all your projects
 mkdir -p ~/.claude/skills && cp -R skills/drawhaus ~/.claude/skills/
 ```
 
-For another agent that reads `SKILL.md` files, copy the folder to where it keeps its skills. Agents without the skill still get a short version from the MCP server.
+For another agent that reads `SKILL.md` files, copy the folder to where it keeps its skills.
 
 ---
 

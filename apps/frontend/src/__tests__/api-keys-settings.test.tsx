@@ -375,8 +375,26 @@ describe("ApiKeysSettings", () => {
     await user.click(await screen.findByRole("button", { name: "Copy command" }));
 
     expect(copy).toHaveBeenCalledWith(
-      `claude mcp add --transport http drawhaus ${window.location.origin}/mcp --header "Authorization: Bearer dhk_new"`,
+      `claude mcp add --transport http --scope user drawhaus ${window.location.origin}/mcp --header "Authorization: Bearer dhk_new"`,
     );
+  });
+
+  test("without a new key, the commands of each agent say where the key goes", async () => {
+    vi.mocked(apiKeysApi.list).mockResolvedValue({ keys: [makeKey()] });
+    mockWorkspaces();
+    const user = userEvent.setup();
+    renderKeys();
+    const connect = within(await screen.findByRole("region", { name: "Connect your agent" }));
+
+    expect(connect.getByText(/claude mcp add .*Bearer YOUR_API_KEY"/)).toBeTruthy();
+
+    await user.click(connect.getByRole("button", { name: "Codex" }));
+    expect(connect.getByText('export DRAWHAUS_API_KEY="YOUR_API_KEY"')).toBeTruthy();
+    expect(connect.queryByText(/claude mcp add/)).toBeNull();
+
+    await user.click(connect.getByRole("button", { name: "Other agents" }));
+    expect(connect.getByText(`${window.location.origin}/mcp`)).toBeTruthy();
+    expect(connect.getByText("Authorization: Bearer YOUR_API_KEY")).toBeTruthy();
   });
 
   test("list failure sets the error banner", async () => {

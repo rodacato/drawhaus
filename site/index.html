@@ -142,7 +142,7 @@
           </div>
 
           <pre><code><span class="c"># MCP: your server has it built in. Create an API key in Settings, then:</span>
-claude mcp add --transport http drawhaus https://api.example.com/mcp \
+claude mcp add --transport http --scope user drawhaus https://api.example.com/mcp \
   --header "Authorization: Bearer $DRAWHAUS_API_KEY"
 
 <span class="c"># REST: keep a diagram as a picture in the repository that it explains</span>
@@ -155,8 +155,8 @@ curl https://api.example.com/v1/diagrams/$DIAGRAM_ID/image -o docs/login.png \
             <a href="https://github.com/rodacato/drawhaus/blob/master/skills/drawhaus/SKILL.md"
               >skill</a
             >
-            with instructions for the agent: when to draw, and when words are enough. Without
-            agents, it is still a full whiteboard.
+            that makes an agent draw more often. It is optional: the server already tells the agent
+            how to draw well. Without agents, it is still a full whiteboard.
           </p>
         </div>
       </section>
@@ -295,8 +295,8 @@ curl https://api.example.com/v1/diagrams/$DIAGRAM_ID/image -o docs/login.png \
               </p>
               <div class="command">
                 <code id="cmd-mcp" class="long"
-                  >claude mcp add --transport http drawhaus http://localhost:5173/mcp --header
-                  "Authorization: Bearer YOUR_KEY"</code
+                  >claude mcp add --transport http --scope user drawhaus http://localhost:5173/mcp
+                  --header "Authorization: Bearer YOUR_KEY"</code
                 >
                 <button class="copy" type="button" data-copy="cmd-mcp" aria-live="polite">
                   Copy
