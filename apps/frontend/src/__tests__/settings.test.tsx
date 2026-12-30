@@ -137,6 +137,13 @@ describe("Settings page", () => {
     expect(screen.getByRole("heading", { name: "Change Password" })).toBeTruthy();
   });
 
+  test("a link leads back to the diagrams from any tab", () => {
+    renderSettings(["/settings?tab=security"]);
+
+    const link = screen.getByRole("link", { name: "Back to diagrams" });
+    expect(link.getAttribute("href")).toBe("/dashboard");
+  });
+
   test("an admin tab in the URL falls back to Profile for a non-admin", () => {
     renderSettings(["/settings?tab=admin-users"]);
     expect(screen.queryByTestId("admin-users")).toBeNull();
