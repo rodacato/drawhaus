@@ -870,6 +870,16 @@ describe("editElements", () => {
       assert.ok(!overlap(inside(middle.id), inside("n")));
     });
 
+    it("fits in a group that already covers the text of the box around it", () => {
+      const [outer, text] = expandLabels([
+        { ...rect("o", 0, 0, 900, 700), label: { text: "Outer" } },
+      ]) as El[];
+      const board = [outer, text, rect("g", 330, 270, 240, 160), rect("a", 350, 290)];
+      const { get } = edit(board, { notes, nodes: [{ id: "d", label: "D", group: "g" }] });
+
+      for (const id of ["n", "d"]) assert.ok(overlap(get(id), get("g")), id);
+    });
+
     it("does not change the direction of a board when a person copies it", () => {
       const arrow = (id: string, from: string, to: string, [dx, dy]: number[], y = 0) => ({
         id,

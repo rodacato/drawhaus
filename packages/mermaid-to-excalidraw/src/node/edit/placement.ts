@@ -276,7 +276,10 @@ function freeSpace(
   const levels = chain.map((el, i) => {
     const box = boxOf(el);
     const outside = boxes.filter((other) => !overlaps(box, other));
-    return { box, outside, title: own ? undefined : titleIn(board, el, i === 0) };
+    const title = own ? undefined : titleIn(board, el, i === 0);
+    // A title that the group inside covers already is not worse for it.
+    const isCovered = title && i > 0 && overlaps(title(box), boxOf(chain[i - 1]));
+    return { box, outside, title: isCovered ? undefined : title };
   });
 
   const close = boxes.filter((box) => overlaps(area, box) && !(current && overlaps(current, box)));
