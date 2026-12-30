@@ -24,33 +24,4 @@ cp "$shots/screenshot-admin.png" "$out/img/admin.png"
 cp "$shots/screenshot-collab.png" "$out/img/collab.png"
 cp "$shots/screenshot-dashboard.png" "$out/img/dashboard.png"
 
-mkdir -p "$out/brand/logos/assets"
-cp "$repo/site/brand/logos/index.html" "$repo/site/brand/logos/styles.css" "$out/brand/logos/"
-for name in open-d drawing-house shared-frame; do
-  cp "$repo/design/brand/proposals/$name.svg" "$out/brand/logos/assets/$name.svg"
-  sed 's/#111827/#F8FAF3/g' "$repo/design/brand/proposals/$name.svg" \
-    > "$out/brand/logos/assets/$name-light.svg"
-done
-
-for name in canvas-stroke modular-d drawn-dh; do
-  source="$repo/design/brand/proposals/$name.svg"
-  cp "$source" "$out/brand/logos/assets/$name.svg"
-  sed -E 's/#[[:xdigit:]]{6}/#111827/g' "$source" \
-    > "$out/brand/logos/assets/$name-mono.svg"
-  sed -E 's/#[[:xdigit:]]{6}/#F8FAF3/g' "$source" \
-    > "$out/brand/logos/assets/$name-light.svg"
-done
-
-for name in freehand-dh signature-dh looped-d; do
-  source="$repo/design/brand/proposals/$name.svg"
-  cp "$source" "$out/brand/logos/assets/$name.svg"
-  sed 's/#2F7058/#111827/g' "$source" > "$out/brand/logos/assets/$name-mono.svg"
-  sed 's/#2F7058/#A6D9BB/g' "$source" > "$out/brand/logos/assets/$name-light.svg"
-done
-
-mkdir -p "$out/brand/colors/assets"
-cp "$repo/site/brand/colors/"*.html "$repo/site/brand/colors/"*.css \
-  "$repo/site/brand/colors/"*.js "$out/brand/colors/"
-node "$repo/site/build-color-assets.mjs" "$out/brand/colors/assets"
-
 echo "built $out"

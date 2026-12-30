@@ -27,7 +27,7 @@ This project is built with an AI-first workflow. Agents should maximize delivery
 - Planned work lives on the maintainer's private board ([unpivotal](https://github.com/rodacato/unpivotal)), the single source of truth for the backlog (features, bugs, debt, decisions).
 - [ROADMAP.md](docs/ROADMAP.md) holds strategy: how we prioritize and what we won't build.
 - How work reaches a PR, and the ADR format: [WORKFLOW.md](docs/WORKFLOW.md). Docs that change with the code: [CLAUDE.md](CLAUDE.md#documentation-sync).
-- Design lives in `design/` (Pencil `.pen` files): read [design/README.md](design/README.md) before touching UI; findings are numbered in [design/DECISIONS.md](design/DECISIONS.md). The brand guide and its sources (logo, wordmark, fonts, generated assets) live in [design/brand/](design/brand/README.md); runtime copies in `apps/frontend/public/brand/` and `site/` are generated from there, never edited by hand.
+- Design lives in `design/` (Pencil `.pen` files): read [design/README.md](design/README.md) before touching UI. The brand guide and its sources (logo, wordmark, fonts, generated assets) live in [design/brand/](design/brand/README.md); runtime copies in `apps/frontend/public/brand/` and `site/` are generated from there, never edited by hand.
 - Architecture decisions in [docs/adr/](docs/adr/).
 - Keep scope aligned to MVP for personal use + friends/coworkers.
 - Avoid overengineering and enterprise-only complexity.
