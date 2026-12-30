@@ -25,6 +25,7 @@ export function createV1DrawRoutes(
         workspaceId: apiKeyWorkspaceId,
         diagramId: body.diagramId,
         title: body.title,
+        folder: body.folder,
         source: sourceOf(body),
         createdVia: "api",
       });

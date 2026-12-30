@@ -13,11 +13,14 @@ import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/
 import type { GetDiagramImageUseCase } from "../../../application/use-cases/diagrams/get-diagram-image";
 import type { SearchDiagramsUseCase } from "../../../application/use-cases/diagrams/search-diagrams";
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
+import type { ListFoldersUseCase } from "../../../application/use-cases/folders/list-folders";
+import { requireFolderByName } from "../../../application/helpers/require-folder-by-name";
 import type { Diagram } from "../../../domain/entities/diagram";
-import { DomainError, NotFoundError } from "../../../domain/errors";
+import type { Folder } from "../../../domain/entities/folder";
+import { DomainError, ForbiddenError, NotFoundError } from "../../../domain/errors";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import { logger } from "../../logger";
-import { drawSchema, sourceOf } from "../public-api/draw-input";
+import { drawSchema, folderName, sourceOf } from "../public-api/draw-input";
 import { editSchema } from "./edit-input";
 import { describeOpenComments } from "./open-comments";
 
@@ -28,6 +31,7 @@ export type McpUseCases = {
   image: GetDiagramImageUseCase;
   list: ListDiagramsUseCase;
   search: SearchDiagramsUseCase;
+  folders: ListFoldersUseCase;
   openComments: ListOpenCommentsUseCase;
   reply: ReplyCommentUseCase;
 };
@@ -69,6 +73,12 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
     if (diagram.workspaceId !== workspaceId) throw new NotFoundError("Diagram");
     return diagram;
   };
+  // A key outlives the membership of its user, who can still find what was shared with them.
+  const foldersIfMember = (): Promise<Folder[]> =>
+    useCases.folders.execute(userId, workspaceId).catch((error: unknown) => {
+      if (error instanceof ForbiddenError) return [];
+      throw error;
+    });
 
   server.registerTool(
     "draw",
@@ -89,6 +99,7 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
           workspaceId,
           diagramId: input.diagramId,
           title: input.title,
+          folder: input.folder,
           source: sourceOf(input),
           createdVia: "mcp",
         });
@@ -215,26 +226,40 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
       title: "Find diagrams",
       description:
         `Finds diagrams of the workspace by their title or by the text on them, titles first, ` +
-        `${MAX_FOUND} at most. Without a text it lists the latest ones.`,
+        `${MAX_FOUND} at most. Without a text it lists the latest ones. It names the folder of each one that is in a folder.`,
       inputSchema: {
         text: z.string().trim().max(200).optional().describe("Part of the title or of a label."),
+        folder: folderName.optional().describe("Name of a folder, to look only in it."),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ text = "" }) =>
+    ({ text = "", folder }) =>
       answer(async () => {
+        const folders = folder
+          ? await useCases.folders.execute(userId, workspaceId)
+          : await foldersIfMember();
+        const folderId = folder && requireFolderByName(folders, folder).id;
         const found = text
-          ? await useCases.search.execute(userId, text, workspaceId)
-          : await useCases.list.execute(userId, undefined, workspaceId);
+          ? await useCases.search.execute(userId, text, workspaceId, folderId)
+          : await useCases.list.execute(userId, folderId, workspaceId);
         if (found.length === 0) {
-          return text ? "No diagram has that text." : "The workspace has no diagrams yet.";
+          if (text) return `No diagram${folder ? " of that folder" : ""} has that text.`;
+          return `The ${folder ? "folder" : "workspace"} has no diagrams yet.`;
         }
+        const folderNames = new Map(folders.map(({ id, name }) => [id, name]));
 
         const lines = found
           .slice(0, MAX_FOUND)
-          .map(({ id, title: name, updatedAt }) =>
-            [`- ${quoteText(name)}`, id, urlOf(id), updatedAt.toISOString()].join(" · "),
-          );
+          .map(({ id, title: name, updatedAt, folderId: inFolder }) => {
+            const folderOf = inFolder && folderNames.get(inFolder);
+            return [
+              `- ${quoteText(name)}`,
+              id,
+              urlOf(id),
+              updatedAt.toISOString(),
+              ...(folderOf ? [`folder: ${quoteText(folderOf)}`] : []),
+            ].join(" · ");
+          });
         const more = found.length - lines.length;
         return lines.join("\n") + (more > 0 ? `\n${more} more. Use a longer text.` : "");
       }),

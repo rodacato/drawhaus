@@ -214,16 +214,16 @@ While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retr
 
 All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and `X-Drawhaus-Client` headers. Operations are scoped to the API key's workspace. The full contract is the [OpenAPI spec](docs/api/v1/openapi.yaml).
 
-| Method   | Endpoint                 | Auth    | Description                                |
-| -------- | ------------------------ | ------- | ------------------------------------------ |
-| `GET`    | `/v1/health`             | None    | Health check (DB connectivity)             |
-| `POST`   | `/v1/draw`               | API Key | Draw from Mermaid, or from nodes and edges |
-| `POST`   | `/v1/diagrams`           | API Key | Create a diagram                           |
-| `GET`    | `/v1/diagrams`           | API Key | List diagrams (paginated)                  |
-| `GET`    | `/v1/diagrams/:id`       | API Key | Get diagram with scene data                |
-| `GET`    | `/v1/diagrams/:id/image` | API Key | The board as a PNG                         |
-| `PATCH`  | `/v1/diagrams/:id`       | API Key | Update diagram                             |
-| `DELETE` | `/v1/diagrams/:id`       | API Key | Move diagram to the trash                  |
+| Method   | Endpoint                 | Auth    | Description                                                                             |
+| -------- | ------------------------ | ------- | --------------------------------------------------------------------------------------- |
+| `GET`    | `/v1/health`             | None    | Health check (DB connectivity)                                                          |
+| `POST`   | `/v1/draw`               | API Key | Draw from Mermaid, or from nodes and edges; a new diagram can go in a `folder`, by name |
+| `POST`   | `/v1/diagrams`           | API Key | Create a diagram                                                                        |
+| `GET`    | `/v1/diagrams`           | API Key | List diagrams (paginated)                                                               |
+| `GET`    | `/v1/diagrams/:id`       | API Key | Get diagram with scene data                                                             |
+| `GET`    | `/v1/diagrams/:id/image` | API Key | The board as a PNG                                                                      |
+| `PATCH`  | `/v1/diagrams/:id`       | API Key | Update diagram                                                                          |
+| `DELETE` | `/v1/diagrams/:id`       | API Key | Move diagram to the trash                                                               |
 
 ### Connect an agent (MCP)
 
@@ -243,14 +243,14 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 | ------ | -------- | ------- | -------------------------------------------- |
 | `POST` | `/mcp`   | API Key | MCP (streamable HTTP, stateless, JSON reply) |
 
-| Tool    | What it does                                                                                                                                                                                                                                                                     |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `draw`  | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history. The answer names what came out hard to read: shapes that overlap, text that does not fit and arrows through a shape |
-| `edit`  | Adds, changes or removes shapes and connections by id. Everything else stays where it is, also what a person drew or moved. It also names what is hard to read around what changed                                                                                               |
-| `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about                                                            |
-| `image` | Returns a picture of the board, so the agent can check how it looks                                                                                                                                                                                                              |
-| `reply` | Answers a comment on the board, signed with the name of the API key. Only a person resolves a comment                                                                                                                                                                            |
-| `find`  | Finds diagrams of the workspace by title or by the text on them                                                                                                                                                                                                                  |
+| Tool    | What it does                                                                                                                                                                                                                                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `draw`  | Draws from Mermaid, or from nodes and edges, and returns the URL. With `diagramId` it redraws that board; the previous content stays in its version history. The answer names what came out hard to read: shapes that overlap, text that does not fit and arrows through a shape. A new diagram can go in a `folder` of the workspace, by its name; it has to exist |
+| `edit`  | Adds, changes or removes shapes and connections by id. Everything else stays where it is, also what a person drew or moved. It also names what is hard to read around what changed                                                                                                                                                                                  |
+| `view`  | Describes a board in words, also what a person drew by hand. An arrow or a text that is near something but not attached to it is marked as a guess. It also lists the open comments, with the shape each one is about                                                                                                                                               |
+| `image` | Returns a picture of the board, so the agent can check how it looks                                                                                                                                                                                                                                                                                                 |
+| `reply` | Answers a comment on the board, signed with the name of the API key. Only a person resolves a comment                                                                                                                                                                                                                                                               |
+| `find`  | Finds diagrams of the workspace by title or by the text on them, in all of it or in one `folder`, and names the folder of each one                                                                                                                                                                                                                                  |
 
 There is no tool to delete, on purpose.
 

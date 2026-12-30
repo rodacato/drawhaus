@@ -21,6 +21,7 @@ const userId = crypto.randomUUID();
 const workspaceId = crypto.randomUUID();
 
 let diagrams: InMemoryDiagramRepository;
+let folders: InMemoryFolderRepository;
 let scenes: InMemorySceneRepository;
 let snapshots: InMemorySnapshotRepository;
 let app: express.Express;
@@ -28,6 +29,7 @@ let app: express.Express;
 beforeEach(() => {
   scenes = new InMemorySceneRepository();
   snapshots = new InMemorySnapshotRepository();
+  folders = new InMemoryFolderRepository();
   const workspaces = new InMemoryWorkspaceRepository();
   diagrams = new InMemoryDiagramRepository(scenes, workspaces, snapshots);
   workspaces.members.push({
@@ -49,7 +51,8 @@ beforeEach(() => {
     new MermaidDiagramDrawer(),
     diagrams,
     workspaces,
-    new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository()),
+    folders,
+    new CreateDiagramUseCase(diagrams, workspaces, folders),
     new UpdateDiagramUseCase(diagrams, scenes, new FakeRealtimeNotifier()),
     snapshots,
   );
@@ -161,6 +164,22 @@ describe("POST /v1/draw", () => {
 
     assert.equal(res.status, 403);
     assert.deepEqual(drawn(other.id), []);
+  });
+
+  test("puts a new diagram in a folder, and refuses one that does not exist", async () => {
+    const { id } = await folders.create({ ownerId: userId, workspaceId, name: "Drawhaus" });
+    const flow = { title: "Flow", mermaid: "flowchart LR\n a --> b" };
+
+    const res = await draw({ ...flow, folder: "Drawhaus" });
+    const typo = await draw({ ...flow, folder: "Drawhuas" });
+
+    assert.equal(res.status, 201);
+    assert.equal(typo.status, 400);
+    assert.match(typo.body.error, /Its folders: "Drawhaus"/);
+    assert.deepEqual(
+      diagrams.store.map((d) => d.folderId),
+      [id],
+    );
   });
 
   const node = { id: "a", label: "a" };
