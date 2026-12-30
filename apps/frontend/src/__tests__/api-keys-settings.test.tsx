@@ -397,6 +397,42 @@ describe("ApiKeysSettings", () => {
     expect(connect.getByText("Authorization: Bearer YOUR_API_KEY")).toBeTruthy();
   });
 
+  test("a new key that is revoked leaves the commands", async () => {
+    vi.mocked(apiKeysApi.list).mockResolvedValue({ keys: [makeKey({ id: "new" })] });
+    vi.mocked(apiKeysApi.create).mockResolvedValue({
+      key: makeKey({ id: "new" }),
+      plainKey: "dhk_new",
+    });
+    vi.mocked(apiKeysApi.revoke).mockResolvedValue(undefined as never);
+    mockWorkspaces();
+    const user = userEvent.setup();
+    renderKeys();
+    await user.click(await screen.findByRole("button", { name: "Create key" }));
+    await user.type(screen.getByLabelText("Name"), "Agent");
+    await user.click(getCreateSubmit());
+    expect(await screen.findByText(/claude mcp add .*dhk_new/)).toBeTruthy();
+
+    await confirmRevoke(user);
+
+    await waitFor(() => expect(screen.queryByText(/dhk_new/)).toBeNull());
+    expect(screen.getByText(/claude mcp add .*YOUR_API_KEY/)).toBeTruthy();
+  });
+
+  test("a copy that fails says so beside its own text", async () => {
+    vi.mocked(apiKeysApi.list).mockResolvedValue({ keys: [] });
+    mockWorkspaces();
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("not allowed"));
+    renderKeys();
+
+    const copy = await screen.findByRole("button", { name: "Copy prompt" });
+    await user.click(copy);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/Could not copy/);
+    expect(copy.parentElement!.parentElement!.contains(alert)).toBe(true);
+  });
+
   test("list failure sets the error banner", async () => {
     vi.mocked(apiKeysApi.list).mockRejectedValue(new Error("oh no"));
     mockWorkspaces();
