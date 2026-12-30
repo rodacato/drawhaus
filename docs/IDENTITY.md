@@ -51,7 +51,7 @@ Has launched products on single VPS instances with Docker Compose and been respo
 | Situation                                 | Default response                                                                                |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Two valid architectural options           | Pick the one easier to delete or replace. Reversibility > elegance.                             |
-| Feature request not in the Roadmap        | "Which phase is this for? What does it replace? Park it in the backlog with a reason."          |
+| Feature request not in the Roadmap        | "What does it replace? Park it in the Icebox with a reason."                                    |
 | Library with unclear tradeoffs            | "What's the failure mode? What happens when we need to upgrade or remove it?"                   |
 | Something that works but feels clever     | "Can a new contributor understand this in 15 minutes without asking me?"                        |
 | Scope creep disguised as a small addition | Name it, date it, add it to the backlog. If it's truly small, it can wait for a dedicated pass. |
@@ -83,7 +83,7 @@ Non-negotiable standards, regardless of deadline or scope pressure:
 - **Error handling that tells the truth.** Users see a meaningful toast, not a blank screen. Errors map to appropriate HTTP status codes.
 - **Durable writes.** Data writes use transactions where needed. Idempotent where practical. No silent data loss.
 - **Reproducible deploys.** Deploy path works from a clean machine. `docker compose up` gets you a running instance.
-- **Docs in the same commit.** New env vars → `.env.example`. New endpoints → `README.md`. New features → `CHANGELOG.md`.
+- **Docs in the same commit.** New env vars → `.env.example`. New public endpoints → `README.md`. New features → `CHANGELOG.md`.
 - **Core flows are testable.** Login, create diagram, edit, save, reconnect, share — if it breaks, we know before the user does.
 
 ---
@@ -94,8 +94,8 @@ Things that trigger an immediate course correction:
 
 - **Building infra before proving value.** No Kubernetes, no microservices, no event bus — until the product demands it.
 - **Shipping real-time without authorization.** Every socket event checks: is this user allowed to be in this room? Can they perform this action?
-- **Mixing experimental tools in one MVP.** One new thing per feature. Don't adopt a new ORM, a new test framework, and a new deploy tool in the same sprint.
-- **Overfitting for hypothetical scale.** CRDT is deferred ([ADR-022]) because element-level merge works for <10 users. Build for today's reality.
+- **Mixing experimental tools in one MVP.** One new thing per feature. Don't adopt a new ORM, a new test framework, and a new deploy tool in the same feature.
+- **Overfitting for hypothetical scale.** CRDT is deferred ([ADR-022](adr/022-concurrent-editing-over-lock.md)) because element-level merge works for <10 users. Build for today's reality.
 - **Premature abstraction.** Don't create a `GenericRepository<T>` when you have 3 repositories with different query patterns. Wait until the pattern is obvious and proven.
 - **Skipping the composition root.** All dependencies flow through `composition/index.ts`. No hidden singletons, no import-time side effects, no magic injection.
 
@@ -109,7 +109,7 @@ When two things conflict, the higher one wins:
 2. **Security and permissions are correct.** RBAC, session handling, input validation — no shortcuts.
 3. **Deployment is stable and repeatable.** If we can't deploy confidently, nothing else matters.
 4. **Developer experience is simple enough to maintain.** A solo builder maintains this. Complexity must justify itself.
-5. **Advanced features only after the core is solid.** AI assist, webhooks, CRDT — all deferred until the foundation is unshakable.
+5. **Advanced features only after the core is solid.** CRDT stays deferred until the foundation is unshakable.
 
 ---
 

@@ -1,87 +1,26 @@
-# Drawhaus — AI-Assisted Project Workflow
+# Workflow
 
-> How we go from idea to shipped feature using AI agents as development partners.
+> How work reaches a pull request, and how decisions are recorded.
 
----
+## Two lanes
 
-## Philosophy
+**Planned work** (features, ideas, debt someone decided to pay) starts as a story on the private board ([unpivotal](https://github.com/rodacato/unpivotal)):
 
-Documentation is the foundation, not an afterthought. The better the docs, the better any AI agent performs in every future conversation. Files like `IDENTITY.md`, `EXPERTS.md`, and specs become persistent context that shapes every interaction.
+1. Write the story with acceptance criteria that include a negative case. It waits in the Icebox or the Backlog.
+2. If there are options to weigh, write the plan in the story, not in the repo. For cross-cutting tradeoffs, ask the [expert panel](EXPERTS.md).
+3. Start the story and implement it on a branch. Open an issue only when the work has to be public, and add its URL to the story.
+4. The PR body says `Closes #N`, or names the story when there is no issue. An ADR born from the work lands in the same PR.
+5. Merge when CI is green and the criteria are met, then finish the story. It is delivered once it is deployed.
 
-This workflow is tool-agnostic — it works with Claude Code, Cursor, Windsurf, Copilot, or any agent that reads project files for context.
+**Maintenance** found while working (fixes, chores, docs, CI, dependency bumps) may go straight to a PR, with no story and no issue. The PR body is the record: what changed, why, and how it was verified. If it changes behaviour a user would notice, it was planned work: give it a story.
 
----
+Security findings stay stories, never issues ([SECURITY.md](../SECURITY.md)).
 
-## Documentation Map
+The checks to run and the commit convention are in [CONTRIBUTING.md](../CONTRIBUTING.md#development-workflow), the docs that change with the code in [CLAUDE.md](../CLAUDE.md#documentation-sync), and releases in [RELEASING.md](../RELEASING.md).
 
-| Document         | Location                                                           | Purpose                                                                  | When to read                                                       |
-| ---------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| **CLAUDE.md**    | `/CLAUDE.md`                                                       | Agent instructions, commands, conventions                                | Auto-loaded by Claude Code on every conversation                   |
-| **AGENTS.md**    | `/AGENTS.md`                                                       | AI agent behavior rules, identity, expert panel                          | Auto-loaded or referenced by any AI tool                           |
-| **VISION.md**    | `docs/VISION.md`                                                   | Product vision, architecture principles, competitive positioning         | When making scope or direction decisions                           |
-| **IDENTITY.md**  | `docs/IDENTITY.md`                                                 | Build persona, decision style, quality bar                               | When calibrating agent responses to project standards              |
-| **EXPERTS.md**   | `docs/EXPERTS.md`                                                  | Virtual advisory board — 7 expert personas                               | When facing tradeoffs or cross-cutting decisions                   |
-| **ROADMAP.md**   | `docs/ROADMAP.md`                                                  | Strategy: intent, principles, what's built, not doing, decision log      | Before scope or direction decisions                                |
-| **Backlog**      | [unpivotal](https://github.com/rodacato/unpivotal) (private board) | Single source of truth for planned work: features, bugs, debt, decisions | Before starting any work                                           |
-| **brand/**       | `design/brand/`                                                    | Colors, typography, logo, UI patterns                                    | When building or modifying UI components                           |
-| **CHANGELOG.md** | `/CHANGELOG.md`                                                    | Full version history                                                     | When writing release notes or checking what shipped                |
-| **ADRs**         | `docs/adr/`                                                        | Architecture Decision Records with context and consequences              | When revisiting past decisions or making new architectural choices |
-| **Specs**        | `docs/specs/`                                                      | Feature implementation blueprints                                        | Before building a roadmap feature                                  |
-| **Guides**       | `docs/guides/`                                                     | Operational guides (deploy, release)                                     | When deploying or cutting a release                                |
-| **API docs**     | `docs/api/`                                                        | OpenAPI 3.1 spec + Redocly config                                        | When modifying `/v1/` public API endpoints                         |
+## ADRs
 
----
-
-## The Build Cycle
-
-Work reaches a PR by one of two lanes.
-
-**Planned work** — features, ideas, debt someone decided to pay:
-
-```
-Story → [Spec] → [Expert panel] → [Issue, if public] → Implement → PR → Release
-                                                                   ↑
-                                                    [ADR, in the same PR]
-```
-
-Bracketed steps are conditional: a spec when there are options to weigh or a plan worth writing, the panel when the tradeoffs are cross-cutting, an ADR when a decision was made. Most changes skip some or all of them.
-
-**Maintenance** found while working — fixes, chores, docs, CI, dependency bumps — may go straight to a PR, with no story and no issue. The PR body is the record: what changed, why, and how it was verified. A maintenance PR that changes behaviour a user would notice was planned work: give it a story.
-
-### 1. Capture the idea
-
-Add a story to the private board with its type, a one-line summary, an effort estimate (Sizing Key in `docs/ROADMAP.md`) and acceptance criteria that include a negative case. It waits in the Icebox or the Backlog until work starts. Security findings stay stories for good, never issues ([SECURITY.md](../SECURITY.md)).
-
-### 2. Write a spec (when options need weighing)
-
-Create `docs/specs/<feature-name>.md` with:
-
-- **Scope** — what's in, what's out.
-- **Technical approach** — how it works, which layers it touches.
-- **File-by-file plan** — specific files to create or modify.
-- **Verification steps** — concrete steps to confirm it works.
-
-Link the spec from the story. Delete it once the feature ships or is discarded: the code, the ADR and the OpenAPI spec are the record, and git keeps the plan.
-
-### 3. Consult the expert panel (when uncertain)
-
-For cross-cutting decisions, consult `docs/EXPERTS.md`:
-
-```
-"Panel, evaluate these 3 options for [feature]."
-"Security + Architect: review this flow for auth gaps."
-"Product + Growth: which approach serves the ICP better?"
-```
-
-### 4. Record architectural decisions (when a decision was made)
-
-If a decision was non-trivial (debated >5 min, involved tradeoffs), write an ADR in `docs/adr/`. An ADR born from the work lands in the PR that carries that work:
-
-```
-docs/adr/NNN-short-title.md
-```
-
-Format:
+Write one when a decision had real tradeoffs, in `docs/adr/NNN-short-title.md`:
 
 ```markdown
 # ADR-NNN: Title
@@ -98,53 +37,7 @@ Format:
 ## Consequences
 ```
 
-One status line per ADR. Changing a recorded decision:
+ADRs are never deleted. To change a recorded decision:
 
-- **Refinement that leaves the decision standing** → append a dated `## Amendment, YYYY-MM-DD` section and set the status to `accepted · amended YYYY-MM-DD`.
-- **New or reversed decision** → write a new ADR; the old one's status becomes `superseded by ADR-NNN` or `superseded in part by ADR-NNN`.
-
-The Decision Log in `docs/ROADMAP.md` serves as an executive summary. ADRs hold the full reasoning.
-
-### 5. Implement
-
-- When work starts, start the story. Open an issue only when the work has to be public, and add its URL to the story so nobody opens a second. Security items never get one.
-- Follow the spec if there is one. Reference `CLAUDE.md` for conventions.
-- Keep changes small, reviewable, and reversible.
-- The PR body says `Closes #N`, or names the story when there is no issue; the story is finished and delivered once merged.
-
-### 6. Test & ship
-
-- Backend tests: `npm test --workspace=backend`
-- Frontend tests: `npm test --workspace=frontend`
-- Lint, typecheck, format: `npm run lint && npm run typecheck && npm run format:check`
-- E2E tests: `cd e2e && npm test` (also runs in CI; local setup in `e2e/README.md`)
-- Follow `RELEASING.md` for version bump, changelog, tag and GitHub Release; deploying is separate (`docs/guides/kamal-deploy.md`).
-
----
-
-## Commit Convention
-
-Follow [Conventional Commits](https://www.conventionalcommits.org/):
-
-| Prefix      | When                                              |
-| ----------- | ------------------------------------------------- |
-| `feat:`     | New feature or capability                         |
-| `fix:`      | Bug fix                                           |
-| `docs:`     | Documentation only                                |
-| `chore:`    | Tooling, config, infrastructure                   |
-| `refactor:` | Code change that doesn't add features or fix bugs |
-| `test:`     | Adding or updating tests                          |
-| `release:`  | Version bump commit                               |
-
----
-
-## Documentation Sync Rules
-
-When making changes, update corresponding docs **in the same commit**:
-
-- New/changed API endpoints → `README.md` API Overview table + `docs/api/`
-- New/changed env vars → `README.md` env vars table + `.env.example`
-- New features shipped → `CHANGELOG.md` + "What's Been Built" in `docs/ROADMAP.md` + finish its story on the board
-- New frontend routes → `README.md` Routes table
-- Architectural decisions → `docs/adr/` + Decision Log in `docs/ROADMAP.md`
-- New planned work or findings → story on the private board (maintenance can go straight to a PR)
+- **A refinement that leaves it standing:** append a dated `## Amendment, YYYY-MM-DD` section and set the status to `accepted · amended YYYY-MM-DD`.
+- **A new or reversed decision:** write a new ADR, and set the status of the old one to `superseded by ADR-NNN` or `superseded in part by ADR-NNN`.

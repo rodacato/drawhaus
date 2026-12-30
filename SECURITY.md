@@ -8,11 +8,7 @@ Only the latest released version receives security patches. See [CHANGELOG.md](C
 
 If you discover a security vulnerability in Drawhaus, please report it responsibly.
 
-**Do NOT open a public issue.** Instead:
-
-**There is no issue to open.** A public issue describes the weakness from the moment it is
-written, and closing it later does not unpublish it. The `ctx:security` label marks the area of
-the code a change touches; it is not a way to file a vulnerability.
+**Do not open a public issue.** It describes the weakness from the moment it is written, and closing it later does not unpublish it. Instead:
 
 1. Open a private report through [GitHub's private vulnerability reporting](https://github.com/rodacato/drawhaus/security/advisories/new) (**Security → Report a vulnerability**) with:
    - A description of the vulnerability.
@@ -43,12 +39,12 @@ We ask that you give us reasonable time to address the issue before disclosing i
 
 Since Drawhaus is a self-hosted application, operators should:
 
-- **Keep dependencies updated**: Run `npm audit` regularly and apply patches.
+- **Keep Drawhaus updated**: Fixes ship only in the latest release.
 - **Use HTTPS**: Always deploy behind a reverse proxy with TLS enabled.
 - **Restrict network access**: Limit exposure of the backend API and database ports.
 - **Set strong secrets**: Use strong, unique values for session secrets and API keys in your `.env` configuration.
-- **Enable authentication**: Do not expose Drawhaus without Google OAuth or another auth layer configured.
-- **Back up your data**: Regularly back up your database and Google Drive sync data.
+- **Close registration**: Turn it off in the admin panel when everybody has an account.
+- **Back up your data**: Turn on the scheduled database backups, and keep a copy outside the server.
 
 ## Scope
 

@@ -1,7 +1,9 @@
 # E2E Tests
 
 End-to-end tests for Drawhaus using [Playwright](https://playwright.dev/). They are the only place
-canvas behaviour is tested: Excalidraw does not load in jsdom or Node. CI runs them on every PR.
+canvas behaviour is tested: Excalidraw does not load in jsdom or Node. Every PR runs only the
+`@smoke` part (`tests/smoke/`). The whole suite (`ci-e2e.yml`) runs nightly, on `release/*` branches and on demand,
+and is not a required check: read it before tagging a release.
 
 ## Running locally
 

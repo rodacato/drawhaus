@@ -68,7 +68,7 @@ events that arrive before the join, so until then the client sends no scene even
 ## Room Model
 
 ```
-diagram (roomId)            ← presence, locks, comments
+diagram (roomId)            ← presence, comments, snapshots
   └── scene (roomId:sceneId) ← element sync, cursors, viewports
 ```
 

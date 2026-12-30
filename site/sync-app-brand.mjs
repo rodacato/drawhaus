@@ -16,6 +16,7 @@ cpSync(scratch, target, {
   recursive: true,
   filter: (source) => {
     const name = source.slice(scratch.length + 1);
+    if (name.endsWith(".md")) return false;
     return name === "" || appFiles.test(name.split("/")[0]) || name.startsWith("fonts");
   },
 });

@@ -75,12 +75,6 @@ Settings if the instance has an `ENCRYPTION_KEY`. Each one also needs its redire
 - **Google:** `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials)
 - **GitHub:** `GH_CLIENT_ID` / `GH_CLIENT_SECRET` — [github.com/settings/developers](https://github.com/settings/developers) (the `GH_` prefix is deliberate — GitHub reserves `GITHUB_`)
 
-## First-run check
-
-1. `docker compose up` (or `npm run dev`) shows both `fe` and `be` starting.
-2. `http://localhost:5173` loads and redirects to `/setup` on a fresh database.
-3. After creating the admin, the dashboard loads.
-
 ## Troubleshooting
 
 | Symptom                                                        | Cause / fix                                                                                                |
@@ -88,8 +82,3 @@ Settings if the instance has an `ENCRYPTION_KEY`. Each one also needs its redire
 | `ECONNREFUSED :5432` on `npm run dev`                          | No PostgreSQL running. Use Path 1 (Compose), or start your own PG and point `DATABASE_URL` at it.          |
 | Backend calls fail when hitting `:4000` directly under Compose | Compose maps the backend to `:4300` (internal `4000`). Use `:5173` — the Vite proxy routes `/api` for you. |
 | Real-time sync lost across multiple backend instances          | Set `REDIS_URL`; the in-memory adapter is single-instance only.                                            |
-
-## More
-
-[README](README.md) · [README → Environment Variables](README.md#environment-variables) ·
-[README → Deployment](README.md#deployment)
