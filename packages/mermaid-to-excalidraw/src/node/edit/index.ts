@@ -7,7 +7,7 @@ import {
 } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import { colorOf, type NodeKind } from "../kinds.js";
-import { drawNote, noteSize, notesAbout, TIE_STYLE, type Note } from "../note.js";
+import { drawNote, noteSize, notesAbout, tieOf, type Note } from "../note.js";
 import { drawWithPart, partFrom, readPart, sizeWithPart, type PartInput } from "../part.js";
 import { headerOf } from "./header.js";
 import {
@@ -84,7 +84,8 @@ const BENDS = [0, 60, -60, 120, -120, 200, -200, 300, -300, 400, -400];
 export function editElements(elements: readonly unknown[], changes: BoardChanges): EditedBoard {
   const { nodes = [], notes = [] } = changes;
   const board = new Board(elements);
-  const added = new Set(nodes.map(({ id }) => id));
+  const newNotes = new Set(notes.map(({ id }) => id));
+  const added = new Set([...nodes.map(({ id }) => id), ...newNotes]);
   const resolve = (id: string) => (added.has(id) ? id : resolveId(board, id));
   const remove = (changes.remove ?? []).map((id) => resolveId(board, id));
   const change = (changes.change ?? []).map((one) => ({ ...one, id: resolveId(board, one.id) }));
@@ -121,8 +122,11 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
     if (!done.includes(line)) done.push(line);
   }
   addNodes(board, nodes, edges);
-  const connected = edges.map((edge) => addEdge(board, edge));
+  // A note goes where the arrows leave room, so only the arrows of the notes wait for them.
+  const waits = ({ from, to }: NewEdge) => newNotes.has(from) || newNotes.has(to);
+  const connected = edges.filter((edge) => !waits(edge)).map((edge) => addEdge(board, edge));
   for (const note of notes) addNote(board, { ...note, about: resolve(note.about) });
+  connected.push(...edges.filter(waits).map((edge) => addEdge(board, edge)));
   if (nodes.length > 0) done.push(`Added ${nodes.map(({ id }) => `[${shownId(id)}]`).join(", ")}`);
   if (edges.length > 0)
     done.push(`Connected ${connected.map((id) => `[${shownId(id)}]`).join(", ")}`);
@@ -140,7 +144,7 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
 function removeAll(board: Board, ids: string[]): string[] {
   const { nameOf, linksOf, looseTextsOf } = board.seen;
   // What an agent wrote about a shape says nothing without it.
-  const asked = new Set(ids.flatMap((id) => [id, ...notesAbout(board.all(), id)]));
+  const asked = new Set([...ids, ...notesAbout(board.all(), ids)]);
   const doomed = new Set<string>();
   const attached = new Set<string>();
   const left = new Set<string>();
@@ -349,10 +353,8 @@ function addNote(board: Board, { id, about, text }: Note): void {
   const place = (inside?: El) => placeNear(board, noteSize(text), across, anchor, inside);
   let box: Box;
   let holder: El | undefined = group;
-  if (group) titleOnTop(board, group);
   try {
     box = place(group);
-    if (group) growGroups(board, chainOf(board, group), box);
   } catch (error) {
     // Out of a group that is full, the note still has its line.
     if (!group || !(error instanceof DiagramCodeError)) throw error;
@@ -360,8 +362,12 @@ function addNote(board: Board, { id, about, text }: Note): void {
     box = place();
     holder = undefined;
   }
+  if (holder) {
+    titleOnTop(board, holder);
+    growGroups(board, chainOf(board, holder), box);
+  }
   board.add(...drawNote({ id, ...box, frameId: frameOf(holder) }, text, board.labelIdFor(id)));
-  board.update(addEdge(board, { from: id, to: about }), TIE_STYLE);
+  board.update(addEdge(board, { from: id, to: about }), tieOf(id));
 }
 
 /** The frame that cuts what is in this group. A shape outside of its frame is not shown. */

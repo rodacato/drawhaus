@@ -36,6 +36,7 @@ const TOP = 5;
 const GAP = 8;
 const SIDES = 36;
 const BOTTOM = 14;
+const TEXT_INSET = 5;
 
 export function partFrom({ detail, code }: PartInput, id: string): Part | undefined {
   if (detail && code) {
@@ -77,25 +78,28 @@ export function drawWithPart(
   ) as [El, El];
 
   const { text, width, height } = layOut(part, look);
+  // What is saved is the text as it was sent. With a fixed width, the board breaks it again by itself.
+  const isWrapped = text !== part.text;
+  const room = isWrapped ? Number(box.width) - TEXT_INSET * 2 : width;
   const [x, y] = [Number(box.x), Number(box.y)];
   const top = Number(title.y) + Number(title.height);
   const bottom = y + Number(box.height);
   const under: El = {
     type: "text",
     id: ids.part,
-    x: x + (Number(box.width) - width) / 2,
+    x: x + (Number(box.width) - room) / 2,
     y: Math.max(top + (bottom - top - height) / 2, top),
-    width,
+    width: room,
     height,
     angle: box.angle ?? 0,
     text,
-    originalText: text,
+    originalText: part.text,
     fontSize: look.partSize ?? PART_FONT_SIZE,
     fontFamily: part.kind === "code" ? COMIC_SHANNS : EXCALIFONT,
     lineHeight: LINE_HEIGHT,
     textAlign: part.kind === "code" ? "left" : "center",
     verticalAlign: "top",
-    autoResize: true,
+    autoResize: !isWrapped,
     strokeColor: MUTED,
     opacity: shape.opacity ?? 100,
     groupIds,

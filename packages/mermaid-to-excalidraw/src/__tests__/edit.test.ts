@@ -12,6 +12,7 @@ import { parseMermaidToExcalidraw, withImportIds } from "../index.js";
 import {
   editElements,
   graphToElements,
+  layoutProblems,
   mermaidToElements,
   DiagramCodeError,
   type BoardChanges,
@@ -463,6 +464,21 @@ describe("editElements", () => {
     assert.ok(get("group:G__title").y >= get("group:G").y);
   });
 
+  it("keeps a long path in a detail whole, also after its box changes", async () => {
+    const detail = "packages/mermaid-to-excalidraw/src/node/edit/placement.ts";
+    const drawn = (await graphToElements({
+      nodes: [{ id: "a", label: "Places", detail }],
+      edges: [],
+    })) as El[];
+    const { get } = edit(drawn, { change: [{ id: "a", label: "Finds a place" }] });
+    const saved = get("a:detail") as El & { originalText: string; autoResize: boolean };
+
+    assert.equal(saved.originalText, detail);
+    assert.ok(saved.text!.includes("\n"));
+    assert.equal(saved.autoResize, false, "the board would write it in one line");
+    assert.ok(saved.x >= get("a").x && saved.x + saved.width <= get("a").x + get("a").width);
+  });
+
   it("changes the label, the detail or the code of a box, and keeps the other", async () => {
     const drawn = (await graphToElements({
       nodes: [
@@ -706,6 +722,124 @@ describe("editElements", () => {
       const left = edit([...elements, ...copy], { remove: ["a"] }).elements.map((el) => el.id);
 
       assert.deepEqual(left, ["b", "copy"]);
+    });
+
+    it("stays when the shape at the other end of another arrow goes", () => {
+      const { elements } = edit(pair, { notes, edges: [{ from: "n", to: "b" }] });
+      const left = edit(elements, { remove: ["b"] }).elements.map((el) => el.id);
+
+      assert.deepEqual(left, ["a", "n", "n:label", "n->a"]);
+    });
+
+    it("can be the end of an arrow of the same edit, also from a new node", () => {
+      const { get } = edit(pair, {
+        notes,
+        nodes: [{ id: "d", label: "D" }],
+        edges: [
+          { from: "b", to: "n" },
+          { from: "d", to: "n" },
+        ],
+      });
+
+      assert.equal((get("b->n") as El & { endBinding: El }).endBinding.elementId, "n");
+      assert.equal((get("d->n") as El & { endBinding: El }).endBinding.elementId, "n");
+    });
+
+    it("does not hold the server with a long chain of notes", () => {
+      const chain = Array.from({ length: 2400 }, (_, i) => [
+        { ...rect(`s${i}`, i * 200, 0), type: "stickynote", customData: { note: `s${i}` } },
+        {
+          id: `t${i}`,
+          type: "arrow",
+          x: i * 200,
+          y: 0,
+          points: [
+            [0, 0],
+            [100, 0],
+          ],
+          customData: { tie: `s${i}` },
+          startBinding: { elementId: `s${i}` },
+          endBinding: { elementId: `s${i - 1}` },
+        },
+      ]).flat();
+      const start = Date.now();
+      try {
+        editElements(chain, { remove: Array.from({ length: 100 }, (_, i) => `s${i}`) });
+      } catch (error) {
+        assert.match(String(error), /takes too long/);
+      }
+      assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+    });
+
+    it("keeps a long address whole", () => {
+      const text = "See https://example.com/docs/api/v1/schemas/DrawRequest.yaml now";
+      const written = edit(pair, { notes: [{ id: "n", about: "a", text }] }).get(
+        "n:label",
+      ) as El & {
+        originalText: string;
+      };
+
+      assert.equal(written.originalText, text);
+      assert.ok(written.text!.includes("\n"));
+    });
+
+    it("leaves the text of a box alone when it goes out of it", () => {
+      const [box, title] = expandLabels([
+        { ...rect("g", 0, 0, 140, 90), label: { text: "G" } },
+      ]) as El[];
+      const wall = [
+        rect("n1", -400, -60, 1000, 40),
+        rect("s1", -400, 110, 1000, 40),
+        rect("w1", -70, -10, 40, 110),
+        rect("e1", 160, -10, 40, 110),
+      ];
+      const { get } = edit([box, title, rect("a", 20, 30, 60, 40), ...wall], { notes });
+
+      assert.ok(!overlap(get("n"), get("g")));
+      assert.deepEqual(get(title.id), title);
+    });
+
+    it("does not cover the title of a group that grows for it", async () => {
+      const names = ["a", "b", "c", "d"];
+      const drawn = await graphToElements({
+        nodes: names.map((id) => ({ id, label: id, group: "ab".includes(id) ? "One" : "Two" })),
+        edges: ["ab", "bc", "cd", "ad"].map(([from, to]) => ({ from, to })),
+        notes: names.map((id) => ({
+          id: `n${id}`,
+          about: id,
+          text: `Something about ${id} that takes more than one line, so that the note is large`,
+        })),
+      });
+
+      assert.deepEqual(
+        layoutProblems(drawn).filter(({ kind }) => kind === "overlap"),
+        [],
+      );
+    });
+
+    it("does not change the direction of a board that a person made with notes", () => {
+      const made = [0, 250, 500].map((x, i) => ({ ...rect(`p${i}`, x, 0), type: "stickynote" }));
+      const arrows = [0, 1].map((i) => ({
+        id: `r${i}`,
+        type: "arrow",
+        x: i * 250 + 100,
+        y: 25,
+        width: 150,
+        height: 0,
+        points: [
+          [0, 0],
+          [150, 0],
+        ],
+        endArrowhead: "arrow",
+        startBinding: { elementId: `p${i}` },
+        endBinding: { elementId: `p${i + 1}` },
+      }));
+      const { get } = edit([...made, ...arrows], {
+        nodes: [{ id: "d", label: "D" }],
+        edges: [{ from: "p2", to: "d" }],
+      });
+
+      assert.ok(get("d").x > 600, `${get("d").x}`);
     });
 
     it("is not cut by a frame that has no room for it", () => {
