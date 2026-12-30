@@ -21,12 +21,15 @@ const SIDES = 36;
 const AROUND = 52;
 
 /** The line between a note and its shape. It is an arrow without heads, because a line has no ends. */
-export const TIE_STYLE = {
+const TIE_STYLE = {
   strokeStyle: "dashed",
   strokeWidth: 1,
   startArrowhead: null,
   endArrowhead: null,
 };
+
+/** What turns an arrow from a note to its shape into its line. */
+export const tieOf = (noteId: string): El => ({ ...TIE_STYLE, customData: { tie: noteId } });
 
 export function noteSize(text: string): { width: number; height: number } {
   const lines = linesOf(text);
@@ -50,31 +53,43 @@ export function drawNote(shape: El, text: string, labelId: string): El[] {
     customData: { note: shape.id },
     label: { text: breakWords(text, NOTE_LINE, NOTE_FONT_SIZE), fontSize: NOTE_FONT_SIZE },
   };
-  return expandLabels([note], () => labelId) as El[];
+  const [drawn, written] = expandLabels([note], () => labelId) as [El, El];
+  // The breaks in a long word are only for the eye: who copies an address needs it whole.
+  return [drawn, { ...written, originalText: text }];
+}
+
+/** Whether an arrow is the line of a note, and not one that somebody drew from it. */
+export function isTie(el: El): boolean {
+  const [note] = endsOf(el);
+  return el.type === "arrow" && note !== undefined && markOf(el, "tie") === note;
 }
 
 /**
- * The ids of the notes that an agent tied to a shape, and of the notes about those. The notes of a
- * person stay out, also a copy of one of an agent: it has another id, and keeps the mark of the first.
+ * The ids of the notes that an agent tied to these shapes, and of the notes about those. The notes of
+ * a person stay out, also a copy of one of an agent: it has another id, and the mark of the first.
  */
-export function notesAbout(elements: readonly El[], shapeId: string): string[] {
+export function notesAbout(elements: readonly El[], shapeIds: readonly string[]): string[] {
   const notes = new Set(
-    elements.filter((el) => el.type === "stickynote" && noteMark(el) === el.id).map((el) => el.id),
+    elements
+      .filter((el) => el.type === "stickynote" && markOf(el, "note") === el.id)
+      .map((el) => el.id),
   );
-  const found = new Set<unknown>([shapeId]);
-  // A set also goes through what is added to it on the way.
-  for (const about of found) {
-    for (const el of elements) {
-      const [from, to] = el.type === "arrow" ? endsOf(el) : [];
-      if (to === about && notes.has(from)) found.add(from);
-    }
+  const tied = new Map<unknown, string[]>();
+  for (const el of elements) {
+    const [note, about] = isTie(el) ? endsOf(el) : [];
+    if (!notes.has(note)) continue;
+    const others = tied.get(about);
+    if (others) others.push(String(note));
+    else tied.set(about, [String(note)]);
   }
-  found.delete(shapeId);
-  return [...found].map(String);
+  // A set also goes through what is added to it on the way.
+  const found = new Set(shapeIds);
+  for (const id of found) for (const note of tied.get(id) ?? []) found.add(note);
+  return [...found].slice(new Set(shapeIds).size);
 }
 
-function noteMark(el: El): unknown {
-  return (el.customData as El | null | undefined)?.note;
+function markOf(el: El, mark: "note" | "tie"): unknown {
+  return (el.customData as El | null | undefined)?.[mark];
 }
 
 function linesOf(text: string): string[] {
