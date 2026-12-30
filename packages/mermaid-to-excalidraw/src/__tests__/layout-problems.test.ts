@@ -89,6 +89,19 @@ describe("layout problems", () => {
     assert.deepEqual(layoutProblems(drawn), []);
   });
 
+  it("finds an arrow of others that goes through the title of a group", () => {
+    const elements = [
+      box("g", 200, 0, 200, 300),
+      box("g__title", 250, 10, 100, 35),
+      box("inside", 250, 150),
+      box("p", 0, 0),
+      box("q", 500, 0),
+      arrow("p->q", [[100, 28], [500, 28]], "p", "q"), // prettier-ignore
+    ];
+
+    assert.deepEqual(layoutProblems(elements), [{ kind: "crossing", ids: ["p->q", "g__title"] }]);
+  });
+
   it("finds an arrow that goes through a shape, but not through the group that holds its end", () => {
     const elements = [
       box("group", -50, -20, 700, 100),

@@ -1,4 +1,4 @@
-import { expandLabels, fontSizeBeforeFit } from "@drawhaus/helpers";
+import { expandLabels, fontSizeBeforeFit, SMALLER_FONT_SIZES } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import {
   isFrame,
@@ -70,7 +70,8 @@ export function setText(board: Board, el: El, text: string): void {
 
 function setTitle(board: Board, group: El, title: El, text: string): void {
   const box = boxOf(group);
-  const fontSize = num(board.textIn(String(title.id))?.fontSize) || 20;
+  const bound = board.textIn(String(title.id));
+  const fontSize = (bound && fontSizeBeforeFit(bound)) || num(bound?.fontSize) || 20;
   const width = Math.min(widthOf(text, fontSize) + TITLE_PADDING, box.width);
   const placed = board.update(String(title.id), { width, x: box.x + (box.width - width) / 2 });
   setBoundText(board, placed, text);
@@ -98,7 +99,7 @@ export function setBoundText(
 ): void {
   const id = String(container.id);
   const old = board.textIn(id);
-  const label = {
+  const label: El = {
     ...style,
     ...(old && {
       fontSize: old.baseFontSize ?? fontSizeBeforeFit(old) ?? old.fontSize,
@@ -110,18 +111,31 @@ export function setBoundText(
   };
   const textId = old ? String(old.id) : board.labelIdFor(id);
   const refs = refsOf(container).filter((ref) => ref.type !== "text");
-  const expand = (box: Box) => {
+  const expand = (box: Box, fontSize: unknown = label.fontSize) => {
     const sized = isLinear(container)
       ? { ...container, x: num(container.x), y: num(container.y), points: pointsOf(container) }
       : { ...container, ...box };
-    return expandLabels([{ ...sized, boundElements: refs, label }], () => textId) as [El, El];
+    return expandLabels(
+      [{ ...sized, boundElements: refs, label: { ...label, fontSize } }],
+      () => textId,
+    ) as [El, El];
   };
 
   const current = boxOf(container);
   let [holder, written] = expand(current);
   if (!isLinear(container)) {
     const wanted = fontSizeBeforeFit(written);
-    let box = wanted && room.find(heightFor(expand, current, container.type), wanted);
+    let box: Box | undefined;
+    const larger = wanted ? [wanted, ...SMALLER_FONT_SIZES.filter((size) => size < wanted)] : [];
+    for (const size of larger.filter((size) => size > num(written.fontSize))) {
+      const taller = heightFor((at) => expand(at, size), current, container.type);
+      const found = room.find(taller, size);
+      // With a word that is too long the letters get smaller anyway, so this box is not for them.
+      if (found && num(expand(found, size)[1].fontSize) === size) {
+        box = found;
+        break;
+      }
+    }
     if (!box && num(holder.height) > current.height) {
       box = room.find(boxOf(holder), num(written.fontSize));
       if (!box) throw noRoom(room.owner);

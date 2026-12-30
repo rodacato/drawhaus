@@ -397,6 +397,72 @@ describe("editElements", () => {
     assert.equal(kept.get(text.id).fontSize, 14);
   });
 
+  it("does not grow over the others for a word that is too long", () => {
+    const [shape, text] = expandLabels([
+      { ...rect("a", 0, 0, 171, 76), label: { text: "x" } },
+    ]) as El[];
+    const walls = [
+      rect("n", 0, -70, 171),
+      rect("s", 0, 80, 171),
+      rect("w", -110, 0, 100, 76),
+      rect("e", 181, 0, 100, 76),
+    ];
+    const label = "internationalization\nuno\ndos\ntres\ncuatro\ncinco\nseis\nsiete\nocho";
+
+    assert.throws(
+      () => edit([shape, text, ...walls], { change: [{ id: "a", label }] }),
+      /no room for that text/,
+    );
+  });
+
+  it("tries the middle size in a larger box before the smallest letters", () => {
+    const [shape, text] = expandLabels([
+      { ...rect("a", 0, 0, 171, 76), label: { text: "x" } },
+    ]) as El[];
+    const walls = [
+      rect("n", 0, -70, 171),
+      rect("s", 0, 105, 171),
+      rect("w", -110, 0, 100, 76),
+      rect("e", 181, 0, 100, 76),
+    ];
+    const { get } = edit([shape, text, ...walls], {
+      change: [{ id: "a", label: "uno\ndos\ntres\ncuatro" }],
+    });
+
+    assert.equal(get(text.id).fontSize, 16);
+    assert.ok(!overlap(get("a"), get("s")));
+  });
+
+  it("never grows a sticky note over what is below it", () => {
+    const [note, text] = expandLabels([
+      { ...rect("a", 0, 0, 171, 100), type: "stickynote", label: { text: "x" } },
+    ]) as El[];
+    const label = "uno\ndos\ntres\ncuatro\ncinco\nseis\nsiete\nocho";
+    const change = [{ id: "a", label }];
+    const free = edit([note, text, rect("s", 0, 400, 171)], { change });
+    assert.ok(free.get("a").height > 100);
+
+    try {
+      const { get } = edit([note, text, rect("s", 0, 150, 171)], { change });
+      assert.ok(!overlap(get("a"), get("s")));
+    } catch (error) {
+      assert.match(String(error), /no room for that text/);
+    }
+  });
+
+  it("keeps the title of a narrow group inside it when its size comes back", async () => {
+    const drawn = (await graphToElements({
+      nodes: [{ id: "a", label: "A", group: "G" }],
+      edges: [],
+    })) as El[];
+    const rename = (elements: El[], label: string) =>
+      edit(elements, { change: [{ id: "group:G", label }] });
+    const { get } = rename(rename(drawn, "Server side things").elements, "Server");
+
+    assert.equal(get("group:G__title:label").fontSize, 20);
+    assert.ok(get("group:G__title").y >= get("group:G").y);
+  });
+
   it("removes the lines that are not bound but that `view` shows as connected", async () => {
     const mindmap = (await mermaidToElements("mindmap\n root\n  one\n  two")) as El[];
     const root = mindmap.find((el) => el.type !== "text" && /root/.test(el.id))!;

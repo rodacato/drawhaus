@@ -35,7 +35,12 @@ export {
 } from "./validator.js";
 
 // Labels
-export { expandLabels, fontSizeBeforeFit, measure as measureLine } from "./labels.js";
+export {
+  expandLabels,
+  fontSizeBeforeFit,
+  measure as measureLine,
+  SMALLER_FONT_SIZES,
+} from "./labels.js";
 
 // Converter output
 export { skeletonsToElements } from "./skeletons.js";

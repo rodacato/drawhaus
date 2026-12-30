@@ -1,7 +1,8 @@
 type RawElement = Record<string, unknown>;
 
 const DEFAULT_FONT_SIZE = 20;
-const SMALLER_FONT_SIZES = [16, 12];
+/** What a text that does not fit tries, from the largest. */
+export const SMALLER_FONT_SIZES = [16, 12];
 const MIN_FONT_SIZE = 8;
 const MAX_FONT_SIZE = 100;
 const EXCALIFONT = 5;

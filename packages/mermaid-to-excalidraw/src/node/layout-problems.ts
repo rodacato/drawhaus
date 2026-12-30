@@ -23,6 +23,8 @@ const SOLID = new Set(["rectangle", "ellipse", "diamond", "stickynote", "image",
 const SLACK = 6;
 /** The part of the width and the height of a shape where its text fits. */
 const ROOM: Record<string, number> = { ellipse: Math.SQRT1_2, diamond: 0.5 };
+/** How the converter names the title of a group, after the id of the group. */
+const TITLE = "__title";
 /** The smallest size that the editor offers. */
 const MIN_FONT_SIZE = 16;
 // Anyone who can edit a board decides what it holds, and this runs in the thread of the server.
@@ -78,11 +80,9 @@ export function layoutProblems(
   const holders = new Set(
     shapes.filter((a) => shapes.some((b) => ++steps <= MAX_STEPS && contains(a, b))),
   );
-  // An arrow that enters a group has to pass its title, and nobody can move one without the other.
-  const isTitle = ({ id }: Shape) => id.endsWith("__title") && byId.has(id.slice(0, -7));
-  const obstacles = shapes.filter(
-    (shape) => !holders.has(shape) && !isMark(shape) && !isTitle(shape),
-  );
+  const groupOf = ({ id }: Shape) =>
+    id.endsWith(TITLE) ? byId.get(id.slice(0, -TITLE.length)) : undefined;
+  const obstacles = shapes.filter((shape) => !holders.has(shape) && !isMark(shape));
   for (const arrow of live) {
     if (arrow.type !== "arrow" || num(arrow.angle)) continue;
     const id = String(arrow.id);
@@ -95,6 +95,9 @@ export function layoutProblems(
       if ((steps += path.length) > MAX_STEPS || problems.length >= MAX_PROBLEMS) return problems;
       if (!matters(id, shape.id) || bound.includes(shape.id)) continue;
       if (ends.some((end) => isIn(end, grow(shape.box, SLACK)))) continue;
+      // An arrow that enters a group has to pass its title, and an agent cannot move either.
+      const group = groupOf(shape);
+      if (group && ends.some((end) => isIn(end, grow(group.box, SLACK)))) continue;
       const inner = core(shape);
       if (path.some((point, i) => i > 0 && crosses([path[i - 1], point], inner))) {
         problems.push({ kind: "crossing", ids: [id, shape.id] });
