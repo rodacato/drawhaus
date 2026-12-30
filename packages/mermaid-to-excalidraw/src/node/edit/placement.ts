@@ -35,9 +35,9 @@ const MAX_LEVELS = 50;
 export function flowOf(board: Board): Flow {
   let sideways = 0;
   for (const el of board.all()) {
+    if (el.type !== "arrow") continue;
     // A note can be at any side of its shape.
-    const isTie = el.startArrowhead === null && el.endArrowhead === null;
-    if (el.type !== "arrow" || isTie) continue;
+    if (endsOf(el).some((id) => board.find(String(id))?.type === "stickynote")) continue;
     const points = pointsOf(el);
     const [[x0, y0], [x1, y1]] = [points[0], points[points.length - 1]];
     sideways += Math.abs(x1 - x0) > Math.abs(y1 - y0) ? 1 : -1;

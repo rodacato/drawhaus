@@ -47,22 +47,34 @@ export function drawNote(shape: El, text: string, labelId: string): El[] {
     strokeWidth: 1,
     roundness: null,
     groupIds: [],
-    customData: { note: true },
+    customData: { note: shape.id },
     label: { text: breakWords(text, NOTE_LINE, NOTE_FONT_SIZE), fontSize: NOTE_FONT_SIZE },
   };
   return expandLabels([note], () => labelId) as El[];
 }
 
-/** The ids of the notes of an agent that are tied to a shape. The notes of a person stay out. */
+/**
+ * The ids of the notes that an agent tied to a shape, and of the notes about those. The notes of a
+ * person stay out, also a copy of one of an agent: it has another id, and keeps the mark of the first.
+ */
 export function notesAbout(elements: readonly El[], shapeId: string): string[] {
-  const ties = elements.filter(
-    (el) => el.type === "arrow" && !el.startArrowhead && !el.endArrowhead,
+  const notes = new Set(
+    elements.filter((el) => el.type === "stickynote" && noteMark(el) === el.id).map((el) => el.id),
   );
-  const near = new Set(ties.map(endsOf).flatMap((ends) => (ends.includes(shapeId) ? ends : [])));
-  return elements
-    .filter((el) => el.type === "stickynote" && (el.customData as El | undefined)?.note === true)
-    .map((el) => String(el.id))
-    .filter((id) => id !== shapeId && near.has(id));
+  const found = new Set<unknown>([shapeId]);
+  // A set also goes through what is added to it on the way.
+  for (const about of found) {
+    for (const el of elements) {
+      const [from, to] = el.type === "arrow" ? endsOf(el) : [];
+      if (to === about && notes.has(from)) found.add(from);
+    }
+  }
+  found.delete(shapeId);
+  return [...found].map(String);
+}
+
+function noteMark(el: El): unknown {
+  return (el.customData as El | null | undefined)?.note;
 }
 
 function linesOf(text: string): string[] {

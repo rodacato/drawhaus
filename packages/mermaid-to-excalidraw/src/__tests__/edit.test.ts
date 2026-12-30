@@ -685,6 +685,69 @@ describe("editElements", () => {
       assert.deepEqual(left, ["b", "mine"]);
     });
 
+    it("removes a note about a note alone, and both with the shape", () => {
+      const more = [...notes, { id: "n2", about: "n", text: "Since when?" }];
+      const { elements } = edit(pair, { notes: more });
+      const left = (remove: string) =>
+        edit(elements, { remove: [remove] })
+          .elements.filter((el) => el.type !== "text")
+          .map((el) => el.id);
+
+      assert.deepEqual(left("n2"), ["a", "b", "n", "n->a"]);
+      assert.deepEqual(left("a"), ["b"]);
+    });
+
+    it("leaves the copy that a person made of a note", () => {
+      const { elements, get } = edit(pair, { notes });
+      const copy = [
+        { ...get("n"), id: "copy", x: -400, boundElements: [] },
+        { ...get("n->a"), id: "tie", startBinding: { elementId: "copy" } },
+      ];
+      const left = edit([...elements, ...copy], { remove: ["a"] }).elements.map((el) => el.id);
+
+      assert.deepEqual(left, ["b", "copy"]);
+    });
+
+    it("is not cut by a frame that has no room for it", () => {
+      const frame = { ...rect("f", -30, -30, 160, 120), type: "frame" };
+      const shapes = [
+        frame,
+        { ...rect("a", 0, 0), frameId: "f" },
+        rect("n1", -400, -100, 1000, 40),
+        rect("s1", -400, 120, 1000, 40),
+        rect("w1", -100, -30, 40, 120),
+        rect("e1", 160, -30, 40, 120),
+      ];
+      const { get } = edit(shapes, { notes });
+      const [note, outer] = [get("n"), get("f")];
+      const isInside = note.x >= outer.x && note.x + note.width <= outer.x + outer.width;
+
+      assert.equal(note.frameId, isInside ? "f" : null);
+      assert.ok(!isInside);
+      assert.equal(edit([frame, shapes[1]], { notes }).get("n").frameId, "f");
+    });
+
+    it("keeps the title of a box off the shapes in it when the box grows", () => {
+      const [group, title] = expandLabels([
+        { ...rect("g", 0, 0, 300, 260), label: { text: "Group" } },
+      ]) as El[];
+      const shapes = [group, title, rect("a", 10, 40), rect("c", 190, 100)];
+      const { get } = edit(shapes, { notes });
+
+      for (const id of ["a", "c", "n"]) assert.ok(!overlap(get(title.id), get(id)), id);
+    });
+
+    it("does not change where a node goes on a board without arrowheads", async () => {
+      const open = (await mermaidToElements("flowchart LR\n a --- b --- c")) as El[];
+      const { get } = edit(open, {
+        nodes: [{ id: "d", label: "D" }],
+        edges: [{ from: "c", to: "d" }],
+      });
+
+      const last = open.find((el) => el.type === "rectangle" && /^c$|c-/.test(el.id))!;
+      assert.ok(get("d").x > last.x + last.width);
+    });
+
     it("can be about a shape of the same edit, and never about an arrow", () => {
       const { get } = edit(pair, {
         nodes: [{ id: "c", label: "New" }],
