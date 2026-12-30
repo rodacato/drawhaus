@@ -1,4 +1,4 @@
-import { expandLabels } from "@drawhaus/helpers";
+import { expandLabels, fontSizeBeforeFit } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import {
   isFrame,
@@ -13,7 +13,7 @@ import {
 import { boxOf, centerOf, num, pointsOf, type Box, type El } from "./geometry.js";
 import { headerOf, setHeader } from "./header.js";
 import { firstFit, growGroups } from "./placement.js";
-import { placeIn, setBox } from "./resize.js";
+import { innerRatio, PADDING, placeIn, setBox } from "./resize.js";
 import { sizeFor, widthOf } from "./size.js";
 
 const LINE_HEIGHT = 1.25;
@@ -76,20 +76,32 @@ function setTitle(board: Board, group: El, title: El, text: string): void {
   setBoundText(board, placed, text);
 }
 
-/** Keeps the style of the text that was there. The shape changes only when the text needs it. */
+/** Where a shape can grow for its text, and what to call it when there is no place. */
+interface Room {
+  owner: unknown;
+  find(taller: Box, fontSize: number): Box | undefined;
+}
+
+/**
+ * Keeps the style of the text that was there. The shape changes only when the text needs it, and
+ * the letters get smaller only when there is no room for a larger shape.
+ */
 export function setBoundText(
   board: Board,
   container: El,
   text: string,
   style: El = {},
-  findRoom = (taller: Box) => roomFor(board, container, text, taller),
+  room: Room = {
+    owner: container.id,
+    find: (taller, fontSize) => roomFor(board, container, text, taller, fontSize),
+  },
 ): void {
   const id = String(container.id);
   const old = board.textIn(id);
   const label = {
     ...style,
     ...(old && {
-      fontSize: old.baseFontSize ?? old.fontSize,
+      fontSize: old.baseFontSize ?? fontSizeBeforeFit(old) ?? old.fontSize,
       strokeColor: old.strokeColor,
       verticalAlign: old.verticalAlign,
       labelPosition: old.labelPosition,
@@ -108,8 +120,13 @@ export function setBoundText(
   const current = boxOf(container);
   let [holder, written] = expand(current);
   if (!isLinear(container)) {
-    if (num(holder.height) > current.height) {
-      const box = findRoom(boxOf(holder));
+    const wanted = fontSizeBeforeFit(written);
+    let box = wanted && room.find(heightFor(expand, current, container.type), wanted);
+    if (!box && num(holder.height) > current.height) {
+      box = room.find(boxOf(holder), num(written.fontSize));
+      if (!box) throw noRoom(room.owner);
+    }
+    if (box) {
       [holder, written] = expand(box);
       const groups = board.around(container);
       setBox(board, id, boxOf(holder));
@@ -129,15 +146,32 @@ export function setBoundText(
     textAlign: old.textAlign ?? written.textAlign,
     verticalAlign: old.verticalAlign ?? written.verticalAlign,
     opacity: old.opacity ?? written.opacity,
+    ...(Boolean(old.customData ?? written.customData) && {
+      customData: { ...(old.customData as El), shrunk: undefined, ...(written.customData as El) },
+    }),
   };
   const aligned = !isLinear(container) && container.type !== "stickynote";
   board.update(textId, { ...kept, ...(aligned && placeIn(board.get(id), kept)) });
 }
 
+/** The box that holds the text at its own size and is not wider, unless a word is too long for it. */
+function heightFor(expand: (box: Box) => [El, El], current: Box, type: unknown): Box {
+  const [, text] = expand({ ...current, height: Number.MAX_SAFE_INTEGER });
+  if (fontSizeBeforeFit(text)) return current;
+  const height = Math.ceil((num(text.height) + PADDING * 2) / innerRatio(type));
+  return { ...current, height: Math.max(height, current.height) };
+}
+
 /** A box for a longer text: as wide as a new shape would be, or only taller. */
-function roomFor(board: Board, el: El, text: string, taller: Box): Box {
+function roomFor(
+  board: Board,
+  el: El,
+  text: string,
+  taller: Box,
+  fontSize: number,
+): Box | undefined {
   const current = boxOf(el);
-  const size = sizeFor(text, el.type);
+  const size = sizeFor(text, el.type, fontSize);
   const [width, height] = [
     Math.max(size.width, current.width),
     Math.max(size.height, current.height),
@@ -145,13 +179,11 @@ function roomFor(board: Board, el: El, text: string, taller: Box): Box {
   const [cx, cy] = centerOf(current);
   const wider = { width, height, x: cx - width / 2, y: cy - height / 2 };
   const options = [wider, { ...wider, x: current.x, y: current.y }, taller];
-  const found = firstFit(
+  return firstFit(
     board,
     el,
     options.map((box) => ({ box })),
-  );
-  if (found) return found.box;
-  throw noRoom(el.id);
+  )?.box;
 }
 
 function setLooseText(board: Board, el: El, text: string): void {

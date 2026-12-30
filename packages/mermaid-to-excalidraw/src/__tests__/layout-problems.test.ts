@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 // The build, because the worker is loaded from a file of its own.
-import { layoutProblems, mermaidToElements } from "../../dist/node/index.js";
+import { graphToElements, layoutProblems, mermaidToElements } from "../../dist/node/index.js";
 
 const box = (id: string, x: number, y: number, width = 100, height = 60, type = "rectangle") => ({
   id,
@@ -54,6 +54,39 @@ describe("layout problems", () => {
     ];
 
     assert.deepEqual(layoutProblems(elements), [{ kind: "text-overflow", ids: ["small"] }]);
+  });
+
+  it("finds letters that are too small, in a shape or on an arrow", () => {
+    const text = (containerId: string, fontSize: number) => ({
+      ...box(`${containerId}:text`, 0, 0, 40, 20, "text"),
+      containerId,
+      fontSize,
+    });
+    const elements = [
+      box("a", 0, 0),
+      text("a", 12),
+      box("b", 300, 0),
+      text("b", 16),
+      arrow("a->b", [[100, 30], [300, 30]], "a", "b"), // prettier-ignore
+      text("a->b", 8),
+    ];
+
+    assert.deepEqual(layoutProblems(elements), [
+      { kind: "small-text", ids: ["a"] },
+      { kind: "small-text", ids: ["a->b"] },
+    ]);
+  });
+
+  it("says nothing about an arrow that passes the title of the group that it enters", async () => {
+    const drawn = await graphToElements({
+      nodes: [
+        { id: "a", label: "Top" },
+        { id: "b", label: "Bottom", group: "A group" },
+      ],
+      edges: [{ from: "a", to: "b" }],
+    });
+
+    assert.deepEqual(layoutProblems(drawn), []);
   });
 
   it("finds an arrow that goes through a shape, but not through the group that holds its end", () => {

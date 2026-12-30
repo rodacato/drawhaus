@@ -295,6 +295,8 @@ function describeLayoutProblems(elements: unknown[], among?: ReadonlySet<string>
     const [first, second] = ids.map(nameOf);
     if (kind === "overlap") return `- ${first} and ${second} overlap`;
     if (kind === "crossing") return `- ${first} goes through ${second}`;
+    if (kind === "small-text")
+      return `- The text of ${first} is too small to read. Use a shorter text, or redraw the board`;
     return `- The text of ${first} does not fit in it`;
   });
   if (problems.length > lines.length) lines.push("- There are more like these.");
