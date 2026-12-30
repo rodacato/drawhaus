@@ -31,6 +31,10 @@ export function centerOf({ x, y, width, height }: Box): Point {
   return [x + width / 2, y + height / 2];
 }
 
+export function distance([ax, ay]: Point, [bx, by]: Point): number {
+  return Math.hypot(bx - ax, by - ay);
+}
+
 export function grow({ x, y, width, height }: Box, by: number): Box {
   return { x: x - by, y: y - by, width: width + by * 2, height: height + by * 2 };
 }
@@ -76,6 +80,13 @@ export function entryPoint([a, b]: [Point, Point], box: Box): Point | undefined 
 
 export function crosses(line: [Point, Point], box: Box): boolean {
   return clip(line, box) !== undefined;
+}
+
+/** Whether two lines cross. */
+export function meets([a, b]: [Point, Point], [c, d]: [Point, Point]): boolean {
+  const side = (p: Point, q: Point, r: Point) =>
+    Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
 /** The part of a line that is inside a box, from 0 at its start to 1 at its end. */
