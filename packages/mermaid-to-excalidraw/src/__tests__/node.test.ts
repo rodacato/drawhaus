@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 // The build, because the worker is loaded from a file of its own.
 import {
   graphToElements,
+  layoutProblems,
   mermaidToElements,
   ConverterBusyError,
   DiagramCodeError,
@@ -230,6 +231,47 @@ describe("graphToElements", () => {
     const edges = Array.from({ length: 299 }, (_, i) => ({ from: `n${i >> 2}`, to: `n${i + 1}` }));
 
     assert.ok((await graphToElements({ nodes, edges })).length > 600);
+  });
+
+  it("puts a detail and a code under the label, in the same group and inside the box", async () => {
+    const code =
+      '{\n  "type": "enter",\n\t"long": "a line that is wider than where a label breaks"\n}';
+    const elements = (await graphToElements({
+      nodes: [
+        { id: "a", label: "Builds it", detail: "buildPayload()", kind: "backend", group: "G" },
+        { id: "b", label: "JSON", code },
+        { id: "c", label: "Plain" },
+      ],
+      edges: [{ from: "a", to: "b", label: "makes" }],
+    })) as El[];
+    const get = (id: string) => elements.find((el) => el.id === id)!;
+
+    assert.equal(textIn(elements, "a"), "Builds it");
+    assert.equal(get("a:detail").text, "buildPayload()");
+    assert.equal(get("b:code").text, code.replace("\t", "  "));
+    assert.equal(get("b:code").textAlign, "left");
+    assert.equal(get("a").customData.kind, "backend");
+    for (const [box, part] of [
+      ["a", "a:detail"],
+      ["b", "b:code"],
+    ]) {
+      // prettier-ignore
+      const [outer, inner, label] = [get(box), get(part), get(`${box}:label`)];
+      assert.deepEqual(inner.groupIds, outer.groupIds);
+      assert.ok(inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width);
+      assert.ok(inner.y >= label.y + label.height);
+      assert.ok(inner.y + inner.height <= outer.y + outer.height);
+    }
+    assert.deepEqual(get("c").groupIds ?? [], []);
+    assert.deepEqual(layoutProblems(elements), []);
+  });
+
+  it("refuses a detail with a code, and any of them in a decision", async () => {
+    const draw = (node: object) =>
+      graphToElements({ nodes: [{ id: "a", label: "A", ...node }], edges: [] });
+
+    await assert.rejects(draw({ detail: "x", code: "y" }), /Send one of them/);
+    await assert.rejects(draw({ detail: "x", kind: "decision" }), /cannot hold a detail/);
   });
 
   it("names the node that an edge does not find", async () => {

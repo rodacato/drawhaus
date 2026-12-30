@@ -463,6 +463,58 @@ describe("editElements", () => {
     assert.ok(get("group:G__title").y >= get("group:G").y);
   });
 
+  it("changes the label, the detail or the code of a box, and keeps the other", async () => {
+    const drawn = (await graphToElements({
+      nodes: [
+        { id: "a", label: "Builds it", detail: "build()" },
+        { id: "b", label: "Plain" },
+      ],
+      edges: [{ from: "a", to: "b" }],
+    })) as El[];
+    const renamed = edit(drawn, { change: [{ id: "a", label: "Builds the whole message" }] });
+    assert.equal(renamed.get("a:label").text, "Builds the whole message");
+    assert.equal(renamed.get("a:detail").text, "build()");
+
+    const code = '{\n  "a": 1\n}';
+    const { get, elements } = edit(renamed.elements, {
+      change: [
+        { id: "a", code },
+        { id: "b", detail: "plain.ts" },
+      ],
+    });
+    assert.equal(get("a:detail").text, code);
+    assert.equal(get("a:detail").customData.part, "code");
+    assert.equal(get("b:detail").text, "plain.ts");
+    assert.deepEqual(get("b:detail").groupIds, get("b").groupIds);
+    assert.ok(get("b").boundElements.some((ref: El) => ref.id === "a->b"));
+    assert.ok(!overlap(get("a"), get("b")));
+
+    const left = edit(elements, { remove: ["a"] }).elements.map((el) => el.id);
+    assert.deepEqual(left.sort(), ["b", "b:detail", "b:label"]);
+  });
+
+  it("refuses a detail where there is no room or no box for it", async () => {
+    const [shape, text] = expandLabels([{ ...rect("a", 0, 0), label: { text: "x" } }]) as El[];
+    const walls = [rect("n", 0, -64), rect("s", 0, 64), rect("w", -104, 0), rect("e", 104, 0)];
+    const change = [{ id: "a", detail: "a detail that needs a wider box" }];
+
+    assert.throws(() => edit([shape, text, ...walls], { change }), /no room for that text/);
+    assert.throws(() => edit([{ ...shape, type: "ellipse" }, text], { change }), /Only a box can/);
+    assert.throws(() => edit([rect("a", 0, 0)], { change }), /Send its label too/);
+    const sequence = (await mermaidToElements("sequenceDiagram\n A->>B: hi")) as El[];
+    assert.throws(() => edit(sequence, { change: [{ id: "A", detail: "x" }] }), /participant/);
+  });
+
+  it("adds a box with a code", () => {
+    const { get } = edit([rect("a", 0, 0)], {
+      nodes: [{ id: "n", label: "JSON", code: "{\n  1\n}" }],
+      edges: [{ from: "a", to: "n" }],
+    });
+
+    assert.equal(get("n:code").text, "{\n  1\n}");
+    assert.ok(!overlap(get("a"), get("n")));
+  });
+
   it("removes the lines that are not bound but that `view` shows as connected", async () => {
     const mindmap = (await mermaidToElements("mindmap\n root\n  one\n  two")) as El[];
     const root = mindmap.find((el) => el.type !== "text" && /root/.test(el.id))!;

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { uuid } from "../../uuid";
 import { NODE_KINDS } from "@drawhaus/mermaid-to-excalidraw/node";
-import { label, nodeId } from "../public-api/draw-input";
+import { label, nodeId, partFields } from "../public-api/draw-input";
 
 const boardId = z.string().min(1).max(200);
 const kind = z.enum(NODE_KINDS).optional().describe("Sets the color or the shape.");
@@ -14,6 +14,7 @@ export const editSchema = z
         z.strictObject({
           id: nodeId.describe("A new id."),
           label,
+          ...partFields,
           kind,
           group: boardId.optional().describe("Id of the box on the board that will hold it."),
         }),
@@ -37,10 +38,14 @@ export const editSchema = z
         z
           .strictObject({
             id: boardId.describe("Id of a shape or of a connection."),
-            label: label.optional().describe("Its new text."),
+            label: label.optional().describe("Its new text. The detail or the code stays."),
+            ...partFields,
             kind,
           })
-          .refine((item) => item.label || item.kind, "Send a label or a kind"),
+          .refine(
+            ({ label, detail, code, kind }) => label || detail || code || kind,
+            "Send a label, a detail, a code or a kind",
+          ),
       )
       .max(100)
       .optional(),

@@ -42,11 +42,25 @@ properties:
           maxLength: 200
           description: >-
             One line of text. Keep it the same in every redraw, so comments stay on the node. Ids
-            with `->`, or that start with `group:` or end with `:label`, are reserved
+            with `->`, or that start with `group:` or end with `:label`, `:detail` or `:code`, are
+            reserved
         label:
           type: string
           minLength: 1
           maxLength: 300
+        detail:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: >-
+            Smaller, muted text under the label. Not with `code`, nor in a `decision`
+        code:
+          type: string
+          minLength: 1
+          maxLength: 3000
+          description: >-
+            Code or JSON under the label, monospaced, with its spaces and line breaks. Up to 60 lines
+            of 100 characters. Not with `detail`, nor in a `decision`
         kind:
           type: string
           enum: [frontend, backend, database, queue, cache, external, person, decision]

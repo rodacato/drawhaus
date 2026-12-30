@@ -14,6 +14,8 @@ interface Shape {
   texts: string[];
   kind?: string;
   parent?: Shape;
+  detail?: string;
+  code?: string;
   guessedText?: boolean;
   isParticipant?: boolean;
 }
@@ -65,6 +67,7 @@ const CARDINALITIES = new Set([
 // Anyone who can edit a board decides what it holds, so the work and the text have a limit.
 const MAX_TEXT = 500;
 const MAX_REFERENCE = 60;
+const MAX_CODE = 3_000;
 const MAX_LIFELINES = 200;
 /** What the Mermaid converter calls a message, and the box with its number. */
 const MESSAGE_ID = /^arrow(?:[:~]|$)/;
@@ -84,6 +87,12 @@ export interface BoardDescription {
   linksOf(elementId: string): readonly string[];
   /** The participants of a sequence diagram. The text shows each one once. */
   participants: readonly Participant[];
+}
+
+/** What an agent wrote under the label of a box, in a text of its own. */
+export function partOf(el: Record<string, unknown>): "detail" | "code" | undefined {
+  const part = (el.customData as RawElement | null | undefined)?.part;
+  return el.type === "text" && (part === "detail" || part === "code") ? part : undefined;
 }
 
 /** The description of `describeBoard`, alone. */
@@ -282,7 +291,9 @@ function placeTexts(
     const inside = smallest(shapes.filter((shape) => distance(center, shape.box) === 0));
 
     if (inside && !parents.has(inside)) {
-      inside.texts.push(text);
+      const part = partOf(el);
+      if (part && inside[part] === undefined) inside[part] = text;
+      else inside.texts.push(text);
       onPlaced(inside.id, idOf(el));
       continue;
     }
@@ -440,6 +451,8 @@ function write(
     if (shape.kind) facts.push(shape.kind);
     if (parents.has(shape)) facts.push("holds other shapes");
     if (shape.parent) facts.push(`inside ${name(shape.parent)}`);
+    if (shape.detail) facts.push(`detail ${quote(shape.detail)}`);
+    if (shape.code) facts.push(`code ${quote(shape.code, MAX_CODE)}`);
     if (shape.guessedText) facts.push("text guessed: it is beside the shape");
     return `- ${describe(shape, MAX_TEXT)}: ${facts.join(", ")}`;
   });

@@ -14,10 +14,49 @@ export const nodeId = z
   .min(1)
   .max(200)
   .regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u, "Use one line of text")
-  .refine((id) => !id.startsWith("group:") && !id.includes("->") && !id.endsWith(":label"), {
-    message: 'Ids with "->", or that start with "group:" or end with ":label", are reserved',
-  });
+  .refine(
+    (id) => !id.startsWith("group:") && !id.includes("->") && !/:(label|detail|code)$/.test(id),
+    {
+      message:
+        'Ids with "->", or that start with "group:" or end with ":label", ":detail" or ":code", are reserved',
+    },
+  );
 export const label = z.string().trim().min(1).max(300);
+const MAX_DETAIL = 200;
+const MAX_CODE = 3_000;
+const MAX_CODE_LINES = 60;
+const MAX_CODE_WIDTH = 100;
+
+/** What a box can hold under its label. Drawing and editing share it. */
+export const partFields = {
+  detail: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_DETAIL)
+    .optional()
+    .describe(
+      "Smaller, muted text under the label: a function, a file or a limit. Label says what it is, " +
+        'detail where it is. Example: label "Builds the message", detail "buildFcmPayload()".',
+    ),
+  code: z
+    .string()
+    .max(MAX_CODE)
+    .refine((code) => code.trim().length > 0, "Send some code")
+    .refine(
+      (code) => code.split("\n").length <= MAX_CODE_LINES,
+      `Send ${MAX_CODE_LINES} lines at most. Leave out what does not matter`,
+    )
+    .refine(
+      (code) => code.split("\n").every((line) => line.length <= MAX_CODE_WIDTH),
+      `Break the lines at ${MAX_CODE_WIDTH} characters`,
+    )
+    .optional()
+    .describe(
+      "Code or JSON under the label, with its spaces and line breaks. Instead of detail. " +
+        'Example: label "Final JSON", code "{\\n  \\"type\\": \\"enter\\"\\n}".',
+    ),
+};
 export const folderName = z.string().trim().min(1).max(100);
 
 /** One flat object, so that an error names the field that is wrong. `/v1/draw` and MCP share it. */
@@ -54,6 +93,7 @@ export const drawSchema = z
         z.strictObject({
           id: nodeId.describe("Keep it the same in every redraw, so comments stay on the node."),
           label,
+          ...partFields,
           kind: z.enum(NODE_KINDS).optional().describe("Sets the color or the shape."),
           group: label.optional().describe("Nodes with the same group share one titled box."),
         }),

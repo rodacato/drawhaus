@@ -6,6 +6,10 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- **An agent can draw a map of code.** Over MCP and in `POST /v1/draw`, a box takes a `detail`, a smaller text for a function or a file, or a block of `code` that keeps its spaces and lines. `edit` changes them and `view` reads them. The skill and the MCP server say when to use a map of code, and when a table is better.
+
 ### Fixed
 
 - **A longer text from an agent makes its box larger.** `edit` over MCP made the letters smaller even with free room around the box, and they stayed small after a shorter text. Now they get smaller only when the box cannot grow, and a shorter text gets its size back.

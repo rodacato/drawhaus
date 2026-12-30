@@ -1,22 +1,78 @@
 import { DiagramCodeError, mermaidToElements } from "./convert.js";
+import { FONT_SIZE, widthOf } from "./edit/size.js";
 import { colorOf, type NodeKind } from "./kinds.js";
+import { drawWithPart, partFrom, sizeWithPart, type Part, type PartInput } from "./part.js";
 
 export interface Graph {
   direction?: "TB" | "LR";
-  nodes: { id: string; label: string; kind?: NodeKind; group?: string }[];
+  nodes: ({ id: string; label: string; kind?: NodeKind; group?: string } & PartInput)[];
   edges: { from: string; to: string; label?: string }[];
 }
 
 /** Lays a graph out as a flowchart, so it gets the same shapes, groups and arrows as Mermaid code. */
 export async function graphToElements(graph: Graph): Promise<unknown[]> {
   checkNames(graph);
-  const { code, ids } = flowchartOf(graph);
+  const parts = partsOf(graph);
+  // Mermaid only knows about labels, so a box with a part goes in with a text as large as both.
+  const nodes = graph.nodes.map((node) => {
+    const part = parts.get(node.id);
+    return part ? { ...node, label: fillerFor(sizeWithPart(node.label, part)) } : node;
+  });
+  const { code, ids } = flowchartOf({ ...graph, nodes });
   // The client did not write this code, so the limit on its length does not apply.
   const elements = rename(await mermaidToElements(code, { maxTextSize: Infinity }), ids);
   const kinds = new Map(graph.nodes.map(({ id, kind }) => [id, kind]));
-  return elements.map((el) => {
+  const drawn = elements.map((el) => {
     const kind = kinds.get(el.id as string);
     return kind ? { ...el, customData: { kind } } : el;
+  });
+  return parts.size > 0 ? withParts(drawn, graph, parts) : drawn;
+}
+
+function partsOf({ nodes }: Graph): Map<string, Part> {
+  const parts = new Map<string, Part>();
+  for (const node of nodes) {
+    const part = partFrom(node, node.id);
+    if (!part) continue;
+    if (node.kind === "decision") {
+      throw new DiagramCodeError(`"${node.id}" is a decision, which cannot hold a ${part.kind}.`);
+    }
+    parts.set(node.id, part);
+  }
+  return parts;
+}
+
+/** The converter adds its own padding, and this one leaves it out. */
+const FILLER_PADDING = { width: 36, height: 29 };
+
+function fillerFor(size: { width: number; height: number }): string {
+  const letters = Math.ceil((size.width - FILLER_PADDING.width) / widthOf("a", FONT_SIZE));
+  const lines = Math.ceil((size.height - FILLER_PADDING.height) / (FONT_SIZE * 1.25));
+  return ["a".repeat(Math.max(letters, 1)), ...Array(Math.max(lines - 1, 0)).fill("a")].join("\n");
+}
+
+function withParts(
+  elements: Record<string, unknown>[],
+  { nodes }: Graph,
+  parts: Map<string, Part>,
+) {
+  const labels = new Map(nodes.map(({ id, label }) => [id, label]));
+  return elements.flatMap((el) => {
+    if (el.type === "text" && parts.has(String(el.containerId))) return [];
+    const id = String(el.id);
+    const part = parts.get(id);
+    if (!part) return [el];
+    const refs = Array.isArray(el.boundElements) ? el.boundElements : [];
+    const shape = { ...el, boundElements: refs.filter((ref) => ref?.type !== "text") };
+    const text = labels.get(id);
+    const { box, title, under } = drawWithPart(
+      shape,
+      { text },
+      part,
+      `${id}:label`,
+      `${id}:${part.kind}`,
+    );
+    return [box, title, under];
   });
 }
 
