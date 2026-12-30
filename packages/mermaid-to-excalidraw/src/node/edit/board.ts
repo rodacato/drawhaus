@@ -176,9 +176,13 @@ export class Board {
 
   /** An id for the text of an element. The usual one can be taken by a text that lost its shape. */
   labelIdFor(id: string): string {
-    let labelId = `${id}:label`;
-    for (let n = 2; this.has(labelId); n++) labelId = `${id}:label~${n}`;
-    return labelId;
+    return this.freeId(`${id}:label`);
+  }
+
+  freeId(wanted: string): string {
+    let id = wanted;
+    for (let n = 2; this.has(id); n++) id = `${wanted}~${n}`;
+    return id;
   }
 
   /** The Mermaid converter draws the title of a group as a box of its own. */

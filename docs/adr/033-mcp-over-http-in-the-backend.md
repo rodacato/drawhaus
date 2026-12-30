@@ -23,6 +23,8 @@ This ADR records the removal and the direction.
 
 **Update (2026-12-29):** `draw` takes the name of a `folder` for a new diagram, also in `/v1/draw`, and `find` filters by it. A name, because an agent knows the project and not an id. The server never creates the folder: a typo would leave a second one, so the error lists those of the workspace instead. That list only has the folders of the key's workspace, and a folder of another workspace gets the same answer as one that does not exist. Two folders can have the same name; then both tools refuse it, because a guess would hide a diagram in the wrong place. With `diagramId` it is refused too: where a board lives is the choice of the person.
 
+**Update (2026-12-30):** a node takes a `detail` or a `code`, also in `/v1/draw`. An Excalidraw text has one style, so each is a second text in the same group as the box and its label, and `customData.part` says which one it is. The label stays bound to the box, so names, comments and `edit` work as before. Mermaid does the layout with a filler as large as both texts. Arrows do not take a detail: a second text would stay behind when a person moves the arrow.
+
 ## Alternatives Considered
 
 - **Keep the stdio package and improve it** — rejected: the install and release cost stays, and conversion would run on each client.

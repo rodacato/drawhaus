@@ -62,6 +62,7 @@ export type { ExcalidrawElement, Box } from "./types.js";
 export {
   describeBoard,
   describeElements,
+  partOf,
   shownId,
   type BoardDescription,
   type DescribeOptions,

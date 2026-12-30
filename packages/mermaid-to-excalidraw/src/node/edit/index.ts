@@ -7,6 +7,7 @@ import {
 } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import { colorOf, type NodeKind } from "../kinds.js";
+import { drawWithPart, partFrom, sizeWithPart, type PartInput } from "../part.js";
 import {
   Board,
   endsOf,
@@ -35,9 +36,10 @@ import { participantOf, renameParticipant, resolveId } from "./participants.js";
 import { pathOf, setBox } from "./resize.js";
 import { FONT_SIZE, MAX_LINE, sizeFor, widthOf } from "./size.js";
 import { isConverted } from "./terminals.js";
+import { partIn, setContent } from "./content.js";
 import { setText } from "./text.js";
 
-export interface NewNode {
+export interface NewNode extends PartInput {
   id: string;
   label: string;
   kind?: NodeKind;
@@ -53,7 +55,7 @@ export interface NewEdge {
 
 export interface BoardChanges {
   remove?: string[];
-  change?: { id: string; label?: string; kind?: NodeKind }[];
+  change?: ({ id: string; label?: string; kind?: NodeKind } & PartInput)[];
   nodes?: NewNode[];
   edges?: NewEdge[];
 }
@@ -89,14 +91,22 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
   const done: string[] = [];
 
   if (remove.length > 0) done.push(...removeAll(board, remove));
-  for (const { id, label, kind } of change) {
+  for (const { id, label, kind, ...input } of change) {
     board.checkTime();
     board.get(id);
     const participant = participantOf(board, id);
     for (const shapeId of participant?.figures.map((figure) => figure.shapeId) ?? [id]) {
       if (kind) setKind(board, board.get(shapeId), kind);
     }
-    if (label && participant) renameParticipant(board, participant, label);
+    const part = partFrom(input, id);
+    if (part && participant) {
+      throw new DiagramCodeError(
+        `${quoteId(id)} is a participant, which cannot hold a ${part.kind}.`,
+      );
+    }
+    if (part || (label && partIn(board, board.get(id)))) {
+      setContent(board, board.get(id), label, part);
+    } else if (label && participant) renameParticipant(board, participant, label);
     else if (label) setText(board, board.get(id), label);
     const line = `Changed ${nameOf(id)}`;
     if (!done.includes(line)) done.push(line);
@@ -264,7 +274,14 @@ function addNode(board: Board, node: NewNode, flow: Flow, anchor?: Anchor): void
   }
   if (group) titleOnTop(board, group);
   const type = node.kind === "decision" ? "diamond" : "rectangle";
-  const box = placeNear(board, sizeFor(node.label, type), flow, anchor, group);
+  const part = partFrom(node, node.id);
+  if (part && type === "diamond") {
+    throw new DiagramCodeError(
+      `${quoteId(node.id)} is a decision, which cannot hold a ${part.kind}.`,
+    );
+  }
+  const size = part ? sizeWithPart(node.label, part) : sizeFor(node.label, type);
+  const box = placeNear(board, size, flow, anchor, group);
   if (group) growGroups(board, chainOf(board, group), box);
 
   const shape = {
@@ -278,9 +295,16 @@ function addNode(board: Board, node: NewNode, flow: Flow, anchor?: Anchor): void
     frameId: group ? (isFrame(group) ? group.id : (group.frameId ?? null)) : null,
     ...(node.kind === "person" && { roundness: { type: 3 } }),
     ...(node.kind && { customData: { kind: node.kind } }),
-    label: { text: node.label },
   };
-  board.add(...(expandLabels([shape], () => board.labelIdFor(node.id)) as El[]));
+  const labelId = board.labelIdFor(node.id);
+  if (part) {
+    const partId = board.freeId(`${node.id}:${part.kind}`);
+    const drawn = drawWithPart(shape, { text: node.label }, part, labelId, partId);
+    board.add(drawn.box, drawn.title, drawn.under);
+    return;
+  }
+  const labeled = { ...shape, label: { text: node.label } };
+  board.add(...(expandLabels([labeled], () => labelId) as El[]));
 }
 
 /** The text of a box that will hold shapes leaves them the middle. */

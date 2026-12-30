@@ -384,6 +384,31 @@ describe("MCP", () => {
     assert.doesNotMatch(text, /\[one\]|\[two\]/);
   });
 
+  test("a box shows its detail or its code to who reads the board", async () => {
+    const code = '{\n  "type": "enter"\n}';
+    const id = await draw({
+      title: "Push",
+      nodes: [
+        { id: "a", label: "Builds it", detail: "buildPayload()" },
+        { id: "b", label: "Final JSON", code },
+      ],
+      edges: [{ from: "a", to: "b" }],
+    });
+    await call("edit", { diagramId: id, change: [{ id: "a", detail: "build.ts" }] });
+
+    const { text } = await call("view", { diagramId: id });
+    assert.match(text, /- "Builds it" \[a\]: rectangle, detail "build\.ts"/);
+    assert.ok(text.includes(`- "Final JSON" [b]: rectangle, code ${JSON.stringify(code)}`));
+  });
+
+  test("a code that is too wide is refused with what to do", async () => {
+    const nodes = [{ id: "a", label: "A", code: "x".repeat(101) }];
+    const { text, failed } = await call("draw", { title: "x", nodes });
+
+    assert.ok(failed);
+    assert.match(text, /Break the lines at 100 characters/);
+  });
+
   test("a diagram without layout problems says nothing about them", async () => {
     const { text } = await call("draw", { title: "x", mermaid: "flowchart LR\n a --> b --> c" });
 
