@@ -20,7 +20,6 @@ as context for AI agents (`AGENTS.md` points them here).
 | `flows/*.pen`         | **One file per domain** (a user journey with enough weight to justify one) |
 | `_playground.pen`     | Experiments — **inside the system** (vendors the kit like any flow)        |
 | `DECISIONS.md`        | What the finding numbers (`D<n>`) cited in the briefs mean; all resolved   |
-| `exports/`            | Canvas PNGs for review in a PR — **committed**                             |
 | `references/`         | Local-only device captures — **never commit: real user data** (gitignored) |
 | `brand/`              | **Brand source and guide** — start at [brand/README.md](brand/README.md)   |
 
@@ -94,7 +93,7 @@ flow even when nothing renders differently.
 2. One person per `.pen` at a time. Kit changes get review.
 3. Pencil saves when VS Code changes focus or tab, not on a timer: after editing, run `code -r <file>` on another file and confirm the `.pen` mtime moved (`ls -l --time-style=full-iso design/flows`) before committing.
 4. Nothing moves from `_playground.pen` to `flows/` without cleanup + approval.
-5. Export PNGs of the changed flows, and delete those of screens that no longer exist.
+5. Put PNGs of the changed flows in the pull request, not in the repo.
 
 ## Fidelity loop (design ↔ code)
 
