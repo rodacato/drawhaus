@@ -86,7 +86,7 @@ export interface EditedBoard {
 
 const MAX_LISTED = 50;
 const MAX_BENDS = 200;
-const MAX_CROSSING_STEPS = 3_000_000;
+const MAX_CROSSING_STEPS = 500_000;
 const NUMBER_ID = /^rectangle:\d+(?:~\d+)?$/;
 const BENDS = [0, 60, -60, 120, -120, 200, -200, 300, -300, 400, -400];
 
@@ -313,6 +313,7 @@ function anchorOf(board: Board, id: string, edges: NewEdge[]): Anchor | undefine
  */
 function crossingsOf(
   board: Board,
+  newId: string,
   ids: string[],
   group: El | undefined,
   budget: Budget,
@@ -320,6 +321,8 @@ function crossingsOf(
   const around = group ? chainOf(board, group) : [];
   const ends = [...new Set(ids)].map((id) => board.find(id)).filter((el) => el !== undefined);
   const all = board.all();
+  budget.steps -= all.length * (ends.length + 1);
+  if (budget.steps < 0) return () => undefined;
   const texts = all.filter((el) => el.type === "text" && isArrow(board, el.containerId)).map(boxOf);
   const lines = all.filter(isLinear).map((el) => ({ ends: endsOf(el), parts: segmentsOf(el) }));
   const links = ends.map((end) => ({
@@ -335,7 +338,7 @@ function crossingsOf(
     const [first, second] = middles.map((middle) => distance(middle, centerOf(box)));
     const detour = middles.length < 2 ? 0 : first + second - distance(middles[0], middles[1]);
     const found = { shapes: 0, lines: 0, detour };
-    const shape = { type: "rectangle", ...box };
+    const shape = { id: newId, type: "rectangle", ...box };
     for (const { end, shapes, lines } of links) {
       budget.steps -= shapes.length + texts.length + lines.length;
       if (budget.steps < 0) return undefined;
@@ -386,7 +389,7 @@ function addNode(
     );
   }
   const size = part ? sizeWithPart(node.label, part) : sizeFor(node.label, type);
-  const crossings = crossingsOf(board, others, group, budget);
+  const crossings = crossingsOf(board, node.id, others, group, budget);
   const box = placeNear(board, size, flow, anchor, group, crossings);
   if (group) growGroups(board, chainOf(board, group), box);
 
@@ -437,7 +440,7 @@ function addNote(board: Board, { id, about, text }: Note, budget: Budget): void 
       across,
       anchor,
       inside,
-      crossingsOf(board, [about], inside, budget),
+      crossingsOf(board, id, [about], inside, budget),
     );
   let box: Box;
   let holder: El | undefined = group;
