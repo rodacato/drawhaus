@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { authApi } from "@/api/auth";
@@ -116,6 +116,26 @@ export function Settings() {
   return (
     <div className="space-y-6">
       <div>
+        <Link
+          to="/dashboard"
+          className="mb-3 inline-flex items-center gap-1.5 rounded-lg py-1 text-sm font-medium text-text-secondary transition hover:text-primary"
+        >
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
+          Back to diagrams
+        </Link>
         <h1 className={ui.h1}>Settings</h1>
         {!activeTab.startsWith("admin-") && (
           <p className={ui.subtitle}>Manage your profile and security.</p>
