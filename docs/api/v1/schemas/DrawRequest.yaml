@@ -10,6 +10,13 @@ properties:
     minLength: 1
     maxLength: 200
     description: Required for a new diagram. In a redraw, it renames the diagram
+  folder:
+    type: string
+    minLength: 1
+    maxLength: 100
+    description: >-
+      Name of an existing folder of the workspace. Only for a new diagram, so not with `diagramId`.
+      Without it, the diagram is in no folder
   mermaid:
     type: string
     minLength: 1
