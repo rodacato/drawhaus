@@ -248,7 +248,7 @@ describe("graphToElements", () => {
 
     assert.equal(textIn(elements, "a"), "Builds it");
     assert.equal(get("a:detail").text, "buildPayload()");
-    assert.equal(get("b:code").text, code.replace("\t", "  "));
+    assert.equal(get("b:code").text, code.replaceAll("\t", "  "));
     assert.equal(get("b:code").textAlign, "left");
     assert.equal(get("a").customData.kind, "backend");
     for (const [box, part] of [
@@ -264,6 +264,23 @@ describe("graphToElements", () => {
     }
     assert.deepEqual(get("c").groupIds ?? [], []);
     assert.deepEqual(layoutProblems(elements), []);
+  });
+
+  it("breaks a long path, and gives wide characters the room that they take", async () => {
+    const path = "packages/mermaid-to-excalidraw/src/node/edit/participants-and-more.ts";
+    const elements = (await graphToElements({
+      nodes: [
+        { id: "a", label: "File", detail: path },
+        { id: "b", label: "JSON", code: "漢".repeat(40) },
+      ],
+      edges: [],
+    })) as El[];
+    const get = (id: string) => elements.find((el) => el.id === id)!;
+
+    assert.equal(get("a:detail").text.replaceAll("\n", ""), path);
+    assert.match(get("a:detail").text, /[/-]\n/);
+    assert.ok(get("a").width < 320, `${get("a").width}`);
+    assert.ok(get("b").width >= 40 * 16);
   });
 
   it("refuses a detail with a code, and any of them in a decision", async () => {

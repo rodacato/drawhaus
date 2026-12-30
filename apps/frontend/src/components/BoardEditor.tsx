@@ -24,6 +24,7 @@ import { useBoardShortcuts } from "@/lib/hooks/useBoardShortcuts";
 import { diagramsApi } from "@/api/diagrams";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { personalLibrary } from "@/lib/personal-library";
+import { commentTarget } from "@/lib/comment-target";
 import { centerOnElement } from "@/lib/excalidraw";
 
 type BoardEditorProps = {
@@ -119,12 +120,10 @@ export default function BoardEditor({
         setActivePanel("export");
       }
       // Update selected element — only setState if it actually changed
-      const selected = appState.selectedElementIds as Record<string, boolean> | undefined;
-      let newId: string | null = null;
-      if (selected) {
-        const ids = Object.keys(selected).filter((k) => selected[k]);
-        newId = ids.length === 1 ? ids[0] : null;
-      }
+      const newId = commentTarget(
+        elements,
+        appState.selectedElementIds as Record<string, boolean> | undefined,
+      );
       if (newId !== selectedElementIdRef.current) {
         selectedElementIdRef.current = newId;
         setSelectedElementId(newId);

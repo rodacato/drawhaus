@@ -42,6 +42,7 @@ export const partFields = {
   code: z
     .string()
     .max(MAX_CODE)
+    .transform((code) => code.replace(/\r/g, "").replace(/\t/g, "  "))
     .refine((code) => code.trim().length > 0, "Send some code")
     .refine(
       (code) => code.split("\n").length <= MAX_CODE_LINES,

@@ -7,7 +7,8 @@ import {
 } from "@drawhaus/helpers";
 import { DiagramCodeError } from "../convert.js";
 import { colorOf, type NodeKind } from "../kinds.js";
-import { drawWithPart, partFrom, sizeWithPart, type PartInput } from "../part.js";
+import { drawWithPart, partFrom, readPart, sizeWithPart, type PartInput } from "../part.js";
+import { headerOf } from "./header.js";
 import {
   Board,
   endsOf,
@@ -36,7 +37,7 @@ import { participantOf, renameParticipant, resolveId } from "./participants.js";
 import { pathOf, setBox } from "./resize.js";
 import { FONT_SIZE, MAX_LINE, sizeFor, widthOf } from "./size.js";
 import { isConverted } from "./terminals.js";
-import { partIn, setContent } from "./content.js";
+import { boxWithPart, partIn, setContent } from "./content.js";
 import { setText } from "./text.js";
 
 export interface NewNode extends PartInput {
@@ -104,9 +105,14 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
         `${quoteId(id)} is a participant, which cannot hold a ${part.kind}.`,
       );
     }
-    if (part || (label && partIn(board, board.get(id)))) {
-      setContent(board, board.get(id), label, part);
-    } else if (label && participant) renameParticipant(board, participant, label);
+    const named = board.get(id);
+    const owner = boxWithPart(board, named);
+    const own = readPart(named);
+    if (part) setContent(board, owner ?? named, label, part);
+    else if (label && owner && own) setContent(board, owner, undefined, { ...own, text: label });
+    else if (label && owner && !headerOf(board, owner) && !board.holdsShapes(owner))
+      setContent(board, owner, label);
+    else if (label && participant) renameParticipant(board, participant, label);
     else if (label) setText(board, board.get(id), label);
     const line = `Changed ${nameOf(id)}`;
     if (!done.includes(line)) done.push(line);
@@ -134,6 +140,8 @@ function removeAll(board: Board, ids: string[]): string[] {
     const el = board.get(id);
     doomed.add(id);
     for (const part of board.partsOf(id)) doomed.add(String(part.id));
+    const under = partIn(board, el);
+    if (under) doomed.add(String(under.id));
     const participant = participantOf(board, id);
     if (participant) {
       const { figures, lifeline, markIds } = participant;
@@ -272,6 +280,11 @@ function addNode(board: Board, node: NewNode, flow: Flow, anchor?: Anchor): void
   if (group && !isShape(group)) {
     throw new DiagramCodeError(`${quoteId(node.group)} is not a box, so nothing can go in it.`);
   }
+  if (group && partIn(board, group)) {
+    throw new DiagramCodeError(
+      `${quoteId(node.group)} has a detail or a code, so it cannot hold other shapes.`,
+    );
+  }
   if (group) titleOnTop(board, group);
   const type = node.kind === "decision" ? "diamond" : "rectangle";
   const part = partFrom(node, node.id);
@@ -299,7 +312,10 @@ function addNode(board: Board, node: NewNode, flow: Flow, anchor?: Anchor): void
   const labelId = board.labelIdFor(node.id);
   if (part) {
     const partId = board.freeId(`${node.id}:${part.kind}`);
-    const drawn = drawWithPart(shape, { text: node.label }, part, labelId, partId);
+    const drawn = drawWithPart(shape, { text: node.label }, part, {
+      label: labelId,
+      part: partId,
+    });
     board.add(drawn.box, drawn.title, drawn.under);
     return;
   }
