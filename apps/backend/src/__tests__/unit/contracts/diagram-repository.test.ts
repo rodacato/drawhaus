@@ -15,6 +15,7 @@ function setup(): DiagramRepositoryFixture {
     repo,
     createUser: async () => crypto.randomUUID(),
     createWorkspace: async (ownerId) => (await workspaces.create({ name: "W", ownerId })).id,
+    createFolder: async () => crypto.randomUUID(),
     addWorkspaceMember: (workspaceId, userId, role) =>
       workspaces.addMember(workspaceId, userId, role),
     addDiagramMember: async (diagramId, userId, role) => {

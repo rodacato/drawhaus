@@ -18,6 +18,7 @@ export const nodeId = z
     message: 'Ids with "->", or that start with "group:" or end with ":label", are reserved',
   });
 export const label = z.string().trim().min(1).max(300);
+export const folderName = z.string().trim().min(1).max(100);
 
 /** One flat object, so that an error names the field that is wrong. `/v1/draw` and MCP share it. */
 export const drawSchema = z
@@ -30,6 +31,11 @@ export const drawSchema = z
       .max(200)
       .optional()
       .describe("Required for a new diagram. In a redraw, it renames the diagram."),
+    folder: folderName
+      .optional()
+      .describe(
+        "Name of an existing folder of the workspace, for a new diagram. Without it, the diagram is in none.",
+      ),
     mermaid: z
       .string()
       .trim()
@@ -72,6 +78,9 @@ export const drawSchema = z
       ctx.addIssue({ code: "custom", path: [path], message });
 
     if (!body.diagramId && !body.title) wrong("title", "A new diagram needs a title");
+    if (body.diagramId && body.folder) {
+      wrong("folder", "folder only goes with a new diagram: a redraw does not move it");
+    }
     if (!body.mermaid === !body.nodes) wrong("mermaid", "Send either mermaid or nodes");
     if (body.mermaid && (body.edges || body.direction)) {
       wrong("mermaid", "edges and direction only go with nodes");

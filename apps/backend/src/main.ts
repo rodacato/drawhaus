@@ -439,6 +439,7 @@ app.use(
       image: useCases.getDiagramImage,
       list: useCases.listDiagrams,
       search: useCases.searchDiagrams,
+      folders: useCases.listFolders,
       openComments: useCases.listOpenComments,
       reply: useCases.replyComment,
     },

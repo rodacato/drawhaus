@@ -6,6 +6,10 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- **Agents keep the diagrams of a project in its folder.** `draw` over MCP and `POST /v1/draw` take the name of a `folder` for a new diagram. If it does not exist, nothing is created and the answer lists the ones that do. `find` names the folder of each diagram, and can look in only one.
+
 ### Fixed
 
 - **Restoring a backup made before an upgrade works.** The restore replaces the whole database and then applies the missing migrations. Before, it could say that it worked and change nothing. A damaged, incomplete or newer backup is refused before anything is touched, and any failure says if the data changed. The deploy guide has the steps.

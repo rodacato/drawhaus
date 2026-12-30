@@ -9,6 +9,7 @@ export type DiagramRepositoryFixture = {
   repo: DiagramRepository;
   createUser(): Promise<string>;
   createWorkspace(ownerId: string): Promise<string>;
+  createFolder(ownerId: string, workspaceId: string): Promise<string>;
   addWorkspaceMember(workspaceId: string, userId: string, role: WorkspaceRole): Promise<void>;
   addDiagramMember(diagramId: string, userId: string, role: "editor" | "viewer"): Promise<void>;
 };
@@ -362,6 +363,25 @@ export const diagramRepositoryContract: ContractCase[] = [
       assert.deepEqual(await ids("conciliacion", workspaceId), []);
       assert.deepEqual(await ids("otra cosa"), [onBoard.id]);
       assert.deepEqual(await f.repo.search(await f.createUser(), "otra cosa"), []);
+    },
+  },
+  {
+    name: "search: looks only in the folder it gets, before it limits the results",
+    run: async (f) => {
+      const ownerId = await f.createUser();
+      const workspaceId = await f.createWorkspace(ownerId);
+      const folderId = await f.createFolder(ownerId, workspaceId);
+      const inFolder = await f.repo.create({ title: "Pagos", ownerId, workspaceId, folderId });
+      for (let i = 0; i < 50; i++) {
+        await f.repo.create({ title: `Pagos ${i}`, ownerId, workspaceId });
+      }
+
+      const found = await f.repo.search(ownerId, "pagos", workspaceId, folderId);
+
+      assert.deepEqual(
+        found.map(({ id }) => id),
+        [inFolder.id],
+      );
     },
   },
   {

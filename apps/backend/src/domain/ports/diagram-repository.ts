@@ -47,7 +47,12 @@ export interface DiagramRepository {
    * Those with the query in the title, and then those with it in a text on the board. It does not
    * tell apart case, accents or line breaks.
    */
-  search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]>;
+  search(
+    userId: string,
+    query: string,
+    workspaceId?: string,
+    folderId?: string,
+  ): Promise<SeenDiagram[]>;
   /** For good, with all that hangs from it. */
   delete(id: string): Promise<void>;
 

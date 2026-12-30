@@ -42,6 +42,8 @@ The person must get it in ten seconds. The code already has the details.
 
 For a fix, draw only the parts that take part in it, about 5 on each side, with the same names on both, so the difference is easy to see. If there was no real "before", do not invent one: draw how it works now.
 
+Send `folder` with the name of the project when you create a board. If it does not exist, use the one of the list that is clearly for the project. If none is, draw without a folder and say so.
+
 ## Answer with the link
 
 Give the URL, and two or three sentences with what to look at. Do not describe the whole diagram again in words.

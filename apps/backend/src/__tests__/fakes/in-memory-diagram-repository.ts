@@ -197,9 +197,14 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     });
   }
 
-  async search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]> {
+  async search(
+    userId: string,
+    query: string,
+    workspaceId?: string,
+    folderId?: string,
+  ): Promise<SeenDiagram[]> {
     const has = (text: string) => plain(text).includes(plain(query));
-    const visible = await this.findByUser(userId, undefined, workspaceId);
+    const visible = await this.findByUser(userId, folderId, workspaceId);
     const inTitle = visible.filter((d) => has(d.title));
     const onBoard = visible.filter((d) => {
       const scenes = this.scenes.store.filter((s) => s.diagramId === d.id);

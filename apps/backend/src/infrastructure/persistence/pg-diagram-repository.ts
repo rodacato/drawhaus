@@ -325,7 +325,12 @@ export class PgDiagramRepository implements DiagramRepository {
     });
   }
 
-  async search(userId: string, query: string, workspaceId?: string): Promise<SeenDiagram[]> {
+  async search(
+    userId: string,
+    query: string,
+    workspaceId?: string,
+    folderId?: string,
+  ): Promise<SeenDiagram[]> {
     const { rows } = await pool.query<SeenRow>(
       `SELECT ${D_COLS}, ${starredBy("$1")}
        FROM diagrams d
@@ -335,6 +340,7 @@ export class PgDiagramRepository implements DiagramRepository {
        WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
          AND d.deleted_at IS NULL
          AND ($3::uuid IS NULL OR d.workspace_id = $3)
+         AND ($4::uuid IS NULL OR d.folder_id = $4)
          AND (found.in_title OR EXISTS (
            SELECT 1
            FROM (
@@ -346,7 +352,7 @@ export class PgDiagramRepository implements DiagramRepository {
              AND ${contains("COALESCE(el->>'originalText', el->>'text', el->>'name', '')")}
          ))
        ORDER BY found.in_title DESC, d.updated_at DESC LIMIT 50`,
-      [userId, query, workspaceId ?? null],
+      [userId, query, workspaceId ?? null, folderId ?? null],
     );
     return rows.map(seenToDomain);
   }

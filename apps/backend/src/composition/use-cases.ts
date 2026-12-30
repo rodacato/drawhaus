@@ -472,6 +472,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     services.diagramDrawer,
     repos.diagramRepo,
     repos.workspaceRepo,
+    repos.folderRepo,
     createDiagram,
     updateDiagram,
     repos.snapshotRepo,

@@ -19,6 +19,7 @@ import { GetDiagramImageUseCase } from "../../application/use-cases/diagrams/get
 import { SearchDiagramsUseCase } from "../../application/use-cases/diagrams/search-diagrams";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
+import { ListFoldersUseCase } from "../../application/use-cases/folders/list-folders";
 import { createMcpRoutes } from "../../infrastructure/http/mcp/mcp.routes";
 import { createLogApiRequest } from "../../infrastructure/http/public-api/middleware/log-api-request";
 import { createRequireApiKey } from "../../infrastructure/http/public-api/middleware/require-api-key";
@@ -37,6 +38,8 @@ import { InMemoryWorkspaceRepository } from "../fakes/in-memory-workspace-reposi
 const FRONTEND_URL = "http://localhost:5173";
 
 let diagrams: InMemoryDiagramRepository;
+let folders: InMemoryFolderRepository;
+let workspaces: InMemoryWorkspaceRepository;
 let apiKeys: InMemoryApiKeyRepository;
 let comments: InMemoryCommentRepository;
 let snapshots: InMemorySnapshotRepository;
@@ -50,7 +53,8 @@ let client: Client;
 
 beforeEach(async () => {
   scenes = new InMemorySceneRepository();
-  const workspaces = new InMemoryWorkspaceRepository();
+  folders = new InMemoryFolderRepository();
+  workspaces = new InMemoryWorkspaceRepository();
   snapshots = new InMemorySnapshotRepository();
   const users = new InMemoryUserRepository();
   diagrams = new InMemoryDiagramRepository(scenes, workspaces, snapshots);
@@ -78,7 +82,7 @@ beforeEach(async () => {
     expiresAt: null,
   });
 
-  const create = new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository());
+  const create = new CreateDiagramUseCase(diagrams, workspaces, folders);
   const recentEdits = new RecentEdits();
   const update = new UpdateDiagramUseCase(diagrams, scenes, notifier, undefined, recentEdits);
   const get = new GetDiagramUseCase(diagrams, scenes);
@@ -93,6 +97,7 @@ beforeEach(async () => {
           new MermaidDiagramDrawer(),
           diagrams,
           workspaces,
+          folders,
           create,
           update,
           snapshots,
@@ -108,6 +113,7 @@ beforeEach(async () => {
         image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
         search: new SearchDiagramsUseCase(diagrams),
+        folders: new ListFoldersUseCase(folders, workspaces),
         openComments: new ListOpenCommentsUseCase(comments, diagrams),
         reply: new ReplyCommentUseCase(comments, diagrams),
       },
@@ -167,6 +173,7 @@ describe("MCP", () => {
     assert.deepEqual(Object.keys(properties ?? {}), [
       "diagramId",
       "title",
+      "folder",
       "mermaid",
       "direction",
       "nodes",
@@ -454,6 +461,120 @@ describe("MCP", () => {
     assert.equal(view.text, "Diagram not found");
     assert.match((await call("find", { text: "secret" })).text, /No diagram/);
     assert.deepEqual(other.elements, []);
+  });
+
+  describe("folders", () => {
+    const flow = { title: "Flow", mermaid: "flowchart LR\n a --> b" };
+    const addFolder = (name: string, workspace = workspaceId) =>
+      folders.create({ ownerId: userId, workspaceId: workspace, name });
+
+    test("a new diagram goes in the folder that the agent names, or in none", async () => {
+      const { id: folderId } = await addFolder("Drawhaus");
+
+      const inside = await draw({ ...flow, folder: " Drawhaus " });
+      const outside = await draw(flow);
+
+      assert.equal((await diagrams.findById(inside))!.folderId, folderId);
+      assert.equal((await diagrams.findById(outside))!.folderId ?? null, null);
+    });
+
+    test("a folder that does not exist gives the ones that do, and creates nothing", async () => {
+      const empty = await call("draw", { ...flow, folder: "Drawhaus" });
+      await addFolder("Drawhaus");
+      await addFolder("Stockerly");
+
+      const typo = await call("draw", { ...flow, folder: "Drawhuas" });
+
+      assert.ok(empty.failed && typo.failed);
+      assert.equal(empty.text, 'The workspace has no folder "Drawhaus". It has no folders yet.');
+      assert.equal(
+        typo.text,
+        'The workspace has no folder "Drawhuas". Its folders: "Drawhaus", "Stockerly".',
+      );
+      assert.equal(diagrams.store.length, 0);
+    });
+
+    test("a folder of another workspace looks like one that does not exist", async () => {
+      await addFolder("Mine");
+      await addFolder("Secret", crypto.randomUUID());
+
+      for (const [tool, args] of [
+        ["draw", flow],
+        ["find", {}],
+      ] as const) {
+        const other = await call(tool, { ...args, folder: "Secret" });
+        const missing = await call(tool, { ...args, folder: "Nowhere" });
+
+        assert.ok(other.failed && missing.failed);
+        assert.equal(other.text, missing.text.replace("Nowhere", "Secret"));
+        assert.match(other.text, /Its folders: "Mine"\.$/);
+      }
+      assert.equal(diagrams.store.length, 0);
+    });
+
+    test("two folders with the same name are refused, not guessed", async () => {
+      await addFolder("Drawhaus");
+      await addFolder("Drawhaus");
+
+      const drawn = await call("draw", { ...flow, folder: "Drawhaus" });
+      const found = await call("find", { folder: "Drawhaus" });
+
+      assert.ok(drawn.failed && found.failed);
+      assert.match(drawn.text, /More than one folder is called "Drawhaus"/);
+      assert.equal(diagrams.store.length, 0);
+    });
+
+    test("a redraw does not take a folder, and leaves the board as it was", async () => {
+      await addFolder("Drawhaus");
+      const id = await draw(flow);
+      const before = structuredClone(await diagrams.findById(id));
+
+      const redraw = await call("draw", {
+        diagramId: id,
+        mermaid: "flowchart LR\n x --> y",
+        folder: "Drawhaus",
+      });
+
+      assert.ok(redraw.failed);
+      assert.match(redraw.text, /only goes with a new diagram/);
+      assert.deepEqual(await diagrams.findById(id), before);
+    });
+
+    test("find names the folder of each diagram, and looks only in the one it gets", async () => {
+      await addFolder("Drawhaus");
+      await addFolder("Empty");
+      await draw({ ...flow, title: "Login inside", folder: "Drawhaus" });
+      await draw({ ...flow, title: "Other inside", folder: "Drawhaus" });
+      await draw({ ...flow, title: "Login outside" });
+      const find = async (args: object) => (await call("find", { ...args })).text.split("\n");
+
+      const all = await find({});
+      assert.equal(all.length, 3);
+      for (const line of all) {
+        assert.equal(line.endsWith(' · folder: "Drawhaus"'), line.includes("inside"), line);
+      }
+      assert.equal((await find({ folder: "Drawhaus" })).length, 2);
+      const [login, ...rest] = await find({ folder: "Drawhaus", text: "login" });
+      assert.match(login, /^- "Login inside"/);
+      assert.deepEqual(rest, []);
+      assert.deepEqual(await find({ folder: "Empty" }), ["The folder has no diagrams yet."]);
+      assert.deepEqual(await find({ folder: "Empty", text: "login" }), [
+        "No diagram of that folder has that text.",
+      ]);
+    });
+
+    test("who left the workspace still finds their diagrams, without the folders", async () => {
+      await addFolder("Drawhaus");
+      await draw({ ...flow, folder: "Drawhaus" });
+      workspaces.members = [];
+
+      const all = await call("find", {});
+      const filtered = await call("find", { folder: "Drawhaus" });
+
+      assert.match(all.text, /^- "Flow"/);
+      assert.ok(filtered.failed);
+      assert.doesNotMatch(all.text + filtered.text, /Drawhaus/);
+    });
   });
 
   test("a revoked key stops working at once, and no key does not work", async () => {
