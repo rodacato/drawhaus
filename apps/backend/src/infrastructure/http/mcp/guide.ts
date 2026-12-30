@@ -77,6 +77,7 @@ The person must get it in ten seconds.
 - Put a short verb on each arrow: "saves the order", not "update(elements)". One arrow between the same two parts is enough.
 - Leave out checks, retries and errors, unless they are the point. When a failure changes what the person would decide, say its result in a few words in a detail: "If it fails, nothing changes".
 - Make it read in one direction, from where the story starts, and close to the shape of a screen. The default, top to bottom, is right for most. Use direction "LR" only for a line of up to 5 boxes without groups: a longer one is a strip that nobody can read.
+- A short fact about one box goes in its detail. notes are for what the person has to stop at: a warning, an exception or a question that is still open. One or two in a board, each about one shape. For more about an arrow, put the note on one of its ends.
 - When two processes share something, such as a file, put it between them, not as a target of long arrows.
 - Write everything in the language of the person, even when the code is in another one.
 
