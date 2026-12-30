@@ -327,6 +327,8 @@ function describeLayoutProblems(elements: unknown[], among?: ReadonlySet<string>
     const [first, second] = ids.map(nameOf);
     if (kind === "overlap") return `- ${first} and ${second} overlap`;
     if (kind === "crossing") return `- ${first} goes through ${second}`;
+    if (kind === "label")
+      return `- The text of ${first} is over ${second}. Use a shorter text for that connection`;
     if (kind === "small-text")
       return `- The text of ${first} is too small to read. Use a shorter text. If it stays small, redraw the board or ask the person to pick a larger size`;
     return `- The text of ${first} does not fit in it`;

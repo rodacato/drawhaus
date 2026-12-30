@@ -16,7 +16,9 @@ export type LayoutProblem =
   | { kind: "overlap"; ids: [string, string] }
   | { kind: "text-overflow"; ids: [string] }
   | { kind: "small-text"; ids: [string] }
-  | { kind: "crossing"; ids: [arrow: string, shape: string] };
+  | { kind: "crossing"; ids: [arrow: string, shape: string] }
+  /** The text of an arrow is over a shape, over another arrow or over its text. */
+  | { kind: "label"; ids: [arrow: string, other: string] };
 
 const SOLID = new Set(["rectangle", "ellipse", "diamond", "stickynote", "image", "embeddable"]);
 /** Shapes that only touch, or an arrow that brushes a corner, still read well. */
@@ -34,8 +36,8 @@ const MAX_PROBLEMS = 100;
 type Shape = { id: string; el: El; box: Box };
 
 /**
- * What makes a drawing hard to read: shapes over each other, text that does not fit, and arrows
- * that go through a shape that they do not connect. `among` keeps only what involves those ids.
+ * What makes a drawing hard to read: shapes over each other, text that does not fit, arrows that go
+ * through a shape that they do not connect, and the text of an arrow over something else. `among` keeps only what involves those ids.
  */
 export function layoutProblems(
   elements: readonly unknown[],
@@ -83,14 +85,16 @@ export function layoutProblems(
   const groupOf = ({ id }: Shape) =>
     id.endsWith(TITLE) ? byId.get(id.slice(0, -TITLE.length)) : undefined;
   const obstacles = shapes.filter((shape) => !holders.has(shape) && !isMark(shape));
+  const paths = new Map<string, { path: Point[]; bound: string[] }>();
   for (const arrow of live) {
     if (arrow.type !== "arrow" || num(arrow.angle)) continue;
-    const id = String(arrow.id);
     const path = pointsOf(arrow).map(([x, y]): Point => [num(arrow.x) + x, num(arrow.y) + y]);
-    const ends = [path[0], path[path.length - 1]];
-    const bound = [boundTo(arrow.startBinding), boundTo(arrow.endBinding)];
+    const [from, to] = [boundTo(arrow.startBinding), boundTo(arrow.endBinding)];
     // The messages of a sequence diagram and the marks of a timeline go over shapes on purpose.
-    if (!bound[0] || !bound[1]) continue;
+    if (from && to) paths.set(String(arrow.id), { path, bound: [from, to] });
+  }
+  for (const [id, { path, bound }] of paths) {
+    const ends = [path[0], path[path.length - 1]];
     for (const shape of obstacles) {
       if ((steps += path.length) > MAX_STEPS || problems.length >= MAX_PROBLEMS) return problems;
       if (!matters(id, shape.id) || bound.includes(shape.id)) continue;
@@ -102,6 +106,32 @@ export function layoutProblems(
       if (path.some((point, i) => i > 0 && crosses([path[i - 1], point], inner))) {
         problems.push({ kind: "crossing", ids: [id, shape.id] });
       }
+    }
+  }
+
+  const labels = live
+    .filter((el) => el.type === "text" && paths.has(String(el.containerId)))
+    .map((el) => ({ id: String(el.id), arrow: String(el.containerId), box: grow(boxOf(el), -2) }));
+  for (const [i, label] of labels.entries()) {
+    const isAsked = matters(label.id, label.arrow);
+    const under = new Set<string>();
+    for (const other of labels.slice(i + 1)) {
+      if (++steps > MAX_STEPS) return problems;
+      if (!isAsked && !matters(other.id, other.arrow)) continue;
+      if (overlaps(label.box, other.box)) under.add(other.arrow);
+    }
+    for (const shape of obstacles) {
+      if (++steps > MAX_STEPS) return problems;
+      if ((isAsked || matters(shape.id)) && overlaps(label.box, core(shape))) under.add(shape.id);
+    }
+    for (const [id, { path }] of paths) {
+      if ((steps += path.length) > MAX_STEPS) return problems;
+      if (id === label.arrow || !(isAsked || matters(id))) continue;
+      if (path.some((point, j) => j > 0 && crosses([path[j - 1], point], label.box))) under.add(id);
+    }
+    for (const id of under) {
+      if (problems.length >= MAX_PROBLEMS) return problems;
+      problems.push({ kind: "label", ids: [label.arrow, id] });
     }
   }
   return problems;
