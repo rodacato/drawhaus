@@ -73,10 +73,11 @@ type Props = {
   /** The key that was just created. It cannot be read again later. */
   apiKey: string | null;
   copied: string | null;
+  copyFailed: string | null;
   onCopy: (text: string) => void;
 };
 
-export function ConnectAgent({ apiKey, copied, onCopy }: Props) {
+export function ConnectAgent({ apiKey, copied, copyFailed, onCopy }: Props) {
   const [clientId, setClientId] = useState(CLIENTS[0].id);
   const client = CLIENTS.find(({ id }) => id === clientId)!;
 
@@ -109,7 +110,14 @@ export function ConnectAgent({ apiKey, copied, onCopy }: Props) {
         </div>
         <p className={ui.muted}>{client.hint}</p>
         {client.snippets(apiKey ?? KEY_PLACEHOLDER).map(({ label, text }) => (
-          <Snippet key={label} label={label} text={text} copied={copied} onCopy={onCopy} />
+          <Snippet
+            key={label}
+            label={label}
+            text={text}
+            copied={copied}
+            copyFailed={copyFailed}
+            onCopy={onCopy}
+          />
         ))}
         <p className={ui.muted}>
           {apiKey
@@ -121,7 +129,13 @@ export function ConnectAgent({ apiKey, copied, onCopy }: Props) {
       <div className="space-y-3">
         <h3 className="text-sm font-semibold text-text-primary">2. Ask for your first board</h3>
         <p className={ui.muted}>Open your agent in one of your projects and paste this.</p>
-        <Snippet label="Prompt" text={FIRST_PROMPT} copied={copied} onCopy={onCopy} />
+        <Snippet
+          label="Prompt"
+          text={FIRST_PROMPT}
+          copied={copied}
+          copyFailed={copyFailed}
+          onCopy={onCopy}
+        />
       </div>
 
       <div className="space-y-3">
@@ -139,25 +153,37 @@ export function ConnectAgent({ apiKey, copied, onCopy }: Props) {
   );
 }
 
+export function CopyError() {
+  return (
+    <p role="alert" className="mt-1 text-sm text-error">
+      Could not copy. Select the text and copy it manually.
+    </p>
+  );
+}
+
 function Snippet({
   label,
   text,
   copied,
+  copyFailed,
   onCopy,
-}: { label: string; text: string } & Pick<Props, "copied" | "onCopy">) {
+}: { label: string; text: string } & Omit<Props, "apiKey">) {
   return (
-    <div className="flex items-center gap-2">
-      <code className="min-w-0 flex-1 rounded border border-border bg-surface px-3 py-2 font-mono text-sm break-words text-text-primary">
-        {text}
-      </code>
-      <button
-        type="button"
-        className={`${ui.btn} ${ui.btnSecondary}`}
-        onClick={() => onCopy(text)}
-        aria-label={`Copy ${label.toLowerCase()}`}
-      >
-        {copied === text ? "Copied!" : "Copy"}
-      </button>
+    <div>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 rounded border border-border bg-surface px-3 py-2 font-mono text-sm break-words text-text-primary">
+          {text}
+        </code>
+        <button
+          type="button"
+          className={`${ui.btn} ${ui.btnSecondary}`}
+          onClick={() => onCopy(text)}
+          aria-label={`Copy ${label.toLowerCase()}`}
+        >
+          {copied === text ? "Copied!" : "Copy"}
+        </button>
+      </div>
+      {copyFailed === text && <CopyError />}
     </div>
   );
 }

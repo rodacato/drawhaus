@@ -3,7 +3,7 @@ import { apiKeysApi, type ApiKeyResponse } from "@/api/api-keys";
 import { workspacesApi, type Workspace } from "@/api/workspaces";
 import { ui } from "@/lib/ui";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { ConnectAgent } from "@/components/ConnectAgent";
+import { ConnectAgent, CopyError } from "@/components/ConnectAgent";
 import { endOfLocalDay, localDay } from "@/lib/format-utils";
 import { getErrorMessage } from "@/lib/api-error";
 
@@ -39,8 +39,9 @@ export function ApiKeysSettings() {
   const [creating, setCreating] = useState(false);
 
   // Post-create: show the plain key
-  const [createdKey, setCreatedKey] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ id: string; plainKey: string } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState<string | null>(null);
 
   const loadKeys = useCallback(async () => {
     try {
@@ -74,7 +75,7 @@ export function ApiKeysSettings() {
         workspaceId: createWorkspaceId,
         ...(createExpires ? { expiresAt: endOfLocalDay(createExpires).toISOString() } : {}),
       });
-      setCreatedKey(res.plainKey);
+      setCreated({ id: res.key.id, plainKey: res.plainKey });
       setCreateName("");
       setCreateExpires("");
       setShowCreate(false);
@@ -98,6 +99,7 @@ export function ApiKeysSettings() {
     const id = key.id;
     try {
       await apiKeysApi.revoke(id);
+      setCreated((current) => (current?.id === id ? null : current));
       await loadKeys();
     } catch {
       setError("Failed to revoke key");
@@ -105,12 +107,13 @@ export function ApiKeysSettings() {
   }
 
   async function handleCopy(text: string) {
+    setCopyFailed(null);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(text);
       setTimeout(() => setCopied(null), 2000);
     } catch {
-      setError("Could not copy. Select the text and copy it manually.");
+      setCopyFailed(text);
     }
   }
 
@@ -132,7 +135,7 @@ export function ApiKeysSettings() {
           className={`${ui.btn} ${ui.btnPrimary}`}
           onClick={() => {
             setShowCreate(true);
-            setCreatedKey(null);
+            setCreated(null);
           }}
         >
           Create key
@@ -146,22 +149,23 @@ export function ApiKeysSettings() {
       )}
 
       {/* Post-create: show the plain key once */}
-      {createdKey && (
+      {created && (
         <div className="rounded-lg border border-success/30 bg-success/5 p-4 space-y-2">
           <p className="text-sm font-medium text-text-primary">
             Your API key was created. Copy it now — it won't be shown again.
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 rounded bg-surface px-3 py-2 text-sm font-mono text-text-primary break-all border border-border">
-              {createdKey}
+              {created.plainKey}
             </code>
             <button
               className={`${ui.btn} ${ui.btnSecondary}`}
-              onClick={() => handleCopy(createdKey)}
+              onClick={() => handleCopy(created.plainKey)}
             >
-              {copied === createdKey ? "Copied!" : "Copy"}
+              {copied === created.plainKey ? "Copied!" : "Copy"}
             </button>
           </div>
+          {copyFailed === created.plainKey && <CopyError />}
         </div>
       )}
 
@@ -299,7 +303,12 @@ export function ApiKeysSettings() {
         </div>
       )}
 
-      <ConnectAgent apiKey={createdKey} copied={copied} onCopy={handleCopy} />
+      <ConnectAgent
+        apiKey={created?.plainKey ?? null}
+        copied={copied}
+        copyFailed={copyFailed}
+        onCopy={handleCopy}
+      />
     </div>
   );
 }
