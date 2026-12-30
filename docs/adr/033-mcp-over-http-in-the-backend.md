@@ -25,6 +25,8 @@ This ADR records the removal and the direction.
 
 **Update (2026-12-30):** a node takes a `detail` or a `code`, also in `/v1/draw`. An Excalidraw text has one style, so each is a second text in the same group as the box and its label, and `customData.part` says which one it is. The label stays bound to the box, so names, comments and `edit` work as before. Mermaid does the layout with a filler as large as both texts. Arrows do not take a detail: a second text would stay behind when a person moves the arrow.
 
+**Update (2026-12-30), the guide:** `guide` returns how to draw well, and the skill only calls it. A tool, because the model can call it by itself in any client: a person has to type a prompt, and clients differ in who reads a resource. Skills served over MCP would fit too, but the SDK and most clients do not support them yet. The text is the same for every key. A text written by each workspace was rejected: a member would steer the agent of another, and nobody has asked for it. An agent can still skip the guide, so the essential rules stay in the instructions of the server.
+
 ## Alternatives Considered
 
 - **Keep the stdio package and improve it** — rejected: the install and release cost stays, and conversion would run on each client.
