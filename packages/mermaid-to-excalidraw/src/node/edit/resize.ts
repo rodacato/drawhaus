@@ -12,7 +12,7 @@ import {
   type Point,
 } from "./geometry.js";
 
-const PADDING = 5;
+export const PADDING = 5;
 
 /** Gives a shape another box. Its title, its text and the arrows that end at it go along. */
 export function setBox(board: Board, id: string, box: Box): void {
@@ -31,11 +31,15 @@ export function setBox(board: Board, id: string, box: Box): void {
   for (const el of [...board.all()]) if (isLinear(el)) reattach(board, el, id, before, box);
 }
 
+/** The part of the width and the height of a shape where its text fits. */
+export function innerRatio(type: unknown): number {
+  return type === "ellipse" ? Math.SQRT1_2 : type === "diamond" ? 0.5 : 1;
+}
+
 /** Where a text goes in its shape, with the alignment that it has. */
 export function placeIn(container: El, text: El): { x: number; y: number } {
   const box = boxOf(container);
-  const ratio =
-    container.type === "ellipse" ? Math.SQRT1_2 : container.type === "diamond" ? 0.5 : 1;
+  const ratio = innerRatio(container.type);
   const place = (start: number, length: number, size: number, align: unknown) => {
     const inset = (length * (1 - ratio)) / 2 + PADDING;
     if (align === "left" || align === "top") return start + inset;

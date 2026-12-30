@@ -15,6 +15,7 @@ import {
 export type LayoutProblem =
   | { kind: "overlap"; ids: [string, string] }
   | { kind: "text-overflow"; ids: [string] }
+  | { kind: "small-text"; ids: [string] }
   | { kind: "crossing"; ids: [arrow: string, shape: string] };
 
 const SOLID = new Set(["rectangle", "ellipse", "diamond", "stickynote", "image", "embeddable"]);
@@ -22,6 +23,8 @@ const SOLID = new Set(["rectangle", "ellipse", "diamond", "stickynote", "image",
 const SLACK = 6;
 /** The part of the width and the height of a shape where its text fits. */
 const ROOM: Record<string, number> = { ellipse: Math.SQRT1_2, diamond: 0.5 };
+/** The smallest size that the editor offers. */
+const MIN_FONT_SIZE = 16;
 // Anyone who can edit a board decides what it holds, and this runs in the thread of the server.
 const MAX_STEPS = 1_000_000;
 const MAX_PROBLEMS = 100;
@@ -53,6 +56,15 @@ export function layoutProblems(
     }
   }
 
+  const arrows = new Set(live.filter((el) => el.type === "arrow").map((el) => String(el.id)));
+  for (const text of live) {
+    const holder = String(text.containerId);
+    if (text.type !== "text" || !(byId.has(holder) || arrows.has(holder))) continue;
+    if (!matters(holder, text.id) || !(num(text.fontSize) > 0)) continue;
+    if (num(text.fontSize) < MIN_FONT_SIZE) problems.push({ kind: "small-text", ids: [holder] });
+    if (problems.length >= MAX_PROBLEMS) return problems;
+  }
+
   for (const text of live) {
     const shape = text.type === "text" ? byId.get(String(text.containerId)) : undefined;
     if (!shape || !matters(shape.id, text.id)) continue;
@@ -66,7 +78,11 @@ export function layoutProblems(
   const holders = new Set(
     shapes.filter((a) => shapes.some((b) => ++steps <= MAX_STEPS && contains(a, b))),
   );
-  const obstacles = shapes.filter((shape) => !holders.has(shape) && !isMark(shape));
+  // An arrow that enters a group has to pass its title, and nobody can move one without the other.
+  const isTitle = ({ id }: Shape) => id.endsWith("__title") && byId.has(id.slice(0, -7));
+  const obstacles = shapes.filter(
+    (shape) => !holders.has(shape) && !isMark(shape) && !isTitle(shape),
+  );
   for (const arrow of live) {
     if (arrow.type !== "arrow" || num(arrow.angle)) continue;
     const id = String(arrow.id);

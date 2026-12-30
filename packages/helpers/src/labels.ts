@@ -79,6 +79,8 @@ function attachText(
     originalText: label.text,
     fontSize,
     ...(isNote(container) && { baseFontSize: requested }),
+    ...(!isNote(container) &&
+      fontSize < requested && { customData: { shrunk: { from: requested, to: fontSize } } }),
     fontFamily: EXCALIFONT,
     lineHeight: LINE_HEIGHT,
     textAlign: "center",
@@ -97,6 +99,16 @@ function attachText(
   const others = boundRefs(container).filter((ref) => ref.type !== "text");
   const boundElements = [...others, { type: "text", id: textId }];
   return [{ ...box, id: containerId, boundElements }, text];
+}
+
+/**
+ * The size that a text had before it was made smaller to fit. A person who then picks a size makes
+ * it their own, so the mark only counts while the text still has the size that it was given.
+ */
+export function fontSizeBeforeFit(text: RawElement): number | undefined {
+  const shrunk = (text.customData as RawElement | null | undefined)?.shrunk as
+    RawElement | null | undefined;
+  return shrunk && shrunk.to === text.fontSize ? positive(shrunk.from) : undefined;
 }
 
 /**

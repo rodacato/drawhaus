@@ -66,10 +66,10 @@ export function renameParticipant(board: Board, participant: Participant, name: 
     }
     const current = boxOf(shape);
     const incoming = messagesInto(board, current);
-    setBoundText(board, shape, name, {}, (taller) => {
+    const find = (taller: Box, fontSize: number) => {
       const sizes = WIDTHS.map((max) => {
-        const lines = name.split("\n").flatMap((line) => wrap(line, max, FONT_SIZE));
-        const { width, height } = sizeFor(lines.join("\n"), shape.type);
+        const lines = name.split("\n").flatMap((line) => wrap(line, max, fontSize));
+        const { width, height } = sizeFor(lines.join("\n"), shape.type, fontSize);
         return {
           width: Math.max(width, current.width),
           height: Math.max(height, current.height),
@@ -85,15 +85,14 @@ export function renameParticipant(board: Board, participant: Participant, name: 
           xs.map((at) => ({ x: at, y, width, height })),
         );
       });
-      const box = candidates.find((one) => {
+      return candidates.find((one) => {
         const ends = incoming.map((message) => shortened(board, message, one));
         if (ends.includes("covered")) return false;
         const theirs = incoming.flatMap(({ id }) => [id, String(board.textIn(id)?.id)]);
         return isClear(board, participant, figure, shape, one, theirs);
       });
-      if (!box) throw noRoom(participant.id);
-      return box;
-    });
+    };
+    setBoundText(board, shape, name, {}, { owner: participant.id, find });
     const box = boxOf(board.get(figure.shapeId));
     for (const message of incoming) {
       const moved = shortened(board, message, box);

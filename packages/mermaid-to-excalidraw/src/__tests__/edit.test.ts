@@ -364,6 +364,39 @@ describe("editElements", () => {
     assert.throws(() => edit([...beside, ...walls], { change }), /no room for that text/);
   });
 
+  it("grows the shape before it makes the letters smaller", () => {
+    const [shape, text] = expandLabels([{ ...rect("a", 0, 0, 171, 76), label: { text: "x" } }]);
+    const change = [{ id: "a", label: "Arma el texto\ny los datos\nde cada uno" }];
+    const { get } = edit([shape, text] as El[], { change });
+
+    assert.equal(get((text as El).id).fontSize, 20);
+    assert.ok(get("a").height > 76);
+  });
+
+  it("makes the letters smaller only without room, and gives the size back later", () => {
+    const [shape, text] = expandLabels([
+      { ...rect("a", 0, 0, 171, 76), label: { text: "x" } },
+    ]) as El[];
+    const walls = [
+      rect("n", 0, -70, 171),
+      rect("s", 0, 80, 171),
+      rect("w", -110, 0, 100, 76),
+      rect("e", 181, 0, 100, 76),
+    ];
+    const longer = edit([shape, text, ...walls], {
+      change: [{ id: "a", label: "Arma el texto\ny los datos\nde cada uno" }],
+    });
+    assert.equal(longer.get(text.id).fontSize, 16);
+    assert.deepEqual(box(longer.get("a")), [0, 0, 171, 76]);
+
+    const shorter = edit(longer.elements, { change: [{ id: "a", label: "Arma" }] });
+    assert.equal(shorter.get(text.id).fontSize, 20);
+
+    const chosen = longer.elements.map((el) => (el.id === text.id ? { ...el, fontSize: 14 } : el));
+    const kept = edit(chosen, { change: [{ id: "a", label: "Arma" }] });
+    assert.equal(kept.get(text.id).fontSize, 14);
+  });
+
   it("removes the lines that are not bound but that `view` shows as connected", async () => {
     const mindmap = (await mermaidToElements("mindmap\n root\n  one\n  two")) as El[];
     const root = mindmap.find((el) => el.type !== "text" && /root/.test(el.id))!;
