@@ -177,7 +177,11 @@ export function describeBoard(
     shapes,
     linear,
     labels,
-    (ownerId, textId) => addTo(looseTexts, ownerId, textId),
+    (ownerId, textId) => {
+      addTo(looseTexts, ownerId, textId);
+      // A comment on the detail of a box is about the box.
+      if (partOf(elementOf.get(textId) ?? {})) ownerOf.set(textId, ownerId);
+    },
   );
   const asNodes = [...standalone.values()].filter((shape) => attached.has(shape.id));
   for (const shape of asNodes) byId.set(shape.id, shape);
@@ -292,7 +296,9 @@ function placeTexts(
 
     if (inside && !parents.has(inside)) {
       const part = partOf(el);
-      if (part && inside[part] === undefined) inside[part] = text;
+      // The spaces at the start of a code are part of it.
+      const written = String(el.originalText ?? el.text).trimEnd();
+      if (part && inside[part] === undefined) inside[part] = written;
       else inside.texts.push(text);
       onPlaced(inside.id, idOf(el));
       continue;

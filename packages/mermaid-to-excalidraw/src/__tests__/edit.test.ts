@@ -505,6 +505,146 @@ describe("editElements", () => {
     assert.throws(() => edit(sequence, { change: [{ id: "A", detail: "x" }] }), /participant/);
   });
 
+  describe("a box with a detail that a person changed", () => {
+    const withDetail = async () =>
+      (await graphToElements({
+        nodes: [
+          { id: "a", label: "Name", detail: "build.ts" },
+          { id: "far", label: "Far" },
+        ],
+        edges: [],
+      })) as El[];
+    const patched = (elements: El[], id: string, patch: El) =>
+      elements.map((el) => (el.id === id ? { ...el, ...patch } : el));
+    const inside = (inner: El, outer: El) =>
+      inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
+
+    it("finds the detail when it is out of the box", async () => {
+      const long = patched(await withDetail(), "a:detail", { x: -900, width: 1500 });
+      const changed = edit(long, { change: [{ id: "a", detail: "new.ts" }] });
+
+      assert.equal(changed.get("a:detail").text, "new.ts");
+      assert.ok(!changed.elements.some((el) => el.id === "a:detail~2"));
+      const left = edit(long, { remove: ["a"] }).elements;
+      assert.ok(!left.some((el) => String(el.id).startsWith("a")));
+    });
+
+    it("finds the detail of a copy, which has other ids", async () => {
+      const names: Record<string, string> = { a: "x1", "a:label": "x2", "a:detail": "x3" };
+      const copy = (await withDetail())
+        .filter((el) => el.id in names)
+        .map((el) => ({
+          ...el,
+          id: names[el.id],
+          y: el.y + 600,
+          groupIds: ["other"],
+          ...(el.containerId && { containerId: "x1" }),
+          ...(el.id === "a" && { boundElements: [{ type: "text", id: "x2" }] }),
+        }));
+      const { get, elements } = edit(copy, { change: [{ id: "x1", detail: "copy.ts" }] });
+
+      assert.equal(get("x3").text, "copy.ts");
+      assert.equal(elements.length, 3);
+    });
+
+    it("keeps the style of both texts", async () => {
+      let elements = patched(await withDetail(), "a:label", {
+        fontSize: 28,
+        fontFamily: 6,
+        opacity: 50,
+      });
+      elements = patched(elements, "a:detail", { fontSize: 20, strokeColor: "#e03131" });
+      const { get } = edit(elements, { change: [{ id: "a", detail: "y.ts" }] });
+
+      const { fontSize, fontFamily, opacity } = get("a:label");
+      assert.deepEqual([fontSize, fontFamily, opacity], [28, 6, 50]);
+      assert.deepEqual([get("a:detail").fontSize, get("a:detail").strokeColor], [20, "#e03131"]);
+      assert.ok(get("a:detail").y >= get("a:label").y + get("a:label").height);
+    });
+
+    it("changes the label or the detail through the id of its text", async () => {
+      const { get } = edit(await withDetail(), {
+        change: [
+          { id: "a:label", label: "A longer label that takes several lines of the box" },
+          { id: "a:detail", label: "other.ts" },
+        ],
+      });
+
+      assert.equal(get("a:detail").text, "other.ts");
+      assert.ok(get("a:detail").y >= get("a:label").y + get("a:label").height);
+      assert.ok(inside(get("a:detail"), get("a")));
+    });
+
+    it("makes the letters smaller when the others leave no room", async () => {
+      const drawn = await withDetail();
+      const { x, y, width, height } = drawn.find((el) => el.id === "a")!;
+      const walls = [
+        rect("n", x, y - 70, width),
+        rect("s", x, y + height + 10, width),
+        rect("w", x - 110, y, 100, height),
+        rect("e", x + width + 10, y, 100, height),
+      ];
+      const { get } = edit([...drawn.filter((el) => !String(el.id).startsWith("far")), ...walls], {
+        change: [{ id: "a", label: "Long name" }],
+      });
+
+      assert.ok(get("a:label").fontSize < 20);
+      for (const { id } of walls) assert.ok(!overlap(get("a"), get(id)), id);
+    });
+
+    it("does not become a group, and says why", async () => {
+      const nodes = [{ id: "n", label: "N", group: "a" }];
+      const drawn = await withDetail();
+      assert.throws(() => edit(drawn, { nodes }), /cannot hold other shapes/);
+    });
+
+    it("can be renamed after a person puts a shape in it, but its detail stays", async () => {
+      const drawn = (await withDetail()).map((el) =>
+        el.id === "a" ? { ...el, width: 400, height: 300 } : el,
+      );
+      const { x, y } = drawn.find((el) => el.id === "a")!;
+      const board = [...drawn, rect("in", x + 150, y + 200)];
+
+      const { get } = edit(board, { change: [{ id: "a", label: "B" }] });
+      assert.equal(get("a:label").text, "B");
+      assert.ok(!overlap(get("a:detail"), get("in")));
+      const change = [{ id: "a", detail: "x" }];
+      assert.throws(() => edit(board, { change }), /Only a box can/);
+    });
+
+    it("can be renamed with a line across it", async () => {
+      const drawn = await withDetail();
+      const { x, y, width } = drawn.find((el) => el.id === "a")!;
+      const line = { id: "l", type: "line", x, y: y + 33, width, height: 0, points: [[0, 0], [width, 0]] }; // prettier-ignore
+      const { get } = edit([...drawn, line], { change: [{ id: "a", label: "B" }] });
+
+      assert.equal(get("a:label").text, "B");
+    });
+
+    it("turns the texts with the box", async () => {
+      const angle = Math.PI / 2;
+      const turned = (await withDetail()).map((el) =>
+        String(el.id).startsWith("a") ? { ...el, angle } : el,
+      );
+      const { get } = edit(turned, { change: [{ id: "a", label: "B" }] });
+
+      const [shape, detail] = [get("a"), get("a:detail")];
+      assert.equal(detail.angle, angle);
+      assert.ok(Math.abs(detail.y + detail.height / 2 - shape.y - shape.height / 2) < 0.01);
+      assert.ok(detail.x + detail.width / 2 < shape.x + shape.width / 2);
+    });
+  });
+
+  it("takes the loose name of a box as its label when it gets a detail", () => {
+    const shapes = [rect("r", 0, 0, 200, 100), words("t", "Hello", 60, 35)];
+    const { get, elements } = edit(shapes, { change: [{ id: "r", detail: "hello.ts" }] });
+
+    assert.equal(get("r:label").text, "Hello");
+    assert.ok(!elements.some((el) => el.id === "t"));
+    const two = [...shapes, words("t2", "World", 60, 65)];
+    assert.throws(() => edit(two, { change: [{ id: "r", detail: "x" }] }), /more than one text/);
+  });
+
   it("adds a box with a code", () => {
     const { get } = edit([rect("a", 0, 0)], {
       nodes: [{ id: "n", label: "JSON", code: "{\n  1\n}" }],

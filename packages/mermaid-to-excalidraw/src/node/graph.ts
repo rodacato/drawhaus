@@ -65,13 +65,10 @@ function withParts(
     const refs = Array.isArray(el.boundElements) ? el.boundElements : [];
     const shape = { ...el, boundElements: refs.filter((ref) => ref?.type !== "text") };
     const text = labels.get(id);
-    const { box, title, under } = drawWithPart(
-      shape,
-      { text },
-      part,
-      `${id}:label`,
-      `${id}:${part.kind}`,
-    );
+    const { box, title, under } = drawWithPart(shape, { text }, part, {
+      label: `${id}:label`,
+      part: `${id}:${part.kind}`,
+    });
     return [box, title, under];
   });
 }
