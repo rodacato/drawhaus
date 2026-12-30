@@ -133,6 +133,16 @@ describe("ChangePasswordUseCase", () => {
     assert.deepEqual(notifier.accessesRevoked, []);
   });
 
+  it("changes nothing when the old reset links cannot be ended", async () => {
+    const { users, resetTokens, useCase } = setup();
+    const user = await users.create({ email: "u@x.test", name: "U", passwordHash: "hashed_old" });
+    resetTokens.endAll = () => Promise.reject(new Error("connection lost"));
+
+    await assert.rejects(useCase.execute(user.id, { currentPassword: "old", newPassword: "new" }));
+
+    assert.equal(users.store[0].passwordHash, "hashed_old");
+  });
+
   it("ends the reset links that were asked for before", async () => {
     const { users, resetTokens, useCase } = setup();
     const user = await users.create({ email: "u@x.test", name: "U", passwordHash: "hashed_old" });

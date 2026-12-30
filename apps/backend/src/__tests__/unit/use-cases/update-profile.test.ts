@@ -87,6 +87,16 @@ describe("UpdateProfileUseCase", () => {
     assert.equal(users.store[1].email, "u@example.com");
   });
 
+  it("keeps the email when the old reset links cannot be ended", async () => {
+    const { users, resetTokens, useCase } = setup();
+    const user = await users.create({ email: "old@x.test", name: "U", passwordHash: "h" });
+    resetTokens.endAll = () => Promise.reject(new Error("connection lost"));
+
+    await assert.rejects(useCase.execute(user.id, { email: "new@x.test" }));
+
+    assert.equal(users.store[0].email, "old@x.test");
+  });
+
   it("ends the reset links of the account only when its email changes", async () => {
     const { users, resetTokens, useCase } = setup();
     const user = await users.create({ email: "old@x.test", name: "U", passwordHash: "h" });

@@ -218,6 +218,8 @@ kamal accessory logs postgres -c config/deploy.backend.yml  # Database logs
 kamal accessory logs redis -c config/deploy.backend.yml     # Redis logs
 ```
 
+`kamal-proxy` keeps its own log, with the whole address of each request. That includes the tokens of password resets, invitations and share links, which the logs of the app hide. Treat it as private: do not send it to a shared log service or paste it in an issue.
+
 ### Database operations
 
 Migrations run on every backend boot, after an automatic pre-migration backup, so a deploy applies them; there is no separate step.

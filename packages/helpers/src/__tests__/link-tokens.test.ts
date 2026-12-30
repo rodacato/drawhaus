@@ -64,4 +64,19 @@ describe("withoutLinkTokens", () => {
     assert.equal(sent.breadcrumbs[0].data.status_code, 200);
     assert.equal(sdkProcessingMetadata.live.url, "/share/s3cret");
   });
+
+  it("keeps the source files of a stack, but not a page with a token", () => {
+    const source = "/app/apps/backend/dist/application/use-cases/share/resolve-link.js";
+    const page = "https://x.test/share/s3cret";
+    const frames = [
+      { filename: source, abs_path: `file://${source}` },
+      { filename: page, abs_path: page },
+    ];
+
+    const [server, browser] = withoutLinkTokens({ stacktrace: { frames } }).stacktrace.frames;
+
+    assert.deepEqual(server, { filename: source, abs_path: `file://${source}` });
+    assert.equal(browser.filename, "https://x.test/share/[hidden]");
+    assert.equal(browser.abs_path, "https://x.test/share/[hidden]");
+  });
 });
