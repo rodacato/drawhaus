@@ -842,6 +842,62 @@ describe("editElements", () => {
       assert.ok(get("d").x > 600, `${get("d").x}`);
     });
 
+    it("counts where the title of a group goes, at any side of it", () => {
+      const long = [{ id: "n", about: "a", text: "Its answers are not saved" }];
+      const groupWith = (textAlign: string, verticalAlign: string, [w, h]: number[]) => {
+        const [box, title] = expandLabels([
+          { ...rect("g", 0, 0, w, h), label: { text: "Group", verticalAlign } },
+        ]) as El[];
+        return [box, { ...title, textAlign, ...(textAlign === "left" ? { x: 5 } : {}) }];
+      };
+
+      const [low, name] = groupWith("left", "top", [260, 160]);
+      const above = [rect("e1", 280, -10, 40, 180), rect("n1", -400, -60, 1400, 40)];
+      const beside = edit([low, name, rect("a", 10, 40), ...above, rect("s1", -400, 180, 1400)], {
+        notes: long,
+      }).get;
+      assert.ok(!overlap(beside(name.id), beside("n")), "the group grew to the left");
+
+      const [tall, middle] = groupWith("left", "middle", [260, 260]);
+      const walls = [
+        rect("w1", -60, -10, 40, 280),
+        rect("e1", 280, -10, 40, 280),
+        rect("n1", -400, -60, 1400, 40),
+        rect("s1", -400, 280, 1400, 40),
+      ];
+      const inside = edit([tall, middle, rect("a", 10, 40), ...walls], { notes: long }).get;
+      assert.ok(overlap(inside("n"), inside("g")), "the text in the middle leaves its place");
+      assert.ok(!overlap(inside(middle.id), inside("n")));
+    });
+
+    it("does not change the direction of a board when a person copies it", () => {
+      const arrow = (id: string, from: string, to: string, [dx, dy]: number[], y = 0) => ({
+        id,
+        type: "arrow",
+        x: 100,
+        y,
+        width: dx,
+        height: dy,
+        points: [
+          [0, 0],
+          [dx, dy],
+        ],
+        startBinding: { elementId: from },
+        endBinding: { elementId: to },
+      });
+      const copies = [1, 2, 3].flatMap((n) => [
+        { ...rect(`copy${n}`, n * 200, 2000), type: "stickynote", customData: { note: `n${n}` } },
+        { ...arrow(`t${n}`, `copy${n}`, "x", [0, 200], 2050), customData: { tie: `n${n}` } },
+      ]);
+      const row = [rect("a", 0, 0), rect("b", 300, 0), arrow("ab", "a", "b", [200, 0], 25)];
+      const { get } = edit([...row, rect("x", 0, 2400), ...copies], {
+        nodes: [{ id: "d", label: "D" }],
+        edges: [{ from: "b", to: "d" }],
+      });
+
+      assert.ok(get("d").x >= 400, `${get("d").x}`);
+    });
+
     it("is not cut by a frame that has no room for it", () => {
       const frame = { ...rect("f", -30, -30, 160, 120), type: "frame" };
       const shapes = [

@@ -34,7 +34,15 @@ import {
   type El,
   type Point,
 } from "./geometry.js";
-import { chainOf, flowOf, growGroups, placeNear, type Anchor, type Flow } from "./placement.js";
+import {
+  chainOf,
+  flowOf,
+  growGroups,
+  placeNear,
+  type Anchor,
+  type Flow,
+  isInMiddle,
+} from "./placement.js";
 import { participantOf, renameParticipant, resolveId } from "./participants.js";
 import { pathOf, setBox } from "./resize.js";
 import { FONT_SIZE, MAX_LINE, sizeFor, widthOf } from "./size.js";
@@ -379,7 +387,7 @@ function frameOf(group: El | undefined): unknown {
 /** The text of a box that will hold shapes leaves them the middle. */
 function titleOnTop(board: Board, group: El): void {
   const text = board.textIn(String(group.id));
-  if (!text || ["top", "bottom"].includes(String(text.verticalAlign))) return;
+  if (!text || !isInMiddle(text)) return;
   board.update(String(text.id), { verticalAlign: "top" });
   setBox(board, String(group.id), boxOf(group));
 }
