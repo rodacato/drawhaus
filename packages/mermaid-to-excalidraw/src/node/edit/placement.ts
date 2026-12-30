@@ -56,10 +56,11 @@ export function placeNear(
   flow: Flow,
   anchor: Anchor | undefined,
   group: El | undefined,
+  crossings: Crossings = () => NOTHING,
 ): Box {
   if (!group) {
-    const spot = anchor && firstFree(board, candidates(size, flow, anchor), [], MARGIN);
-    return spot ?? besideAll(board, size, flow);
+    const spots = anchor ? candidates(size, flow, anchor) : [];
+    return bestFree(board, spots, [], MARGIN, crossings)?.box ?? besideAll(board, size, flow);
   }
 
   const chain = chainOf(board, group);
@@ -68,11 +69,17 @@ export function placeNear(
   const from = isInside ? anchor : childOf(board, group);
   const target = centerOf(anchor ? boxOf(anchor.el) : box);
   const beside = from ? candidates(size, flow, from) : [];
-  const spot =
-    firstFree(board, beside, chain, MARGIN) ??
-    firstFree(board, spotsIn(box, size, target), chain, MARGIN * 2) ??
-    firstFree(board, spotsIn(box, size, target), chain, MARGIN);
-  if (spot) return spot;
+  let first: Found | undefined;
+  for (const [spots, margin] of [
+    [() => beside, MARGIN],
+    [() => spotsIn(box, size, target), MARGIN * 2],
+    [() => spotsIn(box, size, target), MARGIN],
+  ] as const) {
+    const found = bestFree(board, spots(), chain, margin, crossings);
+    if (found?.isClear) return found.box;
+    first ??= found;
+  }
+  if (first) return first.box;
   throw new DiagramCodeError(
     `There is no room for another shape in ${quoteId(group.id)}. Add it without a group.`,
   );
@@ -177,13 +184,49 @@ function childOf(board: Board, group: El): Anchor | undefined {
   return child && { el: child, forward: true, labelWidth: 0 };
 }
 
-function firstFree(board: Board, spots: Box[], chain: El[], margin: number): Box | undefined {
+/**
+ * What the arrows of a new shape go through when it takes a box, and how much longer the way
+ * between the shapes that it connects gets.
+ */
+export type Crossings = (box: Box) => { shapes: number; lines: number; detour: number } | undefined;
+type Found = { box: Box; isClear: boolean };
+
+const NOTHING = { shapes: 0, lines: 0, detour: 0 };
+/** How many steps further a shape goes so that its arrows do not cross another one. */
+const LINE_COST = 4;
+
+/**
+ * The best of the free places: one where the arrows go through no shape, and then the closest one,
+ * with the arrows that they cross and the detour as some more distance. The spots come with the closest first.
+ */
+function bestFree(
+  board: Board,
+  spots: Spot[],
+  chain: El[],
+  margin: number,
+  crossings: Crossings,
+): Found | undefined {
   if (spots.length === 0) return undefined;
-  return spots.find(freeSpace(board, chain, grow(spots.reduce(union), margin), margin));
+  const area = grow(spots.map(({ box }) => box).reduce(union), margin);
+  const isFree = freeSpace(board, chain, area, margin);
+  let best: (Found & { cost: number; shapes: number }) | undefined;
+  for (const { box, cost } of spots) {
+    if (best?.isClear && cost >= best.cost) break;
+    if (!isFree(box)) continue;
+    const crossed = crossings(box);
+    // There is no time left to compare, so it stays with what it has.
+    if (!crossed) return best ?? { box, isClear: false };
+    const { shapes, lines, detour } = crossed;
+    const total = cost + lines * LINE_COST + detour / STEP;
+    if (!best || shapes < best.shapes || (shapes === best.shapes && total < best.cost)) {
+      best = { box, isClear: shapes === 0, shapes, cost: total };
+    }
+  }
+  return best;
 }
 
 /** Places in a group and at its sides. The ones that make it grow less go first. */
-function spotsIn(group: Box, size: Size, [tx, ty]: Point): Box[] {
+function spotsIn(group: Box, size: Size, [tx, ty]: Point): Spot[] {
   const along = (start: number, length: number, own: number) => {
     const step = Math.max(STEP, (length + own * 2) / 30);
     const places: number[] = [];
@@ -200,24 +243,21 @@ function spotsIn(group: Box, size: Size, [tx, ty]: Point): Box[] {
       const grown = union(group, grow(box, GROUP_PADDING));
       const growth = grown.width - group.width + grown.height - group.height;
       const [cx, cy] = centerOf(box);
-      return { box, cost: growth * 4 + Math.hypot(cx - tx, cy - ty) };
+      return { box, cost: (growth * 4 + Math.hypot(cx - tx, cy - ty)) / STEP };
     })
-    .sort((a, b) => a.cost - b.cost)
-    .map((spot) => spot.box);
+    .sort((a, b) => a.cost - b.cost);
 }
 
 type Spot = { box: Box; cost: number };
 
 /** Ahead of the anchor first, and at its sides when there is no room. */
-function candidates(size: Size, flow: Flow, anchor: Anchor): Box[] {
+function candidates(size: Size, flow: Flow, anchor: Anchor): Spot[] {
   const across: Flow = flow === "LR" ? "TB" : "LR";
   return [
     ...spotsAt(size, flow, anchor, 0),
     ...spotsAt(size, across, { ...anchor, forward: true }, SIDE_COST),
     ...spotsAt(size, across, { ...anchor, forward: false }, SIDE_COST),
-  ]
-    .sort((a, b) => a.cost - b.cost)
-    .map((spot) => spot.box);
+  ].sort((a, b) => a.cost - b.cost);
 }
 
 function spotsAt(

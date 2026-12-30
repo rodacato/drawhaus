@@ -258,6 +258,85 @@ describe("editElements", () => {
     assert.throws(() => edit([stroke], { change: [{ id: "s", label: "x" }] }), /has no text/);
   });
 
+  describe("on a board with a row of kinds over two profiles", () => {
+    const kinds = [1, 2, 3, 4, 5, 6].map((i) => `kind${i}`);
+    const draw = async () =>
+      (await graphToElements({
+        nodes: [
+          ...kinds.map((id) => ({ id, label: `Kind of ${id}` })),
+          { id: "urgent", label: "Urgent" },
+          { id: "routine", label: "Routine" },
+          { id: "json", label: "Final JSON", code: '{\n  "a": 1,\n  "b": 2,\n  "c": 3\n}' },
+        ],
+        edges: [
+          ...kinds.map((from, i) => ({ from, to: i < 3 ? "urgent" : "routine" })),
+          { from: "urgent", to: "json", label: "high" },
+          { from: "routine", to: "json", label: "normal" },
+        ],
+      })) as El[];
+    const placesOf = (elements: El[]) => elements.map(({ id, x, y }) => [id, x, y]);
+
+    it("puts a new profile where neither of its arrows goes through a box", async () => {
+      const drawn = await draw();
+      for (const kind of kinds) {
+        const edges = [
+          { from: kind, to: "new" },
+          { from: "new", to: "json" },
+        ];
+        for (const order of [edges, [...edges].reverse()]) {
+          const { elements, get } = edit(drawn, {
+            nodes: [{ id: "new", label: "Special" }],
+            edges: order,
+          });
+
+          assert.deepEqual(layoutProblems(elements), [], `${kind}, ${order[0].from} first`);
+          assert.ok(get("new").y > get(kind).y, `${kind}: not above the row`);
+          assert.deepEqual(placesOf(elements.slice(0, drawn.length)), placesOf(drawn));
+        }
+      }
+    });
+
+    it("puts a note where its line crosses no arrow", async () => {
+      const drawn = await draw();
+      for (const about of ["kind2", "kind5"]) {
+        const text = "Arrives with another name until the new one is on";
+        const { elements } = edit(drawn, { notes: [{ id: "n", about, text }] });
+        const lineOf = (el: El) => {
+          const points = (el as El & { points: [number, number][] }).points;
+          return points.map(([x, y]): [number, number] => [el.x + x, el.y + y]);
+        };
+        const arrows = elements.filter((el) => el.type === "arrow");
+        const tie = lineOf(arrows.find((el) => el.id === `n->${about}`)!);
+        const side = (p: number[], q: number[], r: number[]) =>
+          Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+
+        assert.equal(tie.length, 2, "a straight line");
+        for (const other of arrows.filter((el) => el.id !== `n->${about}`)) {
+          const path = lineOf(other);
+          const crossed = path.slice(1).some((b, i) => {
+            const [a, [c, d]] = [path[i], tie];
+            return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+          });
+          assert.ok(!crossed, `${about}: ${other.id}`);
+        }
+      }
+    });
+  });
+
+  it("stops comparing places on a large board, and still adds the shape", () => {
+    const wall = Array.from({ length: 1_500 }, (_, i) =>
+      rect(`w${i}`, (i % 50) * 130, 200 + Math.floor(i / 50) * 80),
+    );
+    const from = [rect("a", 0, 0), rect("b", 3000, 0), rect("c", 6000, 3000)];
+    const names = Array.from({ length: 20 }, (_, i) => `n${i}`);
+    const { get } = edit([...wall, ...from], {
+      nodes: names.map((id) => ({ id, label: id })),
+      edges: names.flatMap((id) => ["a", "b", "c"].map((to) => ({ from: id, to }))),
+    });
+
+    for (const id of names) assert.ok(get(id));
+  });
+
   it("puts a node in its group, not beside a shape that is far from the group", () => {
     const { get } = edit([rect("web", 0, 0), rect("wall", 1500, 0), rect("g", 3000, 0, 600, 600)], {
       nodes: [{ id: "n", label: "N", group: "g" }],
