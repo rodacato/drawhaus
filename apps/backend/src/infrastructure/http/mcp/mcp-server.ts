@@ -127,7 +127,8 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
         return [
           `${done} ${quoteText(diagram.title)}\nid: ${diagram.id}\nurl: ${urlOf(diagram.id)}`,
           ...describeLayoutProblems(diagram.elements),
-          ...suggestParts(input.nodes?.length ?? 0),
+          // A board that exists can have what a person added, so nothing here may ask to replace it.
+          ...(input.diagramId ? [] : suggestParts(input.nodes?.length ?? 0, diagram.id)),
         ].join("\n\n");
       }),
   );
@@ -307,12 +308,12 @@ async function answer(
 }
 
 /** Only a suggestion: a large board can be what the person asked for. */
-function suggestParts(nodes: number): string[] {
+function suggestParts(nodes: number, id: string): string[] {
   if (nodes <= MAX_EASY_NODES) return [];
   return [
     `This board has ${nodes} boxes, and more than ${MAX_EASY_NODES} are hard to follow. Unless the ` +
-      "person asked for all of them, redraw it as a general board, with another board for each part. " +
-      "guide says how.",
+      `person asked for all of them, make this one the general board, with draw and the diagramId ${id}, ` +
+      "and draw another board for each part. guide says how.",
   ];
 }
 

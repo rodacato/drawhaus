@@ -208,6 +208,11 @@ describe("MCP", () => {
     const { text, failed } = await call("draw", { title: "Too many", nodes: nodes(13) });
     assert.ok(!failed, text);
     assert.match(text, /This board has 13 boxes/);
+    const { id } = diagrams.store.at(-1)!;
+    assert.ok(text.includes(`with draw and the diagramId ${id}`), text);
+
+    const again = await call("draw", { diagramId: id, nodes: nodes(13) });
+    assert.doesNotMatch(again.text, /boxes/, "a redraw must not ask to replace the board");
   });
 
   test("an agent sees a picture of the board, but not of another workspace", async () => {

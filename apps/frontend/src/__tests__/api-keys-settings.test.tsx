@@ -388,7 +388,10 @@ describe("ApiKeysSettings", () => {
 
     expect(connect.getByText(/claude mcp add .*Bearer YOUR_API_KEY"/)).toBeTruthy();
 
+    expect(connect.getByText("claude mcp remove drawhaus")).toBeTruthy();
+
     await user.click(connect.getByRole("button", { name: "Codex" }));
+    expect(connect.queryByText(/claude mcp remove/)).toBeNull();
     expect(connect.getByText('export DRAWHAUS_API_KEY="YOUR_API_KEY"')).toBeTruthy();
     expect(connect.queryByText(/claude mcp add/)).toBeNull();
 
