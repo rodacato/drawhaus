@@ -418,6 +418,24 @@ describe("MCP", () => {
     assert.doesNotMatch(text, /\[one\]|\[two\]/);
   });
 
+  test("an edit says when the text of an arrow is over another one", async () => {
+    const id = await draw({
+      title: "Kinds",
+      nodes: ["a", "b", "c", "t"].map((node) => ({ id: node, label: `Part ${node}` })),
+      edges: ["a", "b", "c"].map((from) => ({ from, to: "t" })),
+    });
+
+    const { text } = await call("edit", {
+      diagramId: id,
+      change: [{ id: "b->t", label: "goes with a high priority" }],
+    });
+
+    assert.match(
+      text,
+      /- The text of .*"Part b" \[b\] -> "Part t" \[t\].* is over .*"Part a" \[a\] -> "Part t" \[t\].*\. Use a shorter text/,
+    );
+  });
+
   test("a box shows its detail or its code to who reads the board", async () => {
     const code = '{\n  "type": "enter"\n}';
     const id = await draw({

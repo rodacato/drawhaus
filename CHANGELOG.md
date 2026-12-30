@@ -17,6 +17,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 - **A longer text from an agent makes its box larger.** `edit` over MCP made the letters smaller even with free room around the box, and they stayed small after a shorter text. Now they get smaller only when the box cannot grow, and a shorter text gets its size back.
 - **"Hard to read" tells an agent about letters that are too small,** and no longer about arrows that pass the title of the group that they enter, which it could not fix.
+- **"Hard to read" tells an agent when the text of an arrow is over a box, another arrow or its text.** Before, it only showed in the picture of the board.
 - **Settings has a link back to your diagrams.** Only the logo led there, and nothing said so.
 
 ---
