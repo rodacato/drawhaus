@@ -20,7 +20,7 @@ import { SearchDiagramsUseCase } from "../../application/use-cases/diagrams/sear
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
 import { ListFoldersUseCase } from "../../application/use-cases/folders/list-folders";
-import { GUIDE_EXAMPLES } from "../../infrastructure/http/mcp/guide";
+import { GUIDE_EDIT_EXAMPLE, GUIDE_EXAMPLES } from "../../infrastructure/http/mcp/guide";
 import { createMcpRoutes } from "../../infrastructure/http/mcp/mcp.routes";
 import { createLogApiRequest } from "../../infrastructure/http/public-api/middleware/log-api-request";
 import { createRequireApiKey } from "../../infrastructure/http/public-api/middleware/require-api-key";
@@ -198,6 +198,22 @@ describe("MCP", () => {
       assert.ok(!failed, text);
       assert.doesNotMatch(text, /Hard to read/);
     }
+  });
+
+  test("the guide shows how to send notes, and an edit that works on its own example", async () => {
+    const guide = (await call("guide", {})).text;
+    assert.ok(guide.includes(JSON.stringify(GUIDE_EDIT_EXAMPLE)));
+    const { notes } = GUIDE_EXAMPLES.parts;
+    assert.deepEqual(Object.keys(notes[0]), ["id", "about", "text"]);
+
+    const diagramId = await draw(GUIDE_EXAMPLES.parts);
+    const { text, failed } = await call("edit", { diagramId, ...GUIDE_EDIT_EXAMPLE });
+
+    assert.ok(!failed, text);
+    assert.doesNotMatch(text, /Hard to read/);
+    const seen = (await call("view", { diagramId })).text;
+    for (const { label } of GUIDE_EDIT_EXAMPLE.change) assert.ok(seen.includes(label), seen);
+    for (const note of [...notes, ...GUIDE_EDIT_EXAMPLE.notes]) assert.ok(seen.includes(note.text));
   });
 
   test("a board with too many boxes is drawn, with a suggestion to split it", async () => {
