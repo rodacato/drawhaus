@@ -314,7 +314,7 @@ function addNode(board: Board, node: NewNode, flow: Flow, anchor?: Anchor): void
     backgroundColor: colorOf(node.kind),
     fillStyle: "solid",
     groupIds: [],
-    frameId: group ? (isFrame(group) ? group.id : (group.frameId ?? null)) : null,
+    frameId: frameOf(group),
     ...(node.kind === "person" && { roundness: { type: 3 } }),
     ...(node.kind && { customData: { kind: node.kind } }),
   };
@@ -348,6 +348,8 @@ function addNote(board: Board, { id, about, text }: Note): void {
   const [group] = board.around(shape);
   const place = (inside?: El) => placeNear(board, noteSize(text), across, anchor, inside);
   let box: Box;
+  let holder: El | undefined = group;
+  if (group) titleOnTop(board, group);
   try {
     box = place(group);
     if (group) growGroups(board, chainOf(board, group), box);
@@ -356,11 +358,16 @@ function addNote(board: Board, { id, about, text }: Note): void {
     if (!group || !(error instanceof DiagramCodeError)) throw error;
     board.checkTime();
     box = place();
+    holder = undefined;
   }
-  board.add(
-    ...drawNote({ id, ...box, frameId: shape.frameId ?? null }, text, board.labelIdFor(id)),
-  );
+  board.add(...drawNote({ id, ...box, frameId: frameOf(holder) }, text, board.labelIdFor(id)));
   board.update(addEdge(board, { from: id, to: about }), TIE_STYLE);
+}
+
+/** The frame that cuts what is in this group. A shape outside of its frame is not shown. */
+function frameOf(group: El | undefined): unknown {
+  if (!group) return null;
+  return isFrame(group) ? group.id : (group.frameId ?? null);
 }
 
 /** The text of a box that will hold shapes leaves them the middle. */
