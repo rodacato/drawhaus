@@ -1,7 +1,7 @@
 # ui-kit.lib.pen — Changelog
 
 Pencil can't reference components across `.pen` files, so each `flows/*.pen` **vendors** the
-kit at a pinned version via the install script — it does NOT link live. Bumping here means
+kit at a pinned version, by hand — it does NOT link live. Bumping here means
 flows on an older version may need a re-sync.
 
 **Version markers:** `kit-version` variable lives in `ui-kit.lib.pen`; each flow records the

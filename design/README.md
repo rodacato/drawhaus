@@ -19,8 +19,8 @@ as context for AI agents (`AGENTS.md` points them here).
 | `ui-kit.CHANGELOG.md` | Kit versions and what each bump changed                                    |
 | `flows/*.pen`         | **One file per domain** (a user journey with enough weight to justify one) |
 | `_playground.pen`     | Experiments — **inside the system** (vendors the kit like any flow)        |
-| `DECISIONS.md`        | The numbered findings registry the `.pen` briefs cite                      |
-| `exports/`            | Canvas PNGs for PM/PO/PR review — **committed** (they must travel)         |
+| `DECISIONS.md`        | What the finding numbers (`D<n>`) cited in the briefs mean; all resolved   |
+| `exports/`            | Canvas PNGs for review in a PR — **committed**                             |
 | `references/`         | Local-only device captures — **never commit: real user data** (gitignored) |
 | `brand/`              | **Brand source and guide** — start at [brand/README.md](brand/README.md)   |
 
@@ -30,18 +30,18 @@ Not drawn yet: embed and marketing pages. Derive the next domain from the routes
 `apps/frontend/src/router.tsx`.
 
 Every flow opens each row band with a **brief** frame (at the left of the band): purpose,
-entry points, screens, business rules, copy source, states not drawn, open findings (`D<n>`
+entry points, screens, business rules, copy source, states not drawn, findings (`D<n>`
 numbers only), history pointer — the same eight sections in every flow. **Read the brief
 before editing a flow.** Each file also carries one **`Log`** frame below its bands: one
 dated line per change, newest first.
 
-| Where                    | Owns                                                |
-| ------------------------ | --------------------------------------------------- |
-| **Brief frame** (`.pen`) | the flow's **present state**                        |
-| **Log frame** (`.pen`)   | **what changed and when** — one line each           |
-| `DECISIONS.md`           | the **why** — findings, open questions, who decides |
-| `ui-kit.CHANGELOG.md`    | kit versions and open kit gaps                      |
-| this `README.md`         | the method — **no history**                         |
+| Where                    | Owns                                      |
+| ------------------------ | ----------------------------------------- |
+| **Brief frame** (`.pen`) | the flow's **present state**              |
+| **Log frame** (`.pen`)   | **what changed and when** — one line each |
+| the board                | new findings and open questions           |
+| `ui-kit.CHANGELOG.md`    | kit versions and open kit gaps            |
+| this `README.md`         | the method — **no history**               |
 
 A fact written in two of them belongs in one; the others cite it.
 
@@ -49,7 +49,7 @@ A fact written in two of them belongs in one; the others cite it.
 
 **code > production capture > legacy.** In that order, every time.
 
-- Derive the **domain list** from the tab bar + navigator code, never from an old design.
+- Derive the **domain list** from the routes in the code, never from an old design.
 - **Never invent copy** — every string must exist in the code.
 - Build states by finding their owner in the code; hunt the states a normal session never
   reaches (no data, no permission, failed request) — that's where design gaps AND code bugs
@@ -94,7 +94,7 @@ flow even when nothing renders differently.
 2. One person per `.pen` at a time. Kit changes get review.
 3. Pencil saves when VS Code changes focus or tab, not on a timer: after editing, run `code -r <file>` on another file and confirm the `.pen` mtime moved (`ls -l --time-style=full-iso design/flows`) before committing.
 4. Nothing moves from `_playground.pen` to `flows/` without cleanup + approval.
-5. Export PNGs of changed flows for PM/PO review.
+5. Export PNGs of the changed flows, and delete those of screens that no longer exist.
 
 ## Fidelity loop (design ↔ code)
 
@@ -113,5 +113,4 @@ flow even when nothing renders differently.
   path in `design/brand/logo.svg` (stroke scaled by the viewBox ratio).
 - **Vendoring** has no tooling: each flow re-creates the tokens and the kit components it uses. Diff a
   flow against `ui-kit.lib.pen` before relying on it.
-- **Findings** are `D<n>` in [DECISIONS.md](DECISIONS.md); the app has no shared component for most of
-  them, so a fix lands in code first and the kit follows.
+- **Findings** go to the board as stories: a fix lands in code first and the kit follows.
