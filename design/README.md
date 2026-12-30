@@ -26,18 +26,8 @@ as context for AI agents (`AGENTS.md` points them here).
 
 ### The flows
 
-| File                  | Screens | Kit   | Domain entry point                                                           |
-| --------------------- | ------- | ----- | ---------------------------------------------------------------------------- |
-| `flows/auth.pen`      | 8       | 0.1.0 | `/login`, `/register`, `/forgot-password`, `/reset-password`, unknown routes |
-| `flows/dashboard.pen` | 4       | 0.1.0 | `/dashboard` after sign-in                                                   |
-| `flows/setup.pen`     | 4       | 0.1.0 | `/setup` first-run wizard                                                    |
-| `flows/settings.pen`  | 21      | 0.1.0 | `/settings` user tabs, admin tabs, load errors, validation, narrow layout    |
-
-Not drawn yet: embed, marketing pages. Comments and the editor's drawer panels are drawn inside `flows/editor.pen`. Derive the next domain from
-`apps/frontend/src/router.tsx` routes, not from this list.
-
-**This table is present tense — it never carries history.** "Migrated on <date>, six
-components consolidated" belongs in that flow's `Log` frame, not here.
+Not drawn yet: embed and marketing pages. Derive the next domain from the routes in
+`apps/frontend/src/router.tsx`.
 
 Every flow opens each row band with a **brief** frame (at the left of the band): purpose,
 entry points, screens, business rules, copy source, states not drawn, open findings (`D<n>`
@@ -51,7 +41,7 @@ dated line per change, newest first.
 | **Log frame** (`.pen`)   | **what changed and when** — one line each           |
 | `DECISIONS.md`           | the **why** — findings, open questions, who decides |
 | `ui-kit.CHANGELOG.md`    | kit versions and open kit gaps                      |
-| this `README.md`         | the method + the inventory — **no history**         |
+| this `README.md`         | the method — **no history**                         |
 
 A fact written in two of them belongs in one; the others cite it.
 

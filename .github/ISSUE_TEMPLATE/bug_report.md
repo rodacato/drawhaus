@@ -26,7 +26,7 @@ If applicable, add screenshots.
 
 ## Environment
 
-- **Drawhaus version**: (e.g., v0.8.0)
+- **Drawhaus version**: (e.g., v0.15.0)
 - **Deployment**: (Docker Compose / Kamal / Dev Container / Local)
 - **Browser**: (e.g., Chrome 120)
 - **OS**: (e.g., macOS 14, Ubuntu 22.04)

@@ -41,7 +41,7 @@ The app consumes the brand roles through its existing token source and theme roo
 
 Excalidraw content, collaborator colors, viewer/editor permissions and link expiry do not use the presentation palette and are unchanged. The guide's sharing samples are illustrative, not implemented dialogs.
 
-The selected kit replaces the former modular identity on the marketing site and README. [Logo exploration](proposals/README.md) and [color studies](COLOR_DIRECTIONS.md) remain archived context, not additional token sources.
+`proposals/looped-d.svg` is the live source of the color studies page; the other marks in `proposals/` feed only the page that compares them.
 
 ## Voice and messaging
 

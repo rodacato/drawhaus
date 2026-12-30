@@ -2,16 +2,15 @@
 
 ## Documentation Sync
 
-When making changes that affect any of the following, update the corresponding docs **in the same commit**:
+When making changes that affect any of the following, update the corresponding docs **in the same commit**. This list is the only copy of these rules:
 
-- **New/changed API endpoints** → Update the API Overview table in `README.md`
+- **New/changed `/v1/` or `/mcp` endpoints** → Update the API Overview in `README.md`, and `docs/api/` for `/v1/`. Internal `/api/` endpoints are not documented
 - **New/changed env vars** → Update `README.md` env vars table and `.env.example`
 - **New/changed CLI commands** → Update the Commands table in `README.md`
-- **New features shipped** → Add entry to `CHANGELOG.md` under the current version, and add the capability to "What's Been Built" in `docs/ROADMAP.md`
+- **New features shipped** → Add entry to `CHANGELOG.md` under `## [Unreleased]`
 - **Completed work** → Finish its story on the private board, which is the backlog; `docs/ROADMAP.md` keeps strategy only
 - **New planned work or findings** → Capture as a story on the private board; open an issue only when the work has to be public (security items never become issues). Maintenance (fix, chore, docs, ci, bumps) may go straight to a PR — see `docs/WORKFLOW.md`
-- **Architectural decisions** → Add ADR in `docs/adr/` (amend or supersede per `docs/WORKFLOW.md`) and update Decision Log in `docs/ROADMAP.md`
-- **New frontend routes** → Update the Routes table in `README.md`
+- **Architectural decisions** → Add ADR in `docs/adr/` (amend or supersede per `docs/WORKFLOW.md`)
 
 ## Project Conventions
 

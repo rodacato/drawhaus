@@ -27,13 +27,13 @@ Production ✓
 
 **Kamal manages on the VPS:**
 
-| Container           | Role                        | Config                       |
-| ------------------- | --------------------------- | ---------------------------- |
-| `drawhaus-backend`  | Express API (port 4000)     | `config/deploy.backend.yml`  |
-| `drawhaus-frontend` | nginx serving SPA (port 80) | `config/deploy.frontend.yml` |
-| `drawhaus-postgres` | PostgreSQL 16               | Accessory in backend config  |
-| `drawhaus-redis`    | Redis 7 (Socket.IO scaling) | Accessory in backend config  |
-| `kamal-proxy`       | Reverse proxy (port 80)     | Managed by Kamal             |
+| Container                   | Role                        | Config                       |
+| --------------------------- | --------------------------- | ---------------------------- |
+| `drawhaus-backend`          | Express API (port 4000)     | `config/deploy.backend.yml`  |
+| `drawhaus-frontend`         | nginx serving SPA (port 80) | `config/deploy.frontend.yml` |
+| `drawhaus-backend-postgres` | PostgreSQL 16               | Accessory in backend config  |
+| `drawhaus-backend-redis`    | Redis 7 (Socket.IO scaling) | Accessory in backend config  |
+| `kamal-proxy`               | Reverse proxy (port 80)     | Managed by Kamal             |
 
 **Deploy order** (enforced by CI job dependencies):
 
@@ -307,20 +307,6 @@ kamal app details -c config/deploy.frontend.yml
 
 ---
 
-## Key Config Files
-
-| File                              | Purpose                                         |
-| --------------------------------- | ----------------------------------------------- |
-| `config/deploy.backend.yml`       | Kamal config for backend (includes accessories) |
-| `config/deploy.frontend.yml`      | Kamal config for frontend                       |
-| `.kamal/secrets`                  | Secret env var references                       |
-| `.github/workflows/cd-deploy.yml` | CI/CD deploy workflow                           |
-| `.github/workflows/ci.yml`        | CI tests (runs on PRs and master)               |
-| `apps/backend/Dockerfile`         | Backend multi-stage build                       |
-| `apps/frontend/Dockerfile`        | Frontend multi-stage build (nginx)              |
-
----
-
 ## Environment Variables
 
 ### Backend (clear)
@@ -436,17 +422,3 @@ kamal accessory boot postgres -c config/deploy.backend.yml
 sudo systemctl status cloudflared
 curl http://localhost:80  # Test kamal-proxy directly
 ```
-
----
-
-## Differences from Docker Compose
-
-| Feature               | Docker Compose | Kamal + CI/CD        |
-| --------------------- | -------------- | -------------------- |
-| Zero-downtime deploys | No             | Yes                  |
-| Automatic on push     | No             | Yes                  |
-| Rolling restarts      | No             | Yes                  |
-| Health check gating   | No             | Yes                  |
-| Setup complexity      | Low            | Medium (one-time)    |
-| Rollback              | Manual         | `kamal rollback`     |
-| Requires Ruby locally | No             | No, Kamal runs in CI |

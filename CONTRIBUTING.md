@@ -31,7 +31,7 @@ drawhaus/
 │   └── plantuml-to-excalidraw/  # PlantUML parser and converter
 ├── e2e/                         # Playwright end-to-end tests
 ├── design/                      # Pencil designs; brand/ holds the brand guide and sources
-└── docs/                        # Vision, roadmap, specs, ADRs, guides
+└── docs/                        # Vision, roadmap, architecture, ADRs, guides
 ```
 
 ## Development Workflow
@@ -53,15 +53,15 @@ drawhaus/
    npm test --workspace=frontend
    npm run test:pg --workspace=backend
    ```
-   `test:pg` needs PostgreSQL. The devcontainer has it; elsewhere, point `DATABASE_URL` at a database whose name ends in `_test`.
-5. (Optional) Run the E2E suite, which CI also runs on every PR. It starts its own backend and frontend on ports 4000/5173 and needs a disposable `drawhaus_e2e` PostgreSQL database; see [e2e/README.md](e2e/README.md):
+   `test:pg` needs PostgreSQL 16, with `pg_dump` and `psql` of that version (`PG_BIN_PATH` when they are not on the `PATH`), and a superuser. The devcontainer has all of it; elsewhere, point `DATABASE_URL` at a disposable database whose name ends in `_test`: the run rebuilds its schema and empties its tables.
+5. (Optional) Run the E2E suite. CI runs its `@smoke` part on every PR, and all of it nightly and on `release/*` branches. It starts its own backend and frontend on ports 4000/5173 and needs a disposable `drawhaus_e2e` PostgreSQL database; see [e2e/README.md](e2e/README.md):
    ```bash
    cd e2e && npm test
    ```
 6. Commit your changes following [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 7. Open a Pull Request against `master`.
 
-See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the full build cycle and documentation conventions.
+See [docs/WORKFLOW.md](docs/WORKFLOW.md) for how planned work reaches a PR and when to write an ADR.
 
 ## Code Style
 

@@ -77,7 +77,7 @@ docker compose up
 Then open **http://localhost:5173**, press **Get Started** and create the first admin.
 
 **See [GETTING_STARTED.md](GETTING_STARTED.md) for the full guide** — all three run paths
-(Docker Compose, Dev Container, bare metal), enabling social login, a first-run check, and
+(Docker Compose, Dev Container, bare metal), enabling social login, and
 troubleshooting.
 
 ---
@@ -167,83 +167,9 @@ troubleshooting.
 
 ---
 
-## Project Structure
-
-```
-drawhaus/
-├── apps/
-│   ├── frontend/          # React + Vite + Excalidraw SPA
-│   │   ├── src/
-│   │   │   ├── api/       # Axios API clients (auth, diagrams, admin, etc.)
-│   │   │   ├── components/ # Reusable UI components
-│   │   │   ├── contexts/  # React contexts (Auth, Theme)
-│   │   │   ├── hooks/     # Custom hooks (useAuth, useCollaboration)
-│   │   │   ├── layouts/   # Route layouts (Protected, Admin, Auth)
-│   │   │   ├── pages/     # Page components
-│   │   │   └── lib/       # Utilities, types, collaboration logic
-│   │   └── vite.config.ts
-│   └── backend/           # Express + Socket.IO + PostgreSQL (Clean Architecture)
-│       └── src/
-│           ├── application/    # Use cases (business logic, one file per action)
-│           ├── domain/         # Domain entities and interfaces
-│           └── infrastructure/ # Routes, repos, services, socket handlers
-│               ├── http/       # Express routes + middleware
-│               ├── repositories/ # PostgreSQL data access
-│               ├── services/   # External services (email, backup, encryption)
-│               └── socket/     # Socket.IO event handlers
-├── packages/
-│   ├── board-image/             # Boards as PNG on the server, without a browser
-│   ├── helpers/                 # @drawhaus/helpers — element builders, layout, validator
-│   ├── plantuml-to-excalidraw/  # PlantUML parser and converter
-│   └── mermaid-to-excalidraw/   # Mermaid parser and converter
-├── e2e/               # Playwright end-to-end tests
-├── config/            # Kamal deployment configs
-├── design/            # Pencil designs; brand/ holds the brand guide and sources
-├── docs/              # Vision, roadmap, specs, ADRs, guides
-└── docker-compose.yml # Local dev orchestration
-```
-
----
-
-## Tech Stack
-
-| Layer      | Technology                                    |
-| ---------- | --------------------------------------------- |
-| Frontend   | React 19 + Vite + React Router + Tailwind CSS |
-| Editor     | Excalidraw                                    |
-| Backend    | Express + Socket.IO + Zod                     |
-| Database   | PostgreSQL 16                                 |
-| Email      | Resend (transactional)                        |
-| Deployment | Kamal (backend + frontend)                    |
-| CI         | GitHub Actions                                |
-| Monitoring | Sentry                                        |
-
----
-
 ## Deployment
 
-Drawhaus is fully self-hosted — both frontend and backend deploy to your server via **Kamal**:
-
-- **Frontend** — Nginx container serving the static SPA (deployed via Kamal)
-- **Backend** — Express + Socket.IO container (deployed via Kamal)
-- **Database** — PostgreSQL on the same server (managed as a Kamal accessory)
-
-### Architecture
-
-```
-       yourdomain.com         api.yourdomain.com
-              │                       │
-              ▼                       ▼
-        ┌───────────────────────────────────┐
-        │          Kamal Proxy              │
-        │    (routes by host header)        │
-        └──────┬──────────────┬─────────────┘
-               │              │
-          Nginx (SPA)    Express + Socket.IO
-          :80                 :4000
-                              │
-                          PostgreSQL
-```
+The frontend, the backend, PostgreSQL and Redis run on one server, deployed with **Kamal** from GitHub Actions. Setting up the server, the secrets, the first deploy and the daily commands are in the [deploy guide](docs/guides/kamal-deploy.md).
 
 ### Observability
 
@@ -267,240 +193,25 @@ scrape_configs:
       - targets: ["your-api-host"]
 ```
 
-### Deploying
-
-Deploys run only in GitHub Actions, and `master` is the only source of what ships. Provisioning the server, the `production` environment's secrets and variables, the first `setup`, promoting `master` to `production`, hotfixes and day-to-day Kamal commands are in the [deploy runbook](docs/guides/kamal-deploy.md).
+---
 
 ## API Overview
 
+The endpoints that a script, an agent or a monitor can use. `/api/*` serves the app, and can change in any version.
+
 ### Health & Status
 
-| Method | Endpoint           | Description                                                                                                                                                                  |
-| ------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/health`          | Health check (DB status, uptime)                                                                                                                                             |
-| `GET`  | `/api/version`     | App version, commit, deploy date                                                                                                                                             |
-| `GET`  | `/api/site/status` | Site status (maintenance, instance name)                                                                                                                                     |
-| `GET`  | `/metrics`         | Prometheus metrics (default + HTTP histogram + active collaborators). Opt-in (`METRICS_ENABLED`), bearer-token gated (`METRICS_TOKEN`) — see [Observability](#observability) |
+| Method | Endpoint       | Description                                                                                                                                                                  |
+| ------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/health`      | Health check (DB status, uptime)                                                                                                                                             |
+| `GET`  | `/api/version` | App version, commit, deploy date                                                                                                                                             |
+| `GET`  | `/metrics`     | Prometheus metrics (default + HTTP histogram + active collaborators). Opt-in (`METRICS_ENABLED`), bearer-token gated (`METRICS_TOKEN`) — see [Observability](#observability) |
 
 While maintenance mode is on, `/api`, `/v1` and `/mcp` answer `503` with a `Retry-After` header. Health checks, signing in to an existing account and the requests of an admin's session still work. An API key does not, not even one of an admin. A request with an ended session gets a `401`, so an admin knows to sign in again.
 
-### Auth
-
-| Method   | Endpoint                    | Description                           |
-| -------- | --------------------------- | ------------------------------------- |
-| `GET`    | `/api/auth/setup-status`    | Check if initial setup is needed      |
-| `POST`   | `/api/auth/register`        | Create account                        |
-| `POST`   | `/api/auth/login`           | Sign in                               |
-| `POST`   | `/api/auth/logout`          | Sign out                              |
-| `GET`    | `/api/auth/me`              | Current user                          |
-| `PATCH`  | `/api/auth/me`              | Update profile (name, email)          |
-| `POST`   | `/api/auth/change-password` | Change password                       |
-| `POST`   | `/api/auth/forgot-password` | Request password reset                |
-| `POST`   | `/api/auth/reset-password`  | Reset password with token             |
-| `DELETE` | `/api/auth/account`         | Delete account                        |
-| `GET`    | `/api/auth/google`          | Google OAuth login                    |
-| `GET`    | `/api/auth/google/callback` | Google OAuth callback                 |
-| `GET`    | `/api/auth/github`          | GitHub OAuth login                    |
-| `GET`    | `/api/auth/github/callback` | GitHub OAuth callback                 |
-| `GET`    | `/api/auth/link/google`     | Link Google account (requires auth)   |
-| `GET`    | `/api/auth/link/github`     | Link GitHub account (requires auth)   |
-| `DELETE` | `/api/auth/link/:provider`  | Unlink OAuth provider (requires auth) |
-
-> A wrong password in `change-password` or `account` answers `403`. A `401` always means that there is no valid session, or that the sign-in failed.
->
-> The only active admin cannot delete their account (`409`) while other users exist: somebody else has to be an admin first.
-
-### Setup
-
-| Method | Endpoint                       | Description                          |
-| ------ | ------------------------------ | ------------------------------------ |
-| `GET`  | `/api/setup/status`            | Current setup step (1–3 or complete) |
-| `POST` | `/api/setup/step-2`            | Set instance name and registration   |
-| `POST` | `/api/setup/skip-integrations` | Skip integration setup               |
-| `POST` | `/api/setup/complete`          | Mark setup as complete               |
-
-> The first account becomes the admin and completes the setup, whether it is created by email, Google or GitHub. `npm run db:seed` leaves the setup completed too.
-
-### Diagrams
-
-| Method   | Endpoint                      | Description                                                          |
-| -------- | ----------------------------- | -------------------------------------------------------------------- |
-| `GET`    | `/api/diagrams`               | List diagrams (filter by folder/workspace)                           |
-| `GET`    | `/api/diagrams/search`        | Search by title and by the text on a board                           |
-| `POST`   | `/api/diagrams`               | Create diagram (default: personal space)                             |
-| `GET`    | `/api/diagrams/:id`           | Get diagram                                                          |
-| `PATCH`  | `/api/diagrams/:id`           | Update diagram                                                       |
-| `POST`   | `/api/diagrams/:id/scene`     | Merge a save from an open board                                      |
-| `DELETE` | `/api/diagrams/:id`           | Move diagram to the trash                                            |
-| `PUT`    | `/api/diagrams/:id/thumbnail` | Update thumbnail                                                     |
-| `POST`   | `/api/diagrams/:id/move`      | Move to a folder or a workspace; share links of who loses access end |
-| `PATCH`  | `/api/diagrams/:id/star`      | Star or unstar it, only for yourself                                 |
-| `POST`   | `/api/diagrams/:id/duplicate` | Duplicate diagram                                                    |
-
-### Comments
-
-| Method   | Endpoint                                       | Description          |
-| -------- | ---------------------------------------------- | -------------------- |
-| `GET`    | `/api/diagrams/:id/comments`                   | List comment threads |
-| `POST`   | `/api/diagrams/:id/comments`                   | Create comment       |
-| `POST`   | `/api/diagrams/:id/comments/:threadId/replies` | Reply to thread      |
-| `PATCH`  | `/api/diagrams/:id/comments/:threadId/resolve` | Resolve/unresolve    |
-| `DELETE` | `/api/diagrams/:id/comments/:threadId`         | Delete thread        |
-| `POST`   | `/api/diagrams/:id/comments/:threadId/like`    | Toggle like          |
-
-### Folders
-
-| Method   | Endpoint           | Description                                         |
-| -------- | ------------------ | --------------------------------------------------- |
-| `GET`    | `/api/folders`     | List folders                                        |
-| `POST`   | `/api/folders`     | Create folder                                       |
-| `PATCH`  | `/api/folders/:id` | Rename folder (who made it, while in its workspace) |
-| `DELETE` | `/api/folders/:id` | Delete folder (who made it, while in its workspace) |
-
-### Trash
-
-| Method   | Endpoint                 | Description                                    |
-| -------- | ------------------------ | ---------------------------------------------- |
-| `GET`    | `/api/trash`             | List the deleted diagrams that you can restore |
-| `POST`   | `/api/trash/:id/restore` | Restore a diagram                              |
-| `DELETE` | `/api/trash/:id`         | Delete it for good                             |
-
-### Library
-
-| Method | Endpoint       | Description                                               |
-| ------ | -------------- | --------------------------------------------------------- |
-| `GET`  | `/api/library` | Get the shapes that you keep in the library of the editor |
-| `PUT`  | `/api/library` | Replace them                                              |
-
-### Tags
-
-| Method   | Endpoint                 | Description             |
-| -------- | ------------------------ | ----------------------- |
-| `GET`    | `/api/tags`              | List tags               |
-| `POST`   | `/api/tags`              | Create tag              |
-| `PATCH`  | `/api/tags/:id`          | Update tag              |
-| `DELETE` | `/api/tags/:id`          | Delete tag              |
-| `POST`   | `/api/tags/:id/assign`   | Assign tag to diagram   |
-| `POST`   | `/api/tags/:id/unassign` | Remove tag from diagram |
-
-> Creating or renaming a tag to a name that you already use answers `409`.
-
-### Workspaces
-
-| Method   | Endpoint                                 | Description                                                                                                                                   |
-| -------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/api/workspaces`                        | List workspaces                                                                                                                               |
-| `POST`   | `/api/workspaces`                        | Create workspace                                                                                                                              |
-| `GET`    | `/api/workspaces/:id`                    | Get workspace                                                                                                                                 |
-| `PATCH`  | `/api/workspaces/:id`                    | Update workspace                                                                                                                              |
-| `DELETE` | `/api/workspaces/:id`                    | Delete workspace                                                                                                                              |
-| `POST`   | `/api/workspaces/:id/invite`             | Invite member; the invitation ends if who made it stops being an admin                                                                        |
-| `PATCH`  | `/api/workspaces/:id/members/:userId`    | Update member role; a lower one ends their pending invitations, and makes the editor links of a new viewer read-only                          |
-| `DELETE` | `/api/workspaces/:id/members/:userId`    | Remove member, or leave: their diagrams, folders and templates pass to the workspace owner, and their share links and pending invitations end |
-| `POST`   | `/api/workspaces/:id/transfer-ownership` | Transfer workspace ownership to admin member, with its owner's diagrams and templates if asked, all or none                                   |
-| `GET`    | `/api/workspaces/owned-shared`           | List owned workspaces with other members                                                                                                      |
-
-### Share
-
-| Method   | Endpoint                      | Description                                  |
-| -------- | ----------------------------- | -------------------------------------------- |
-| `POST`   | `/api/share/:diagramId`       | Create share link                            |
-| `GET`    | `/api/share/:diagramId/links` | List share links (owner: all; editor: own)   |
-| `GET`    | `/api/share/link/:token`      | Resolve share link                           |
-| `DELETE` | `/api/share/link/:token`      | Revoke share link (creator or diagram owner) |
-
-### Board images
-
-| Method | Endpoint                                      | Description                                     |
-| ------ | --------------------------------------------- | ----------------------------------------------- |
-| `GET`  | `/api/board-files/diagram/:diagramId/:fileId` | An image of a board, for its members            |
-| `PUT`  | `/api/board-files/diagram/:diagramId/:fileId` | Save an image of a board; the body is the image |
-| `GET`  | `/api/board-files/shared/:token/:fileId`      | The same, for whoever has a share link          |
-| `PUT`  | `/api/board-files/shared/:token/:fileId`      | The same, with a link that can edit             |
-
-### Templates
-
-| Method   | Endpoint                            | Description                                                                    |
-| -------- | ----------------------------------- | ------------------------------------------------------------------------------ |
-| `GET`    | `/api/templates`                    | List your templates, plus a workspace's with `?workspaceId=` (members only)    |
-| `GET`    | `/api/templates/:id`                | Get a template you created or one in a workspace you belong to (404 otherwise) |
-| `POST`   | `/api/templates`                    | Create custom template from current canvas                                     |
-| `POST`   | `/api/templates/:id/use`            | Create a new diagram from a template you can read (default: personal space)    |
-| `PATCH`  | `/api/templates/:id`                | Update custom template (title, description, category)                          |
-| `DELETE` | `/api/templates/:id`                | Delete custom template                                                         |
-| `POST`   | `/api/templates/transfer-ownership` | Bulk transfer template ownership, all or none                                  |
-
-### Snapshots
-
-| Method   | Endpoint                                          | Description                                                           |
-| -------- | ------------------------------------------------- | --------------------------------------------------------------------- |
-| `GET`    | `/api/diagrams/:id/snapshots`                     | List snapshots (metadata only)                                        |
-| `POST`   | `/api/diagrams/:id/snapshots`                     | Create snapshot of the scene, or of the `elements` sent (edit access) |
-| `GET`    | `/api/diagrams/:id/snapshots/:snapshotId`         | Get full snapshot (with elements)                                     |
-| `POST`   | `/api/diagrams/:id/snapshots/:snapshotId/restore` | Restore snapshot (creates pre-restore backup)                         |
-| `PATCH`  | `/api/diagrams/:id/snapshots/:snapshotId`         | Rename snapshot                                                       |
-| `DELETE` | `/api/diagrams/:id/snapshots/:snapshotId`         | Delete snapshot                                                       |
-
-### Diagrams — Transfer
-
-| Method | Endpoint                           | Description                                                                   |
-| ------ | ---------------------------------- | ----------------------------------------------------------------------------- |
-| `POST` | `/api/diagrams/transfer-ownership` | Bulk transfer diagram ownership, all or none (409 when one changed meanwhile) |
-
-### Drive
-
-| Method | Endpoint                   | Description             |
-| ------ | -------------------------- | ----------------------- |
-| `GET`  | `/api/drive/status`        | Drive connection status |
-| `POST` | `/api/drive/export`        | Export diagram to Drive |
-| `POST` | `/api/drive/import`        | Import to a workspace   |
-| `POST` | `/api/drive/backup/toggle` | Toggle auto-backup      |
-| `POST` | `/api/drive/disconnect`    | Disconnect Drive        |
-
-### Admin
-
-| Method   | Endpoint                     | Description                    |
-| -------- | ---------------------------- | ------------------------------ |
-| `GET`    | `/api/admin/metrics`         | Instance metrics               |
-| `GET`    | `/api/admin/users`           | List all users                 |
-| `PATCH`  | `/api/admin/users/:id`       | Update user (role, status)     |
-| `DELETE` | `/api/admin/users/:id`       | Delete user                    |
-| `GET`    | `/api/admin/settings`        | Get site settings              |
-| `PATCH`  | `/api/admin/settings`        | Update site settings           |
-| `POST`   | `/api/admin/invite`          | Send invite email              |
-| `GET`    | `/api/admin/invitations`     | List pending invitations       |
-| `GET`    | `/api/admin/integrations`    | Get integration secrets status |
-| `PATCH`  | `/api/admin/integrations`    | Update integration secrets     |
-| `GET`    | `/api/admin/backups`         | List database backups          |
-| `POST`   | `/api/admin/backups/trigger` | Trigger manual backup          |
-
-### Webhooks (Admin)
-
-Registration requires `ENCRYPTION_KEY`; without it `GET /api/admin/webhooks` reports
-`encryptionEnabled: false` and the mutating endpoints answer 400. The signing secret is generated
-server-side and returned only by the create and regenerate endpoints — it is never readable again.
-
-| Method   | Endpoint                             | Description                                  |
-| -------- | ------------------------------------ | -------------------------------------------- |
-| `GET`    | `/api/admin/webhooks`                | List webhooks + selectable events            |
-| `POST`   | `/api/admin/webhooks`                | Register a webhook, returns the secret once  |
-| `PATCH`  | `/api/admin/webhooks/:id`            | Update url, description, events or active    |
-| `DELETE` | `/api/admin/webhooks/:id`            | Delete a webhook and its delivery log        |
-| `POST`   | `/api/admin/webhooks/:id/secret`     | Regenerate the signing secret, returned once |
-| `GET`    | `/api/admin/webhooks/:id/deliveries` | Delivery / dead-letter log (`?limit=`)       |
-| `POST`   | `/api/admin/webhooks/:id/test`       | Send a signed `webhook.test` event now       |
-
-### API Keys
-
-| Method   | Endpoint            | Description                    |
-| -------- | ------------------- | ------------------------------ |
-| `GET`    | `/api/api-keys`     | List API keys for current user |
-| `POST`   | `/api/api-keys`     | Create a new API key           |
-| `DELETE` | `/api/api-keys/:id` | Revoke an API key              |
-
 ### Public API `/v1/`
 
-All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and `X-Drawhaus-Client` headers. Operations are scoped to the API key's workspace.
+All `/v1/` endpoints (except health) require `Authorization: Bearer dhk_...` and `X-Drawhaus-Client` headers. Operations are scoped to the API key's workspace. The full contract is the [OpenAPI spec](docs/api/v1/openapi.yaml); an instance serves it at `/v1/docs`.
 
 | Method   | Endpoint                 | Auth    | Description                                |
 | -------- | ------------------------ | ------- | ------------------------------------------ |
@@ -542,6 +253,8 @@ codex mcp add drawhaus --url https://api.example.com/mcp \
 
 There is no tool to delete, on purpose.
 
+To tell another system when a diagram changes, use [webhooks](docs/guides/webhooks.md).
+
 To keep a picture in a repository, download it from the API:
 
 ```bash
@@ -560,98 +273,25 @@ For another agent that reads `SKILL.md` files, copy the folder to where it keeps
 
 ---
 
-## Routes
-
-| Path                       | Access        | Description                                        |
-| -------------------------- | ------------- | -------------------------------------------------- |
-| `/`                        | Public        | Landing page (redirects to dashboard if logged in) |
-| `/setup`                   | Public        | First-time admin creation                          |
-| `/login`                   | Public        | Sign in                                            |
-| `/register`                | Public        | Create account                                     |
-| `/forgot-password`         | Public        | Request password reset                             |
-| `/reset-password/:token`   | Public        | Set new password                                   |
-| `/invite/:token`           | Public        | Site invite link; opens registration               |
-| `/workspace-invite/:token` | Public        | Workspace invitation; log in to accept             |
-| `/privacy`, `/terms`       | Public        | Privacy policy and terms of service                |
-| `/self-host`               | Public        | Self-hosting guide                                 |
-| `/dashboard`               | Authenticated | Diagram list with folders                          |
-| `/board/:id`               | Authenticated | Excalidraw editor                                  |
-| `/settings`                | Authenticated | Profile, security, preferences                     |
-| `/admin`                   | Admin only    | User management, metrics, invites                  |
-| `/share/:token`            | Public        | Join session via share link                        |
-| `/embed/:token`            | Public        | Read-only embed view                               |
-
-Only the Authenticated routes send a signed-out visitor, or a request that answers 401, to `/login`.
-A 401 on a public route is left to that page.
-
----
-
-## Testing
-
-### Unit & Integration Tests
-
-```bash
-npm test --workspace=backend
-```
-
-These run without a database, over in-memory fakes.
-
-### PostgreSQL Tests
-
-```bash
-npm run test:pg --workspace=backend
-```
-
-Runs the `src/__tests__/postgres/*.pg-test.ts` suite against the database in `DATABASE_URL`, defaulting to `postgres://drawhaus:drawhaus@db:5432/drawhaus_test` (the devcontainer's Postgres). The run refuses any database whose name does not end in `_test`, creates it if missing, rebuilds its schema from the migrations, and truncates every table between tests. The backup tests need `pg_dump` and `psql` of the server's major version (16), and fail without them; set `PG_BIN_PATH` when they are not on the `PATH`. They also create and drop a role and a second database, so the user must be a superuser.
-
-### End-to-End Tests (Playwright)
-
-In CI, every PR and push to `master` runs only the `@smoke` subset (`e2e/tests/smoke/`), after the
-`validate` job. The full suite is `ci-e2e.yml`: nightly at 08:00 UTC, on every push to a
-`release/*` branch and on demand (Actions → E2E Full → Run workflow). It is not a required check;
-read it before tagging a release. Locally it starts its own
-backend (port 4000) and frontend (port 5173) and needs PostgreSQL with a disposable database whose
-name ends in `_e2e` or `_test`, because the schema is wiped on every run:
-
-```bash
-psql -h db -U drawhaus -d postgres -c "CREATE DATABASE drawhaus_e2e"  # once; the default DATABASE_URL
-cd e2e
-npx playwright install chromium   # once; system libraries: sudo npx playwright install-deps chromium
-npm test                          # or a single test: npx playwright test -g "survives a reload"
-```
-
-Ports 4000 and 5173 must be free: the suite never attaches to a server it did not start unless
-`E2E_REUSE_SERVER=1`. See [`e2e/README.md`](e2e/README.md) for the fixtures, the canvas tests and
-the `test.fixme` tests pinned to known product bugs.
-
----
-
 ## Contributing
 
-1. Fork the repo and create a feature branch
-2. Make changes — keep PRs small and focused
-3. Run `npm run lint && npm run typecheck` before pushing
-4. Run `npm test --workspace=backend` to verify backend tests pass
-5. Open a PR against `master`
-
-CI runs automatically on every PR (lint, typecheck, frontend, backend and package tests, then the
-Playwright E2E suite).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the tests and the pull request rules.
 
 ---
 
 ## Documentation
 
-| Document                                 | Description                                                     |
-| ---------------------------------------- | --------------------------------------------------------------- |
-| [GETTING_STARTED.md](GETTING_STARTED.md) | Run Drawhaus locally — all paths, social login, troubleshooting |
-| [CHANGELOG.md](CHANGELOG.md)             | Full version history                                            |
-| [docs/ROADMAP.md](docs/ROADMAP.md)       | Strategy, shipped capabilities, decision log                    |
-| [docs/VISION.md](docs/VISION.md)         | Mission, principles and what comes next                         |
-| [docs/WORKFLOW.md](docs/WORKFLOW.md)     | AI-assisted build cycle and conventions                         |
-| [design/brand/](design/brand/README.md)  | Brand guide, assets, and design tokens                          |
-| [docs/adr/](docs/adr/)                   | Architecture Decision Records                                   |
-| [docs/specs/](docs/specs/)               | Feature implementation specs                                    |
-| [docs/guides/](docs/guides/)             | Deploy and release guides                                       |
+| Document                                     | Description                                                     |
+| -------------------------------------------- | --------------------------------------------------------------- |
+| [GETTING_STARTED.md](GETTING_STARTED.md)     | Run Drawhaus locally — all paths, social login, troubleshooting |
+| [CHANGELOG.md](CHANGELOG.md)                 | Full version history                                            |
+| [docs/ROADMAP.md](docs/ROADMAP.md)           | How we prioritize and what we will not build                    |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the parts fit together                                      |
+| [docs/VISION.md](docs/VISION.md)             | Mission, principles and what comes next                         |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md)         | How work reaches a PR, and the ADR format                       |
+| [design/brand/](design/brand/README.md)      | Brand guide, assets, and design tokens                          |
+| [docs/adr/](docs/adr/)                       | Architecture Decision Records                                   |
+| [docs/guides/](docs/guides/)                 | Deploy guide and webhooks reference                             |
 
 ---
 
