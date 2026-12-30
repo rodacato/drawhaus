@@ -1,10 +1,13 @@
 import crypto from "crypto";
 import type { InvitationRepository } from "../../domain/ports/invitation-repository";
 import type { Invitation } from "../../domain/entities/invitation";
-import type { UserRole } from "../../domain/entities/user";
+import type { User, UserRole } from "../../domain/entities/user";
+import type { NewUser, UserRepository } from "../../domain/ports/user-repository";
 
 export class InMemoryInvitationRepository implements InvitationRepository {
   store: Invitation[] = [];
+
+  constructor(private readonly users: UserRepository) {}
 
   async create(data: {
     email: string;
@@ -31,9 +34,12 @@ export class InMemoryInvitationRepository implements InvitationRepository {
     return this.store.find((i) => i.token === token) ?? null;
   }
 
-  async markUsed(id: string): Promise<void> {
-    const inv = this.store.find((i) => i.id === id);
-    if (inv) inv.usedAt = new Date();
+  async accept(id: string, data: Omit<NewUser, "email">): Promise<User | null> {
+    const invitation = this.store.find((i) => i.id === id);
+    if (!invitation || invitation.usedAt || invitation.expiresAt <= new Date()) return null;
+    invitation.usedAt = new Date();
+    const user = await this.users.create({ ...data, email: invitation.email });
+    return this.users.adminUpdate(user.id, { role: invitation.role });
   }
 
   async listPending(): Promise<Invitation[]> {

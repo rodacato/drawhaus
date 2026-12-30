@@ -10,7 +10,7 @@ import { ConflictError, ExpiredError, NotFoundError } from "../../../domain/erro
 function setup() {
   const users = new InMemoryUserRepository();
   const sessions = new InMemorySessionRepository(() => users.store);
-  const invitations = new InMemoryInvitationRepository();
+  const invitations = new InMemoryInvitationRepository(users);
   const hasher = new FakeHasher();
   const useCase = new AcceptInviteUseCase(users, sessions, invitations, hasher);
   void users.create({ email: "inviter@example.com", name: "I", passwordHash: "x" });
@@ -53,7 +53,7 @@ describe("AcceptInviteUseCase", () => {
     it("throws ConflictError if invitation already used", async () => {
       const { invitations, useCase } = setup();
       const invite = await createInvite(invitations);
-      await invitations.markUsed(invite.id);
+      invite.usedAt = new Date();
 
       await assert.rejects(
         () => useCase.resolve("invite-token"),
@@ -94,7 +94,7 @@ describe("AcceptInviteUseCase", () => {
       assert.ok(stored?.usedAt);
     });
 
-    it("applies admin role via adminUpdate when invitation.role is admin", async () => {
+    it("creates an admin when the invitation is for one", async () => {
       const { users, invitations, useCase } = setup();
       await createInvite(invitations, { role: "admin" });
 
@@ -128,16 +128,34 @@ describe("AcceptInviteUseCase", () => {
       assert.equal(users.store[1].passwordHash, "hashed_pw12345678");
     });
 
-    it("answers that the invitation is gone when whoever sent it was the last person", async () => {
-      const { users, invitations, useCase } = setup();
-      await createInvite(invitations);
-      users.store = [];
+    it("creates nobody when the invitation goes away while the password is hashed", async () => {
+      const { users, invitations, hasher, useCase } = setup();
+      await createInvite(invitations, { role: "admin" });
+      hasher.hash = async () => {
+        invitations.store = [];
+        return "hash";
+      };
 
       await assert.rejects(
         useCase.execute({ token: "invite-token", name: "N", password: "password123" }),
         NotFoundError,
       );
-      assert.equal(users.store.length, 0);
+      assert.equal(users.store.length, 1);
+    });
+
+    it("says that the invitation was used when somebody was faster", async () => {
+      const { users, invitations, hasher, useCase } = setup();
+      const invite = await createInvite(invitations);
+      hasher.hash = async () => {
+        invite.usedAt = new Date();
+        return "hash";
+      };
+
+      await assert.rejects(
+        useCase.execute({ token: "invite-token", name: "N", password: "password123" }),
+        ConflictError,
+      );
+      assert.equal(users.store.length, 1);
     });
   });
 });

@@ -5,13 +5,16 @@ import { Client } from "pg";
 import { config } from "../../infrastructure/config";
 import { pool } from "../../infrastructure/db";
 import { PgWebhookRepository } from "../../infrastructure/persistence/pg-webhook-repository";
+import { PgUserRepository } from "../../infrastructure/persistence/pg-user-repository";
 import type { WebhookPayload } from "../../domain/entities/webhook";
 import { createUser } from "./fixtures";
 import { useTestDatabase } from "./test-database";
 
 useTestDatabase();
+let admin: string;
 beforeEach(async () => {
-  await createUser();
+  admin = await createUser();
+  await new PgUserRepository().adminUpdate(admin, { role: "admin" });
 });
 
 const KEY = "a".repeat(64);
@@ -32,13 +35,16 @@ function payload(id: string): WebhookPayload {
 }
 
 async function newWebhook(overrides: { active?: boolean; secret?: string } = {}) {
-  return webhooks.create({
-    url: "https://receiver.test/hook",
-    secret: overrides.secret ?? "whsec_one",
-    description: "CI",
-    events: ["diagram.created", "template.created"],
-    active: overrides.active,
-  });
+  return webhooks.create(
+    {
+      url: "https://receiver.test/hook",
+      secret: overrides.secret ?? "whsec_one",
+      description: "CI",
+      events: ["diagram.created", "template.created"],
+      active: overrides.active,
+    },
+    admin,
+  );
 }
 
 async function enqueueOne(webhookId: string) {
@@ -83,11 +89,14 @@ describe("PgWebhookRepository — configuration", () => {
   it("findActiveForEvent returns only active webhooks subscribed to that event", async () => {
     const subscribed = await newWebhook();
     await newWebhook({ active: false });
-    await webhooks.create({
-      url: "https://other.test/hook",
-      secret: "s",
-      events: ["diagram.deleted"],
-    });
+    await webhooks.create(
+      {
+        url: "https://other.test/hook",
+        secret: "s",
+        events: ["diagram.deleted"],
+      },
+      admin,
+    );
 
     const found = await webhooks.findActiveForEvent("diagram.created");
     assert.deepEqual(

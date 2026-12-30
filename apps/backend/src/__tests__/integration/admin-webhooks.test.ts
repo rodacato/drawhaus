@@ -79,7 +79,7 @@ function buildApp(opts?: { withWebhooks?: boolean }) {
     createAdminRoutes(
       {} as unknown as Parameters<typeof createAdminRoutes>[0],
       requireAuth,
-      new InMemoryInvitationRepository(),
+      new InMemoryInvitationRepository(new InMemoryUserRepository()),
       undefined,
       webhooks,
     ),

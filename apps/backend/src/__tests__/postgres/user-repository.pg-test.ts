@@ -113,14 +113,18 @@ describe("PgUserRepository — the first user", () => {
 
     await Promise.allSettled([
       users.delete(admin),
-      ...Array.from({ length: 5 }, () => secrets.set("RESEND_API_KEY", "old")),
-      ...Array.from({ length: 5 }, () => webhooks.create(hook)),
+      ...Array.from({ length: 5 }, () => secrets.set("RESEND_API_KEY", "old", admin)),
+      ...Array.from({ length: 5 }, () => webhooks.create(hook, admin)),
     ]);
 
     assert.equal(await users.count(), 0);
     assert.equal(await countRows("integration_secrets", "true", []), 0);
     assert.equal(await countRows("webhooks", "true", []), 0);
-    await assert.rejects(secrets.set("RESEND_API_KEY", "old"), ForbiddenError);
+
+    // Somebody new signs up before the late request gets its turn.
+    await signUp("new@x.test");
+    await assert.rejects(secrets.set("RESEND_API_KEY", "old", admin), ForbiddenError);
+    await assert.rejects(webhooks.create(hook, admin), ForbiddenError);
   });
 
   it("finds no keys or webhooks of the last person who left", async () => {

@@ -17,18 +17,24 @@ export type CreateWebhookInput = {
 export class CreateWebhookUseCase {
   constructor(private readonly webhooks: WebhookRepository) {}
 
-  async execute(input: CreateWebhookInput): Promise<{ webhook: Webhook; secret: string }> {
+  async execute(
+    input: CreateWebhookInput,
+    adminId: string,
+  ): Promise<{ webhook: Webhook; secret: string }> {
     const rejection = checkWebhookUrl(input.url);
     if (rejection) throw new InvalidInputError(webhookUrlRejectionMessage(rejection));
 
     const secret = generateWebhookSecret();
-    const webhook = await this.webhooks.create({
-      url: input.url,
-      description: input.description,
-      events: input.events,
-      active: input.active,
-      secret,
-    });
+    const webhook = await this.webhooks.create(
+      {
+        url: input.url,
+        description: input.description,
+        events: input.events,
+        active: input.active,
+        secret,
+      },
+      adminId,
+    );
     return { webhook, secret };
   }
 }

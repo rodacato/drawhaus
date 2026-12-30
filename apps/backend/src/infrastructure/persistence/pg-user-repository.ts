@@ -40,7 +40,7 @@ function toDomain(row: UserRow): User {
   };
 }
 
-async function insertUser(
+export async function insertUser(
   db: Pick<PoolClient, "query">,
   data: NewUser,
   role: UserRole,

@@ -1,5 +1,6 @@
 import type { Invitation } from "../entities/invitation";
-import type { UserRole } from "../entities/user";
+import type { User, UserRole } from "../entities/user";
+import type { NewUser } from "./user-repository";
 
 export interface InvitationRepository {
   create(data: {
@@ -10,6 +11,7 @@ export interface InvitationRepository {
     expiresAt: Date;
   }): Promise<Invitation>;
   findByToken(token: string): Promise<Invitation | null>;
-  markUsed(id: string): Promise<void>;
+  /** Creates its account and uses it up in one step. Null when it was used, expired or deleted. */
+  accept(id: string, data: Omit<NewUser, "email">): Promise<User | null>;
   listPending(): Promise<Invitation[]>;
 }

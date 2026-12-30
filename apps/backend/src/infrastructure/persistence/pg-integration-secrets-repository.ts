@@ -1,7 +1,7 @@
 import type { IntegrationSecretsRepository } from "../../domain/ports/integration-secrets-repository";
 import { encrypt, decrypt } from "../services/encryption";
 import { pool, withTransaction } from "../db";
-import { requireUsers } from "./lock-instance";
+import { requireStillAdmin } from "./lock-instance";
 
 export class PgIntegrationSecretsRepository implements IntegrationSecretsRepository {
   constructor(private readonly encryptionKey: string) {}
@@ -21,11 +21,11 @@ export class PgIntegrationSecretsRepository implements IntegrationSecretsReposit
     );
   }
 
-  async set(key: string, value: string): Promise<void> {
+  async set(key: string, value: string, adminId: string): Promise<void> {
     const { encrypted, iv, authTag } = encrypt(value, this.encryptionKey);
 
     await withTransaction(async (client) => {
-      await requireUsers(client);
+      await requireStillAdmin(client, adminId);
       await client.query(
         `INSERT INTO integration_secrets (key, encrypted_value, iv, auth_tag, updated_at)
          VALUES ($1, $2, $3, $4, now())

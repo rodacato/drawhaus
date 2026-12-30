@@ -1,7 +1,10 @@
 import type { InvitationRepository } from "../../domain/ports/invitation-repository";
 import type { Invitation } from "../../domain/entities/invitation";
-import type { UserRole } from "../../domain/entities/user";
-import { pool } from "../db";
+import type { User, UserRole } from "../../domain/entities/user";
+import type { NewUser } from "../../domain/ports/user-repository";
+import { pool, withTransaction } from "../db";
+import { lockInstance } from "./lock-instance";
+import { insertUser } from "./pg-user-repository";
 
 type InvitationRow = {
   id: string;
@@ -54,8 +57,19 @@ export class PgInvitationRepository implements InvitationRepository {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
-  async markUsed(id: string): Promise<void> {
-    await pool.query("UPDATE invitations SET used_at = now() WHERE id = $1", [id]);
+  async accept(id: string, data: Omit<NewUser, "email">): Promise<User | null> {
+    return withTransaction(async (client) => {
+      // The invitation goes with whoever sent it, so if it is here, somebody is.
+      await lockInstance(client);
+      const { rows } = await client.query<Pick<InvitationRow, "email" | "role">>(
+        `UPDATE invitations SET used_at = now()
+         WHERE id = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING email, role`,
+        [id],
+      );
+      if (!rows[0]) return null;
+      return insertUser(client, { ...data, email: rows[0].email }, rows[0].role);
+    });
   }
 
   async listPending(): Promise<Invitation[]> {

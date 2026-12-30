@@ -25,20 +25,13 @@ export class AcceptInviteUseCase {
     if (existing) throw new ConflictError("A user with this email already exists");
 
     const passwordHash = await this.hasher.hash(input.password);
-    const user = await this.users.createNext({
-      email: invitation.email,
-      name: input.name,
-      passwordHash,
-    });
-    // Whoever invited them was the last person, and the invitation went with them.
-    if (!user) throw new NotFoundError("Invitation");
-
-    if (invitation.role === "admin") {
-      await this.users.adminUpdate(user.id, { role: "admin" });
-      user.role = "admin";
+    const user = await this.invitations.accept(invitation.id, { name: input.name, passwordHash });
+    if (!user) {
+      // It changed while the password was hashed. This says how.
+      await this.assertUsableInvitation(input.token);
+      throw new NotFoundError("Invitation");
     }
 
-    await this.invitations.markUsed(invitation.id);
     const session = await this.sessions.create(user.id);
 
     return {

@@ -60,7 +60,7 @@ function createApp(emailService: EmailService = new NoopEmailService()) {
     sessions,
     new FakeRealtimeNotifier(),
   );
-  const invitations = new InMemoryInvitationRepository();
+  const invitations = new InMemoryInvitationRepository(users);
   const passwordResets = new InMemoryPasswordResetRepository();
   const acceptInvite = new AcceptInviteUseCase(users, sessions, invitations, hasher);
   const forgotPassword = new ForgotPasswordUseCase(users, passwordResets, emailService);
