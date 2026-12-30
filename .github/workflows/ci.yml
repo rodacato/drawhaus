@@ -14,8 +14,38 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Validate
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build workspace packages
+        run: |
+          npm run build --workspace=@drawhaus/helpers
+          npm run build --workspace=@drawhaus/plantuml-to-excalidraw
+          npm run build --workspace=@drawhaus/mermaid-to-excalidraw
+          npm run build --workspace=@drawhaus/board-image
+
+      - name: Backend tests
+        run: npm run test --workspace=backend
+
+  postgres:
+    name: Backend on PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -33,6 +63,47 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build workspace packages
+        run: |
+          npm run build --workspace=@drawhaus/helpers
+          npm run build --workspace=@drawhaus/plantuml-to-excalidraw
+          npm run build --workspace=@drawhaus/mermaid-to-excalidraw
+          npm run build --workspace=@drawhaus/board-image
+
+      # The runner's own client can be newer than the server, which cannot load what a newer pg_dump writes.
+      - name: Install the PostgreSQL 16 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-16
+
+      - name: Backend Postgres tests
+        run: npm run test:pg --workspace=backend
+        env:
+          DATABASE_URL: postgres://drawhaus:drawhaus@localhost:5432/drawhaus_test
+          PG_BIN_PATH: /usr/lib/postgresql/16/bin
+
+  frontend:
+    name: Lint, types, frontend and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -76,29 +147,26 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-      - name: Backend tests
-        run: npm run test --workspace=backend
-
-      # The runner's own client can be newer than the server, which cannot load what a newer pg_dump writes.
-      - name: Install the PostgreSQL 16 client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y --no-install-recommends postgresql-client-16
-
-      - name: Backend Postgres tests
-        run: npm run test:pg --workspace=backend
-        env:
-          DATABASE_URL: postgres://drawhaus:drawhaus@localhost:5432/drawhaus_test
-          PG_BIN_PATH: /usr/lib/postgresql/16/bin
-
       - name: Package tests
         run: npm run test:packages
 
+  # The ruleset of master requires this name. A skipped check counts as passed, so it always runs.
+  validate:
+    name: Validate
+    needs: [backend, postgres, frontend]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = "success success success" ]
+
   e2e:
     name: E2E Tests
-    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
