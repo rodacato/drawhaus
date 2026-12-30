@@ -58,6 +58,9 @@ export function drawNote(shape: El, text: string, labelId: string): El[] {
   return [drawn, { ...written, originalText: text }];
 }
 
+/** Whether an arrow was drawn as the line of a note, also a copy of one. */
+export const looksLikeTie = (el: El) => el.type === "arrow" && markOf(el, "tie") !== undefined;
+
 /** Whether an arrow is the line of a note, and not one that somebody drew from it. */
 export function isTie(el: El): boolean {
   const [note] = endsOf(el);

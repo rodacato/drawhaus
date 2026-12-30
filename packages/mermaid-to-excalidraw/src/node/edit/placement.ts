@@ -14,8 +14,8 @@ import {
   type El,
   type Point,
 } from "./geometry.js";
-import { isTie } from "../note.js";
-import { PADDING, reattached, setBox } from "./resize.js";
+import { looksLikeTie } from "../note.js";
+import { placeIn, reattached, setBox } from "./resize.js";
 
 type Size = { width: number; height: number };
 export type Flow = "LR" | "TB";
@@ -38,7 +38,7 @@ export function flowOf(board: Board): Flow {
   for (const el of board.all()) {
     if (el.type !== "arrow") continue;
     // A note can be at any side of its shape.
-    if (isTie(el)) continue;
+    if (looksLikeTie(el)) continue;
     const points = pointsOf(el);
     const [[x0, y0], [x1, y1]] = [points[0], points[points.length - 1]];
     sideways += Math.abs(x1 - x0) > Math.abs(y1 - y0) ? 1 : -1;
@@ -261,7 +261,9 @@ function freeSpace(
   own?: El,
   moving: ReadonlySet<string> = new Set(),
 ): (box: Box) => boolean {
-  const ignored = new Set<unknown>([...chain.map((el) => el.id), own?.id, ...moving]);
+  const name = !own && chain[0] ? board.textIn(String(chain[0].id)) : undefined;
+  const leaves = name && isInMiddle(name) ? name.id : undefined;
+  const ignored = new Set<unknown>([...chain.map((el) => el.id), own?.id, leaves, ...moving]);
   const current = own && boxOf(own);
   const boxes: Box[] = [];
   const segments: [Point, Point][] = [];
@@ -271,10 +273,10 @@ function freeSpace(
     else if (!own) segments.push(...segmentsOf(el));
   }
   // A group that grows must not cover more of what is outside of it.
-  const levels = chain.map((el) => {
+  const levels = chain.map((el, i) => {
     const box = boxOf(el);
     const outside = boxes.filter((other) => !overlaps(box, other));
-    return { box, outside, title: own ? undefined : titleIn(board, el) };
+    return { box, outside, title: own ? undefined : titleIn(board, el, i === 0) };
   });
 
   const close = boxes.filter((box) => overlaps(area, box) && !(current && overlaps(current, box)));
@@ -289,7 +291,7 @@ function freeSpace(
       const isHeld = holds(box, inner);
       const grown = isHeld ? box : union(box, grow(inner, GROUP_PADDING));
       // The title stays at the top and in the middle, so it moves when the group grows.
-      if (title && overlaps(grow(title(grown), -2), inner)) return false;
+      if (title && overlaps(title(grown), inner)) return false;
       if (isHeld) return true;
       if (outside.some((other) => overlaps(grown, other))) return false;
       inner = grown;
@@ -298,17 +300,24 @@ function freeSpace(
   };
 }
 
-/** Where the title of a group is when a new shape gives the group another box. */
-function titleIn(board: Board, group: El): ((box: Box) => Box) | undefined {
+/** Where `setBox` leaves the title of a group when a new shape gives the group another box. */
+function titleIn(board: Board, group: El, isClosest: boolean): ((box: Box) => Box) | undefined {
+  const now = boxOf(group);
   const apart = board.titleOf(String(group.id));
+  if (apart) {
+    const title = boxOf(apart);
+    const right = title.x - now.x - now.width / 2;
+    return (box) => ({ ...title, x: box.x + box.width / 2 + right, y: box.y + title.y - now.y });
+  }
   const text = board.textIn(String(group.id));
-  // A text in the middle goes to the top when the group gets a shape.
-  const title = apart ?? (text?.verticalAlign === "bottom" ? undefined : text);
-  if (!title) return undefined;
-  const { width, height, y } = boxOf(title);
-  const down = apart ? y - boxOf(group).y : PADDING;
-  return (box) => ({ width, height, x: box.x + (box.width - width) / 2, y: box.y + down });
+  if (!text) return undefined;
+  const goesUp = isClosest && isInMiddle(text);
+  const written = goesUp ? { ...text, verticalAlign: "top" } : text;
+  return (box) => ({ ...boxOf(text), ...placeIn({ ...group, ...box }, written) });
 }
+
+/** A text in the middle of a group goes to the top when the group gets a shape. */
+export const isInMiddle = (text: El) => !["top", "bottom"].includes(String(text.verticalAlign));
 
 export function segmentsOf(el: El): [Point, Point][] {
   const [x, y] = [num(el.x), num(el.y)];
