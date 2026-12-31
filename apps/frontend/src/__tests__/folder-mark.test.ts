@@ -7,6 +7,7 @@ import {
   FOLDER_COLORS,
   FOLDER_ICONS,
   inkOn,
+  letterSize,
 } from "@/lib/folder-mark";
 
 describe("the letters of a folder", () => {
@@ -26,6 +27,21 @@ describe("the letters of a folder", () => {
 
   test("that a person writes keep only three letters or numbers", () => {
     expect(cleanLetters("a-1 🎡bcd")).toBe("A1B");
+  });
+});
+
+describe("the size of the letters", () => {
+  test.each(["日本語", "你好吗", "한국어", "ШЩЖ", "WMW"])(
+    "lets %s fit in the square",
+    (letters) => {
+      // Each of these letters takes about the whole size of the font.
+      expect(letterSize(letters, 28) * 3).toBeLessThan(28);
+    },
+  );
+
+  test("is larger for narrow letters, with or without an accent", () => {
+    expect(letterSize("STO", 28)).toBeGreaterThan(letterSize("日本語", 28));
+    expect(letterSize("ÑÁÉ", 28)).toBe(letterSize("NAE", 28));
   });
 });
 

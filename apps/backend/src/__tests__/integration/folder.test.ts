@@ -277,6 +277,26 @@ test("PATCH /api/folders/:id returns 404 for unknown folder", async () => {
   assert.equal(res.status, 404);
 });
 
+test("PATCH /api/folders/:id returns 404 when the folder is deleted during the save", async () => {
+  const app = createApp();
+  const cookie = await registerAndGetCookie(app, "fgone@example.com");
+  const { folder } = (
+    await request(app).post("/api/folders").set("Cookie", cookie).send({ name: "Mine" })
+  ).body;
+  const update = folders.update.bind(folders);
+  folders.update = async (id, changes) => {
+    await folders.delete(id);
+    return update(id, changes);
+  };
+
+  const res = await request(app)
+    .patch(`/api/folders/${folder.id}`)
+    .set("Cookie", cookie)
+    .send({ name: "New" });
+
+  assert.equal(res.status, 404);
+});
+
 test("PATCH /api/folders/:id returns 403 when not owner", async () => {
   const app = createApp();
   const ownerCookie = await registerAndGetCookie(app, "fowner@example.com");

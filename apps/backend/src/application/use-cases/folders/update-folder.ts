@@ -1,4 +1,5 @@
 import type { FolderChanges } from "../../../domain/entities/folder";
+import { NotFoundError } from "../../../domain/errors";
 import type { FolderRepository } from "../../../domain/ports/folder-repository";
 import type { WorkspaceRepository } from "../../../domain/ports/workspace-repository";
 import { requireFolderOwner } from "../../helpers/require-folder-owner";
@@ -15,6 +16,9 @@ export class UpdateFolderUseCase {
       folderId,
       userId,
     );
-    return this.folders.update(folderId, changes);
+    const folder = await this.folders.update(folderId, changes);
+    // Somebody deleted it after the check.
+    if (!folder) throw new NotFoundError("Folder");
+    return folder;
   }
 }
