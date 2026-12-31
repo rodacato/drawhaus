@@ -1,0 +1,28 @@
+type: object
+required: [diagrams, changedLast7Days, waiting, latest]
+properties:
+  diagrams:
+    type: integer
+    description: How many diagrams there are
+  changedLast7Days:
+    type: integer
+  waiting:
+    $ref: "./WaitingComments.yaml"
+  latest:
+    description: The last diagram that changed, or `null` when there is none
+    oneOf:
+      - type: "null"
+      - type: object
+        required: [id, title, url, updatedAt]
+        properties:
+          id:
+            type: string
+            format: uuid
+          title:
+            type: string
+          url:
+            type: string
+            format: uri
+          updatedAt:
+            type: string
+            format: date-time

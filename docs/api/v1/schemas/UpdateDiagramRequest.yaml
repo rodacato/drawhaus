@@ -5,6 +5,12 @@ properties:
     type: string
     minLength: 1
     maxLength: 200
+  folderId:
+    type: ["string", "null"]
+    format: uuid
+    description: >-
+      Moves the diagram to a folder of the workspace, or out of its folder with `null`. Only the owner
+      of the diagram can move it.
   elements:
     type: array
     items: {}

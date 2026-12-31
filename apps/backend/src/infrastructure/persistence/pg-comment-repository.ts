@@ -1,5 +1,5 @@
 import type { CommentRepository } from "../../domain/ports/comment-repository";
-import type { CommentThread, CommentReply } from "../../domain/entities/comment";
+import type { CommentThread, CommentReply, WaitingComments } from "../../domain/entities/comment";
 import { pool } from "../db";
 
 type ThreadRow = {
@@ -137,6 +137,27 @@ export class PgCommentRepository implements CommentRepository {
         repliesByThread.get(row.id) ?? [],
       );
     });
+  }
+
+  async countWaiting(diagramIds: string[], userId: string): Promise<Map<string, WaitingComments>> {
+    const { rows } = await pool.query<{ diagram_id: string } & WaitingComments>(
+      `SELECT diagram_id,
+              count(*) FILTER (WHERE NOT by_person)::int AS person,
+              count(*) FILTER (WHERE by_person)::int AS agent
+       FROM (
+         SELECT ct.diagram_id,
+                COALESCE(last.author_id, ct.author_id) = $2 AND last.agent_name IS NULL AS by_person
+         FROM comment_threads ct
+         LEFT JOIN LATERAL (
+           SELECT author_id, agent_name FROM comment_replies
+           WHERE thread_id = ct.id ORDER BY created_at DESC LIMIT 1
+         ) last ON true
+         WHERE ct.diagram_id = ANY($1::uuid[]) AND NOT ct.resolved
+       ) threads
+       GROUP BY diagram_id`,
+      [diagramIds, userId],
+    );
+    return new Map(rows.map(({ diagram_id, person, agent }) => [diagram_id, { person, agent }]));
   }
 
   async findThreadById(id: string, currentUserId?: string): Promise<CommentThread | null> {

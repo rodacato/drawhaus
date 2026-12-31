@@ -25,12 +25,14 @@ export function createMcpRoutes(
       if (typeof req.body !== "object" || req.body === null || Array.isArray(req.body)) {
         return res.status(400).json(rpcError("Send one JSON-RPC message as application/json"));
       }
-      const { authUser, apiKeyWorkspaceId, apiKeyName } = req as ApiKeyAuthedRequest;
+      const { authUser, apiKeyWorkspaceId, apiKeyName, apiKeyReadOnly } =
+        req as ApiKeyAuthedRequest;
       const server = createMcpServer(useCases, {
         ...options,
         userId: authUser.id,
         workspaceId: apiKeyWorkspaceId,
         agentName: apiKeyName,
+        readOnly: apiKeyReadOnly,
       });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,

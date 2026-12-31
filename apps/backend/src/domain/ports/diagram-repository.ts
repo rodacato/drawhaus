@@ -1,4 +1,10 @@
-import type { Diagram, DiagramRole, SeenDiagram, TrashedDiagram } from "../entities/diagram";
+import type {
+  Diagram,
+  DiagramOutline,
+  DiagramRole,
+  SeenDiagram,
+  TrashedDiagram,
+} from "../entities/diagram";
 import type { AccessChange } from "../entities/workspace";
 
 export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
@@ -17,6 +23,8 @@ export interface DiagramRepository {
     folderId?: string | null,
     workspaceId?: string,
   ): Promise<SeenDiagram[]>;
+  /** All those of the workspace, the last changed first. */
+  listOutlines(workspaceId: string): Promise<DiagramOutline[]>;
   findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null>;
   /** Throws ForbiddenError when the owner is not in the workspace any more. */
   create(data: {

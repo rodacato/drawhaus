@@ -10,6 +10,7 @@ export interface ApiKeyRepository {
     name: string;
     keyPrefix: string;
     keyHash: string;
+    readOnly: boolean;
     expiresAt: Date | null;
   }): Promise<ApiKey>;
   revoke(id: string): Promise<void>;

@@ -78,6 +78,7 @@ function makeKey(overrides: Partial<ApiKeyResponse> = {}): ApiKeyResponse {
     name: "CI",
     workspaceId: "ws-1",
     keyPrefix: "dh_abc",
+    readOnly: false,
     expiresAt: null,
     revokedAt: null,
     lastUsedAt: null,
@@ -228,6 +229,31 @@ describe("ApiKeysSettings", () => {
     await waitFor(() => expect(screen.getByText("dh_SECRET_PLAIN_TEXT")).toBeTruthy());
     expect(apiKeysApi.create).toHaveBeenCalledWith(
       expect.objectContaining({ name: "My key", workspaceId: "ws-1" }),
+    );
+  });
+
+  test("a key can be read-only, and the list says which ones are", async () => {
+    vi.mocked(apiKeysApi.list).mockResolvedValue({
+      keys: [makeKey(), makeKey({ id: "k2", name: "Panel", readOnly: true })],
+    });
+    mockWorkspaces();
+    vi.mocked(apiKeysApi.create).mockResolvedValue({ key: makeKey(), plainKey: "k" });
+    const user = userEvent.setup();
+    renderKeys();
+
+    const row = (await screen.findByText("Panel")).closest("tr")!;
+    expect(within(row).getByText("Read only")).toBeTruthy();
+    expect(screen.getAllByText("Read only")).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await user.type(screen.getByPlaceholderText(/e\.g\. Claude Code/), "Herd");
+    await user.click(screen.getByRole("checkbox", { name: "Read only" }));
+    await user.click(getCreateSubmit());
+
+    await waitFor(() =>
+      expect(apiKeysApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Herd", readOnly: true }),
+      ),
     );
   });
 

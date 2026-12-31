@@ -1,0 +1,10 @@
+type: object
+description: Open comment threads that wait for an answer. Each one is in only one of the two.
+required: [person, agent]
+properties:
+  person:
+    type: integer
+    description: An agent or somebody else wrote last, so they wait for the user of the API key
+  agent:
+    type: integer
+    description: The user of the API key wrote last, so they wait for an agent or somebody else

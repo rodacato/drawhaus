@@ -1,0 +1,52 @@
+get:
+  operationId: getWorkspace
+  summary: See the workspace, folder by folder
+  description: |
+    Returns the workspace of the API key and its folders in one call, for a panel outside Drawhaus.
+    The numbers of the workspace count every diagram, also those in no folder. It never includes
+    what is on a diagram.
+  tags: [Workspace]
+  parameters:
+    - $ref: "../parameters/XDrawhausClient.yaml"
+  responses:
+    "200":
+      description: The workspace and its folders
+      content:
+        application/json:
+          schema:
+            $ref: "../schemas/WorkspaceOverviewResponse.yaml"
+          example:
+            data:
+              id: "7b0c2a52-6f0e-4a39-9d3e-0f6f5f0f5a11"
+              name: "Personal"
+              color: "#6366f1"
+              icon: ""
+              diagrams: 2
+              changedLast7Days: 1
+              waiting: { person: 1, agent: 0 }
+              latest: &latest
+                id: "550e8400-e29b-41d4-a716-446655440000"
+                title: "Architecture Overview"
+                url: "https://draw.example.com/board/550e8400-e29b-41d4-a716-446655440000"
+                updatedAt: "2026-03-19T12:30:00.000Z"
+              folders:
+                - id: "0e8f7c1e-8a1c-4a55-8a53-0a6a0d6d2f10"
+                  name: "Control Rod"
+                  mark: { color: "#1d4ed8", textColor: "#ffffff", letters: "CR", icon: null }
+                  diagrams: 1
+                  changedLast7Days: 1
+                  waiting: { person: 1, agent: 0 }
+                  latest: *latest
+              unfiled:
+                diagrams: 1
+                changedLast7Days: 0
+                waiting: { person: 0, agent: 0 }
+                latest:
+                  id: "9d0b7c5e-3c43-4d0f-9d58-6f1f3f0f2c22"
+                  title: "Old idea"
+                  url: "https://draw.example.com/board/9d0b7c5e-3c43-4d0f-9d58-6f1f3f0f2c22"
+                  updatedAt: "2026-03-01T09:00:00.000Z"
+    "401":
+      $ref: "../responses/Unauthorized.yaml"
+    "403":
+      $ref: "../responses/Forbidden.yaml"

@@ -1,4 +1,4 @@
-import type { CommentThread, CommentReply } from "../entities/comment";
+import type { CommentThread, CommentReply, WaitingComments } from "../entities/comment";
 
 export interface CommentRepository {
   findByDiagram(
@@ -6,6 +6,8 @@ export interface CommentRepository {
     sceneId?: string | null,
     currentUserId?: string,
   ): Promise<CommentThread[]>;
+  /** A diagram where nothing waits is not in the answer. */
+  countWaiting(diagramIds: string[], userId: string): Promise<Map<string, WaitingComments>>;
   findThreadById(id: string, currentUserId?: string): Promise<CommentThread | null>;
   createThread(data: {
     diagramId: string;

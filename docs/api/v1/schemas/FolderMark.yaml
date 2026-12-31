@@ -1,0 +1,16 @@
+type: object
+description: The square that stands for the folder in the app
+required: [color, textColor, letters, icon]
+properties:
+  color:
+    type: string
+    description: Background, as `#rrggbb`. When the person chose none, the one that the app gives it
+  textColor:
+    type: string
+    description: The one that reads well over `color`
+  letters:
+    type: string
+    description: Up to 3. They come from the name when the person chose none. Empty when it has no letters
+  icon:
+    type: ["string", "null"]
+    description: Name of the icon that takes the place of the letters, such as `terminal` or `database`

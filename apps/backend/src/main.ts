@@ -87,6 +87,8 @@ import {
   apiKeyRateLimiter,
 } from "./infrastructure/http/public-api/middleware/api-rate-limit";
 import { createV1DiagramRoutes } from "./infrastructure/http/public-api/v1-diagram.routes";
+import { createV1WorkspaceRoutes } from "./infrastructure/http/public-api/v1-workspace.routes";
+import { refuseReadOnlyKey } from "./infrastructure/http/public-api/middleware/refuse-read-only-key";
 import { createV1DrawRoutes } from "./infrastructure/http/public-api/v1-draw.routes";
 import { createMcpRoutes } from "./infrastructure/http/mcp/mcp.routes";
 import { createV1HealthRoutes } from "./infrastructure/http/public-api/v1-health.routes";
@@ -409,6 +411,11 @@ app.use(
   requireApiKey,
   apiKeyRateLimiter,
   logApiRequest,
+  refuseReadOnlyKey,
+);
+app.use(
+  "/v1/workspace",
+  createV1WorkspaceRoutes({ overview: useCases.getWorkspaceOverview }, config.frontendUrl),
 );
 app.use(
   "/v1/diagrams",
@@ -419,6 +426,8 @@ app.use(
       image: useCases.getDiagramImage,
       list: useCases.listDiagrams,
       update: useCases.updateDiagram,
+      move: useCases.moveDiagram,
+      waiting: useCases.countWaitingComments,
       delete: useCases.deleteDiagram,
     },
     config.frontendUrl,
@@ -440,6 +449,8 @@ app.use(
       list: useCases.listDiagrams,
       search: useCases.searchDiagrams,
       folders: useCases.listFolders,
+      overview: useCases.getWorkspaceOverview,
+      waiting: useCases.countWaitingComments,
       openComments: useCases.listOpenComments,
       reply: useCases.replyComment,
     },

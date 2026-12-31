@@ -12,6 +12,7 @@ const uuidParams = z.object({ id: uuid() });
 const createSchema = z.object({
   name: z.string().trim().min(1).max(100),
   workspaceId: uuid(),
+  readOnly: z.boolean().optional(),
   expiresAt: z.iso.datetime().optional(),
 });
 
@@ -36,6 +37,7 @@ export function createApiKeyRoutes(
           name: k.name,
           workspaceId: k.workspaceId,
           keyPrefix: k.keyPrefix,
+          readOnly: k.readOnly,
           expiresAt: k.expiresAt?.toISOString() ?? null,
           revokedAt: k.revokedAt?.toISOString() ?? null,
           lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
@@ -53,6 +55,7 @@ export function createApiKeyRoutes(
         userId: req.authUser.id,
         workspaceId: req.body.workspaceId,
         name: req.body.name,
+        readOnly: req.body.readOnly,
         expiresAt: req.body.expiresAt ? new Date(req.body.expiresAt) : null,
       });
       return res.status(201).json({
@@ -61,6 +64,7 @@ export function createApiKeyRoutes(
           name: apiKey.name,
           workspaceId: apiKey.workspaceId,
           keyPrefix: apiKey.keyPrefix,
+          readOnly: apiKey.readOnly,
           expiresAt: apiKey.expiresAt?.toISOString() ?? null,
           createdAt: apiKey.createdAt.toISOString(),
         },

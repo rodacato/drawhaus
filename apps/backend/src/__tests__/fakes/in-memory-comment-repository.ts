@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import type { CommentRepository } from "../../domain/ports/comment-repository";
-import type { CommentThread, CommentReply } from "../../domain/entities/comment";
+import type { CommentThread, CommentReply, WaitingComments } from "../../domain/entities/comment";
 import type { User } from "../../domain/entities/user";
 
 type ThreadRecord = {
@@ -88,6 +88,19 @@ export class InMemoryCommentRepository implements CommentRepository {
     });
     matching.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     return matching.map((t) => this.toDomain(t, currentUserId));
+  }
+
+  async countWaiting(diagramIds: string[], userId: string): Promise<Map<string, WaitingComments>> {
+    const waiting = new Map<string, WaitingComments>();
+    for (const thread of this.threads) {
+      if (thread.resolved || !diagramIds.includes(thread.diagramId)) continue;
+      const last = this.repliesFor(thread.id).at(-1);
+      const byPerson = (last?.authorId ?? thread.authorId) === userId && !last?.agentName;
+      const count = waiting.get(thread.diagramId) ?? { person: 0, agent: 0 };
+      count[byPerson ? "agent" : "person"]++;
+      waiting.set(thread.diagramId, count);
+    }
+    return waiting;
   }
 
   async findThreadById(id: string, currentUserId?: string): Promise<CommentThread | null> {

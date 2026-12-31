@@ -135,6 +135,7 @@ describe("the migration to personal workspaces", () => {
       name: "Agent",
       keyPrefix: "dhk_",
       keyHash: "hash",
+      readOnly: false,
       expiresAt: null,
     });
 

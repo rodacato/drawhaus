@@ -36,3 +36,29 @@ describe("PgCommentRepository.addReply", () => {
     );
   });
 });
+
+describe("PgCommentRepository.countWaiting", () => {
+  it("says who each open thread waits for, from its last message", async () => {
+    const ana = await createUser("Ana");
+    const ben = await createUser("Ben");
+    const { id: diagramId } = await diagrams.create({ title: "D", ownerId: ana });
+    const { id: quiet } = await diagrams.create({ title: "Quiet", ownerId: ana });
+    const ask = async (authorId: string) =>
+      (await comments.createThread({ diagramId, elementId: "api", authorId, body: "Why?" })).id;
+    await ask(ana);
+    await ask(ben);
+    const answered = await ask(ana);
+    await comments.addReply({ threadId: answered, authorId: ana, body: "So", agentName: "Claude" });
+    const again = await ask(ana);
+    await comments.addReply({ threadId: again, authorId: ana, body: "So", agentName: "Claude" });
+    await comments.addReply({ threadId: again, authorId: ana, body: "And then?" });
+    await comments.resolveThread(await ask(ben), ana);
+
+    const forAna = await comments.countWaiting([diagramId, quiet], ana);
+    const forBen = await comments.countWaiting([diagramId], ben);
+
+    assert.deepEqual([...forAna], [[diagramId, { person: 2, agent: 2 }]]);
+    assert.deepEqual(forBen.get(diagramId), { person: 3, agent: 1 });
+    assert.equal((await comments.countWaiting([], ana)).size, 0);
+  });
+});

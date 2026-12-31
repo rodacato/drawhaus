@@ -5,6 +5,8 @@ import type { CreateDiagramUseCase } from "../../../application/use-cases/diagra
 import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/get-diagram";
 import type { GetDiagramImageUseCase } from "../../../application/use-cases/diagrams/get-diagram-image";
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
+import type { CountWaitingCommentsUseCase } from "../../../application/use-cases/comments/count-waiting-comments";
+import type { MoveDiagramUseCase } from "../../../application/use-cases/folders/move-diagram";
 import type { UpdateDiagramUseCase } from "../../../application/use-cases/diagrams/update-diagram";
 import type { DeleteDiagramUseCase } from "../../../application/use-cases/diagrams/delete-diagram";
 import type { Diagram } from "../../../domain/entities/diagram";
@@ -26,6 +28,7 @@ const createSchema = z.object({
 const patchSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
+    folderId: uuid().nullable().optional(),
     elements: z.array(z.unknown()).optional(),
     appState: z.record(z.string(), z.unknown()).optional(),
   })
@@ -34,7 +37,7 @@ const patchSchema = z
   });
 
 const listQuerySchema = z.object({
-  folderId: uuid().optional(),
+  folderId: z.union([uuid(), z.literal("none")]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -69,6 +72,8 @@ export function createV1DiagramRoutes(
     image: GetDiagramImageUseCase;
     list: ListDiagramsUseCase;
     update: UpdateDiagramUseCase;
+    move: MoveDiagramUseCase;
+    waiting: CountWaitingCommentsUseCase;
     delete: DeleteDiagramUseCase;
   },
   frontendUrl: string,
@@ -112,12 +117,19 @@ export function createV1DiagramRoutes(
       const { authUser, apiKeyWorkspaceId } = req as ApiKeyAuthedRequest;
       const { folderId, limit, offset } = req.query as unknown as z.infer<typeof listQuerySchema>;
 
-      const folderFilter = folderId ?? undefined;
+      const folderFilter = folderId === "none" ? null : folderId;
       const diagrams = await useCases.list.execute(authUser.id, folderFilter, apiKeyWorkspaceId);
 
       const paged = diagrams.slice(offset, offset + limit);
+      const waiting = await useCases.waiting.execute(
+        paged.map((d) => d.id),
+        authUser.id,
+      );
       return res.json({
-        data: paged.map((d) => formatDiagram(d, frontendUrl)),
+        data: paged.map((d) => ({
+          ...formatDiagram(d, frontendUrl),
+          waiting: waiting.get(d.id) ?? { person: 0, agent: 0 },
+        })),
         total: diagrams.length,
         limit,
         offset,
@@ -183,12 +195,15 @@ export function createV1DiagramRoutes(
         updateData.elements = expandLabels(updateData.elements);
       }
 
-      const diagram = await useCases.update.execute(
-        String(req.params.id),
-        authUser.id,
-        updateData,
-        { drawThumbnail: true },
-      );
+      if (req.body.folderId !== undefined) {
+        await useCases.move.execute(existing.id, authUser.id, req.body.folderId);
+      }
+      const diagram =
+        Object.keys(updateData).length > 0
+          ? await useCases.update.execute(existing.id, authUser.id, updateData, {
+              drawThumbnail: true,
+            })
+          : await useCases.get.execute(existing.id, authUser.id);
       return res.json({ data: formatDiagram(diagram, frontendUrl, true) });
     }),
   );
