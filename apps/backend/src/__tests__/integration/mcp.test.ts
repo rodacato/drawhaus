@@ -29,6 +29,7 @@ import { createRequireApiKey } from "../../infrastructure/http/public-api/middle
 import { ExcalidrawBoardPainter } from "../../infrastructure/services/excalidraw-board-painter";
 import { MermaidDiagramDrawer } from "../../infrastructure/services/mermaid-diagram-drawer";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
+import { FakeWebhookDispatcher } from "../fakes/fake-webhook-dispatcher";
 import { InMemoryApiKeyRepository } from "../fakes/in-memory-api-key-repository";
 import { InMemoryCommentRepository } from "../fakes/in-memory-comment-repository";
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
@@ -48,6 +49,7 @@ let comments: InMemoryCommentRepository;
 let snapshots: InMemorySnapshotRepository;
 let scenes: InMemorySceneRepository;
 let notifier: FakeRealtimeNotifier;
+let webhooks: FakeWebhookDispatcher;
 let workspaceId: string;
 let userId: string;
 let key: string;
@@ -64,6 +66,7 @@ beforeEach(async () => {
   apiKeys = new InMemoryApiKeyRepository();
   comments = new InMemoryCommentRepository(() => users.store);
   notifier = new FakeRealtimeNotifier();
+  webhooks = new FakeWebhookDispatcher();
 
   userId = (await users.create({ email: "ana@example.com", name: "Ana", passwordHash: "x" })).id;
   workspaceId = (await workspaces.create({ name: "Personal", ownerId: userId })).id;
@@ -80,7 +83,7 @@ beforeEach(async () => {
 
   const create = new CreateDiagramUseCase(diagrams, workspaces, folders);
   const recentEdits = new RecentEdits();
-  const update = new UpdateDiagramUseCase(diagrams, scenes, notifier, undefined, recentEdits);
+  const update = new UpdateDiagramUseCase(diagrams, scenes, notifier, webhooks, recentEdits);
   const get = new GetDiagramUseCase(diagrams, scenes);
   const app = express();
   app.disable("x-powered-by");
@@ -746,6 +749,13 @@ describe("MCP", () => {
       assert.match(both.text, /moved out of its folder/);
       assert.equal(await folderOf(), null);
       assert.match((await call("view", { diagramId: id })).text, /"Web" \[a\]/);
+      assert.deepEqual(
+        webhooks.emissions.map(({ event, data }) => [event, data.folderId]),
+        [
+          ["diagram.updated", folderId],
+          ["diagram.updated", null],
+        ],
+      );
     });
 
     test("a move that cannot be done saves nothing of the edit, and the other way around", async () => {

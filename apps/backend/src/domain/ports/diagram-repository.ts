@@ -13,6 +13,8 @@ export type ContentUpdate = Partial<Pick<Diagram, "title" | "appState">> & {
    * write between the two. The revision is null when there is no scene yet.
    */
   elements?: unknown[] | ((current: unknown[], revision: number | null) => unknown[]);
+  /** Null takes it out of its folder. A move alone does not count as a change of the diagram. */
+  folderId?: string | null;
 };
 
 /** A diagram in the trash does not exist for any method that does not name the trash. */
@@ -40,6 +42,7 @@ export interface DiagramRepository {
   // Content goes to the first scene (created if missing), mirrored on the row in one transaction;
   // a title-only update never touches the scene (ADR-025). With `snapshotBy`, the content that is
   // replaced goes to the version history in that same transaction, unless there is none.
+  // Throws NotFoundError, and saves nothing, when the folder is not there any more.
   update(
     id: string,
     data: ContentUpdate,
@@ -53,13 +56,13 @@ export interface DiagramRepository {
   replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void>;
   /**
    * Those with the query in the title, and then those with it in a text on the board. It does not
-   * tell apart case, accents or line breaks.
+   * tell apart case, accents or line breaks. A null folder looks only at those in none.
    */
   search(
     userId: string,
     query: string,
     workspaceId?: string,
-    folderId?: string,
+    folderId?: string | null,
   ): Promise<SeenDiagram[]>;
   /** For good, with all that hangs from it. */
   delete(id: string): Promise<void>;

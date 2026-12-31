@@ -292,10 +292,9 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
           ? await useCases.folders.execute(userId, workspaceId)
           : await foldersIfMember();
         const folderId = folder ? requireFolderByName(folders, folder).id : folder;
-        const matches = text
-          ? await useCases.search.execute(userId, text, workspaceId, folderId ?? undefined)
+        const found = text
+          ? await useCases.search.execute(userId, text, workspaceId, folderId)
           : await useCases.list.execute(userId, folderId, workspaceId);
-        const found = folder === null ? matches.filter((match) => !match.folderId) : matches;
         const summary = text ? "" : await summaryIfMember(folderId);
 
         if (found.length === 0) {

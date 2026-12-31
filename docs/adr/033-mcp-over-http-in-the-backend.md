@@ -29,6 +29,8 @@ This ADR records the removal and the direction.
 
 **Update (2026-12-30), the notes:** `notes` came next, in `draw`, `edit` and `/v1/draw`: sticky notes, each tied to a shape by an arrow without heads, because a line has no bindings that follow a shape. The server adds them after the layout, beside their shape, because Mermaid bends the arrows around them when it places them itself. They are also the place for more text about an arrow, beside one of its ends.
 
+**Update (2026-12-31):** `edit` takes the name of a `folder`, or null, and moves a board that exists. The rule above still holds: where a board lives is the choice of the person, so the tool says to do it only when they ask, and only the owner of the board can, as in the app. `draw` with `diagramId` still refuses a folder, because a redraw is about the content. `find` without a text starts with the folders and the comments that wait, so an agent knows them without failing first; a tool of its own would take room in every conversation. An API key can be read-only, and then the server does not offer the tools that write.
+
 ## Alternatives Considered
 
 - **Keep the stdio package and improve it** — rejected: the install and release cost stays, and conversion would run on each client.

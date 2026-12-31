@@ -182,6 +182,7 @@ export function createV1DiagramRoutes(
         title?: string;
         elements?: unknown[];
         appState?: Record<string, unknown>;
+        folderId?: string | null;
       } = {};
       if (req.body.title !== undefined) updateData.title = req.body.title;
       if (req.body.elements !== undefined) updateData.elements = req.body.elements;
@@ -196,14 +197,12 @@ export function createV1DiagramRoutes(
       }
 
       if (req.body.folderId !== undefined) {
-        await useCases.move.execute(existing.id, authUser.id, req.body.folderId);
+        await useCases.move.check(existing.id, authUser.id, req.body.folderId);
+        updateData.folderId = req.body.folderId;
       }
-      const diagram =
-        Object.keys(updateData).length > 0
-          ? await useCases.update.execute(existing.id, authUser.id, updateData, {
-              drawThumbnail: true,
-            })
-          : await useCases.get.execute(existing.id, authUser.id);
+      const diagram = await useCases.update.execute(existing.id, authUser.id, updateData, {
+        drawThumbnail: true,
+      });
       return res.json({ data: formatDiagram(diagram, frontendUrl, true) });
     }),
   );

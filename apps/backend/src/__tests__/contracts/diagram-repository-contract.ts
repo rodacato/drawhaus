@@ -385,6 +385,44 @@ export const diagramRepositoryContract: ContractCase[] = [
     },
   },
   {
+    name: "search: with a null folder, looks only at those in none, before it limits the results",
+    run: async (f) => {
+      const ownerId = await f.createUser();
+      const workspaceId = await f.createWorkspace(ownerId);
+      const folderId = await f.createFolder(ownerId, workspaceId);
+      const loose = await f.repo.create({ title: "Pagos", ownerId, workspaceId });
+      for (let i = 0; i < 50; i++) {
+        await f.repo.create({ title: `Pagos ${i}`, ownerId, workspaceId, folderId });
+      }
+
+      const found = await f.repo.search(ownerId, "pagos", workspaceId, null);
+
+      assert.deepEqual(
+        found.map(({ id }) => id),
+        [loose.id],
+      );
+    },
+  },
+  {
+    name: "update: moves to a folder and out of it, and a move alone keeps the date",
+    run: async (f) => {
+      const ownerId = await f.createUser();
+      const workspaceId = await f.createWorkspace(ownerId);
+      const folderId = await f.createFolder(ownerId, workspaceId);
+      const { id, updatedAt } = await f.repo.create({ title: "D", ownerId, workspaceId });
+      const before = updatedAt.getTime();
+
+      const moved = await f.repo.update(id, { folderId });
+      assert.deepEqual([moved?.folderId, moved?.updatedAt.getTime()], [folderId, before]);
+
+      const renamed = await f.repo.update(id, { title: "Other" });
+      assert.deepEqual([renamed?.folderId, renamed?.title], [folderId, "Other"]);
+
+      const both = await f.repo.update(id, { folderId: null, elements: [{ id: "a" }] });
+      assert.deepEqual([both?.folderId, both?.elements], [null, [{ id: "a" }]]);
+    },
+  },
+  {
     name: "moveToWorkspace: reports who can no longer open or edit the diagram",
     run: async (f) => {
       const [owner, editor, demoted, reader, shared] = await Promise.all(

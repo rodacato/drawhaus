@@ -52,11 +52,15 @@ export class EditDiagramUseCase {
     // Before the edit, so that a folder that does not fit leaves the board as it was.
     if (role !== "owner") throw new ForbiddenError("Only the owner of a board can move it");
     const target = folder === null ? null : await this.findFolder(userId, workspaceId, folder);
+    const folderId = target?.id ?? null;
     const changesBoard = Object.values(changes).some((list) => list?.length);
     const edited = changesBoard
-      ? await this.edit(input)
-      : { diagram: existing, done: [], touched: new Set<string>() };
-    await this.diagrams.moveTo(diagramId, target?.id ?? null);
+      ? await this.edit(input, folderId)
+      : {
+          diagram: await this.update.execute(diagramId, userId, { folderId }),
+          done: [],
+          touched: new Set<string>(),
+        };
     const moved = target
       ? `moved to the folder ${quoteText(target.name)}`
       : "moved out of its folder";
@@ -68,7 +72,10 @@ export class EditDiagramUseCase {
     return requireFolderByName(await this.folders.findByWorkspaces([workspaceId]), name);
   }
 
-  private async edit({ userId, diagramId, changes }: EditInput): Promise<Edited> {
+  private async edit(
+    { userId, diagramId, changes }: EditInput,
+    folderId?: string | null,
+  ): Promise<Edited> {
     let done: string[] = [];
     let touched: ReadonlySet<string> = new Set();
     let baseRevision: number | null = null;
@@ -85,7 +92,7 @@ export class EditDiagramUseCase {
     const written = this.update.execute(
       diagramId,
       userId,
-      { elements: edit },
+      { elements: edit, folderId },
       { keepPrevious: true, drawThumbnail: true },
     );
     const diagram = await written.catch((error: unknown) => {

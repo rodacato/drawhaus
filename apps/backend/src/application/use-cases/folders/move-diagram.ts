@@ -30,16 +30,24 @@ export class MoveDiagramUseCase {
       return;
     }
 
-    if (folderId !== null) {
-      const folder = await this.folders.findById(folderId);
-      if (!folder) throw new NotFoundError("Folder");
-      const diagram = await this.diagrams.findById(diagramId);
-      if (!diagram) throw new NotFoundError("Diagram");
-      if (!folderFitsTarget(folder, { userId, workspaceId: diagram.workspaceId })) {
-        throw new ForbiddenError();
-      }
-    }
-
+    await this.requireFittingFolder(diagramId, userId, folderId);
     await this.diagrams.moveTo(diagramId, folderId);
+  }
+
+  /** For who saves the move together with other changes. */
+  async check(diagramId: string, userId: string, folderId: string | null): Promise<void> {
+    requireOwnerAccess(await this.diagrams.findAccessRole(diagramId, userId));
+    await this.requireFittingFolder(diagramId, userId, folderId);
+  }
+
+  private async requireFittingFolder(diagramId: string, userId: string, folderId: string | null) {
+    if (folderId === null) return;
+    const folder = await this.folders.findById(folderId);
+    if (!folder) throw new NotFoundError("Folder");
+    const diagram = await this.diagrams.findById(diagramId);
+    if (!diagram) throw new NotFoundError("Diagram");
+    if (!folderFitsTarget(folder, { userId, workspaceId: diagram.workspaceId })) {
+      throw new ForbiddenError();
+    }
   }
 }

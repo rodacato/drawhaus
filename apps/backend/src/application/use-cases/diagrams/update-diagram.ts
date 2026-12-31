@@ -6,7 +6,7 @@ import type { ThumbnailQueue } from "../../../domain/ports/thumbnail-queue";
 import type { WebhookDispatcher } from "../../../domain/ports/webhook-dispatcher";
 import { NotFoundError } from "../../../domain/errors";
 import type { RecentEdits } from "../../helpers/recent-edits";
-import { requireEditAccess } from "../../helpers/require-access";
+import { requireEditAccess, requireOwnerAccess } from "../../helpers/require-access";
 import { applySceneContent } from "../../helpers/scene-content";
 import { diagramEventData } from "../../helpers/webhook-payloads";
 
@@ -39,6 +39,8 @@ export class UpdateDiagramUseCase {
   ): Promise<SeenDiagram> {
     const role = await this.diagrams.findAccessRole(diagramId, userId);
     requireEditAccess(role);
+    // Whoever moves it checks that the folder fits.
+    if (data.folderId !== undefined) requireOwnerAccess(role);
 
     const updated = await this.diagrams.update(diagramId, data, {
       snapshotBy: keepPrevious ? userId : undefined,
