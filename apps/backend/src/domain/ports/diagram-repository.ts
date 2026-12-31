@@ -25,7 +25,7 @@ export interface DiagramRepository {
     folderId?: string | null,
     workspaceId?: string,
   ): Promise<SeenDiagram[]>;
-  /** All those of the workspace, the last changed first. */
+  /** All those of the workspace, the last changed first. Its date counts what was drawn by hand. */
   listOutlines(workspaceId: string): Promise<DiagramOutline[]>;
   findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null>;
   /** Throws ForbiddenError when the owner is not in the workspace any more. */
@@ -42,7 +42,7 @@ export interface DiagramRepository {
   // Content goes to the first scene (created if missing), mirrored on the row in one transaction;
   // a title-only update never touches the scene (ADR-025). With `snapshotBy`, the content that is
   // replaced goes to the version history in that same transaction, unless there is none.
-  // Throws NotFoundError, and saves nothing, when the folder is not there any more.
+  // Throws NotFoundError, and saves nothing, when the folder is not in the workspace any more.
   update(
     id: string,
     data: ContentUpdate,
