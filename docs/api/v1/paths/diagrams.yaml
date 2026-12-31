@@ -1,13 +1,30 @@
 get:
   operationId: listDiagrams
-  summary: List diagrams
+  summary: List or search diagrams
   description: |
     Returns all diagrams in the workspace associated with the API key.
     Results are paginated and sorted by last updated (newest first).
+    With `q`, those that match by title come first, and there are 50 results at most in all pages.
     Scene data (elements, appState) is not included in list responses — use GET `/diagrams/{id}` for full data.
   tags: [Diagrams]
   parameters:
     - $ref: "../parameters/XDrawhausClient.yaml"
+    - name: q
+      in: query
+      description: |
+        Part of the title, or of a text on the board. Case and accents do not matter.
+        Empty, it does not filter.
+      schema:
+        type: string
+        maxLength: 200
+    - name: tag
+      in: query
+      description: |
+        Only the diagrams with this tag, by its whole name. Case and accents do not matter.
+        Empty, it does not filter.
+      schema:
+        type: string
+        maxLength: 50
     - name: folderId
       in: query
       description: Filter by folder UUID, or `none` for those in no folder. Omit to list all diagrams.
@@ -49,6 +66,7 @@ get:
                 createdAt: "2026-03-19T10:00:00.000Z"
                 updatedAt: "2026-03-19T12:30:00.000Z"
                 waiting: { person: 1, agent: 0 }
+                tags: [{ name: "design", color: "#6B7280" }]
             total: 1
             limit: 50
             offset: 0

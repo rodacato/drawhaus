@@ -20,6 +20,7 @@ import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diag
 import { GetDiagramImageUseCase } from "../../application/use-cases/diagrams/get-diagram-image";
 import { SearchDiagramsUseCase } from "../../application/use-cases/diagrams/search-diagrams";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
+import { ListDiagramTagsUseCase } from "../../application/use-cases/tags/list-diagram-tags";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
 import { ListFoldersUseCase } from "../../application/use-cases/folders/list-folders";
 import { GUIDE_EDIT_EXAMPLE, GUIDE_EXAMPLES } from "../../infrastructure/http/mcp/guide";
@@ -114,6 +115,7 @@ beforeEach(async () => {
         image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
         search: new SearchDiagramsUseCase(diagrams),
+        tags: new ListDiagramTagsUseCase(diagrams.tags),
         folders: new ListFoldersUseCase(folders, workspaces),
         overview: new GetWorkspaceOverviewUseCase(workspaces, folders, diagrams, comments),
         waiting: new CountWaitingCommentsUseCase(comments),
@@ -733,6 +735,29 @@ describe("MCP", () => {
       assert.equal(
         (await call("find", { folder: null, text: "inside" })).text,
         "No diagram without a folder has that text.",
+      );
+    });
+
+    test("find names the tags of each diagram, and looks only at those with the one it gets", async () => {
+      await addFolder("Drawhaus");
+      const id = await draw({ ...flow, title: "Login inside", folder: "Drawhaus" });
+      await draw({ ...flow, title: "Login outside" });
+      for (const name of ["design", "old"]) {
+        const tag = await diagrams.tags.create(userId, name, "#000000");
+        await diagrams.tags.assignToDiagram(id, tag.id);
+      }
+
+      const listed = (await call("find", { tag: "design" })).text;
+
+      assert.match(listed, /^- "Login inside"[^\n]* · folder: "Drawhaus" · tags: "design", "old"$/);
+      assert.equal((await call("find", { tag: "design", text: "login" })).text, listed);
+      assert.equal(
+        (await call("find", { tag: "design", folder: null })).text,
+        "No diagram without a folder has that tag.",
+      );
+      assert.equal(
+        (await call("find", { tag: "design", text: "outside" })).text,
+        "No diagram has that text and that tag.",
       );
     });
 

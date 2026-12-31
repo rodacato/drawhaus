@@ -7,6 +7,8 @@ import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/creat
 import { GetDiagramUseCase } from "../../application/use-cases/diagrams/get-diagram";
 import { GetDiagramImageUseCase } from "../../application/use-cases/diagrams/get-diagram-image";
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
+import { SearchDiagramsUseCase } from "../../application/use-cases/diagrams/search-diagrams";
+import { ListDiagramTagsUseCase } from "../../application/use-cases/tags/list-diagram-tags";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
 import { DeleteDiagramUseCase } from "../../application/use-cases/diagrams/delete-diagram";
 import { MoveDiagramUseCase } from "../../application/use-cases/folders/move-diagram";
@@ -140,6 +142,8 @@ function createApp() {
         get,
         image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
+        search: new SearchDiagramsUseCase(diagrams),
+        tags: new ListDiagramTagsUseCase(diagrams.tags),
         update: new UpdateDiagramUseCase(diagrams, scenes, undefined, webhooks),
         move: new MoveDiagramUseCase(diagrams, folders, workspaces, new FakeRealtimeNotifier()),
         waiting: new CountWaitingCommentsUseCase(comments),
@@ -324,6 +328,50 @@ describe("the folder of a diagram", () => {
         ["diagram.updated", null],
       ],
     );
+  });
+});
+
+describe("searching /v1/diagrams", () => {
+  test("a read-only key finds boards by text, folder and tag, and gets the tags of each one", async () => {
+    const app = createApp();
+    const folder = await folders.create({ ownerId: userId, workspaceId: WORKSPACE_ID, name: "F" });
+    const make = async (title: string, folderId: string | null, text: string) => {
+      const elements = [{ id: "t", type: "text", x: 0, y: 0, text }];
+      const res = await api(app).post("/v1/diagrams").send({ title, folderId, elements });
+      assert.equal(res.status, 201);
+      return res.body.data.id as string;
+    };
+    const drawn = await make("Drawn", folder.id, "Conciliación bancaria");
+    await make("Conciliación", folder.id, "Nothing");
+    await make("Loose", null, "Conciliación bancaria");
+    const tag = await diagrams.tags.create(userId, "Diseño", "#ff0000");
+    await diagrams.tags.assignToDiagram(drawn, tag.id);
+    apiKeys.store[0].readOnly = true;
+    const find = async (query: Record<string, string | number>) => {
+      const res = await api(app).get("/v1/diagrams").query(query);
+      assert.equal(res.status, 200);
+      return res.body as { data: { id: string; title: string; tags: unknown[] }[]; total: number };
+    };
+    const titles = async (query: Record<string, string | number>) =>
+      (await find(query)).data.map(({ title }) => title);
+
+    assert.deepEqual(await titles({ q: "conciliacion", folderId: folder.id }), [
+      "Conciliación",
+      "Drawn",
+    ]);
+    assert.deepEqual(await titles({ q: "conciliacion", folderId: "none" }), ["Loose"]);
+    const page = await find({ q: "conciliacion", limit: 1, offset: 1 });
+    assert.deepEqual([page.data.length, page.total], [1, 3]);
+    assert.deepEqual(await titles({ q: "conciliacion", tag: "diseño" }), ["Drawn"]);
+    assert.deepEqual(await titles({ tag: "Diseño", folderId: "none" }), []);
+    assert.equal((await find({ q: "", tag: "" })).total, 3);
+    for (const query of ["q=%00", "tag=a%00b", `q=${"a".repeat(201)}`]) {
+      assert.equal((await api(app).get(`/v1/diagrams?${query}`)).status, 400, query);
+    }
+
+    const [tagged] = (await find({ tag: "Diseño" })).data;
+    assert.deepEqual(tagged.tags, [{ name: "Diseño", color: "#ff0000" }]);
+    assert.deepEqual((await find({ q: "loose" })).data[0].tags, []);
   });
 });
 

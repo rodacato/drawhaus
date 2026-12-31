@@ -16,6 +16,8 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **A panel outside Drawhaus can show your folders.** `GET /v1/workspace` gives each folder with its mark, how many boards it has, how many changed in the last 7 days, the last one that changed, and the comments that wait for you or for an agent. `GET /v1/diagrams` says it for each board.
 - **An agent sees the folders of the workspace before it works.** `find` over MCP starts with them and what waits in each one. It can also look only at the boards that are in no folder.
 - **An agent can put a board that exists in a folder,** or take it out, with `folder` in `edit` over MCP and `folderId` in `PATCH /v1/diagrams/:id`. Only the owner of a board can move it.
+- **A panel can search your boards.** `GET /v1/diagrams` takes `q`, for a part of the title or of a text on the board, together with a folder or not.
+- **Agents and panels see the tags of each board.** `GET /v1/diagrams` and `find` over MCP give them, and take `tag` to show only the boards that have it.
 - **API keys can be read-only.** Choose it when you create the key, for a panel or a script that only shows your boards.
 - **Recent, Starred and the search say which folder each board is from,** in all your workspaces.
 

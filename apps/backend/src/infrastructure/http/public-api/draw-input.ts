@@ -76,6 +76,15 @@ export const notesOf = (about: z.ZodType<string>) =>
         "One or two are enough for most boards. " +
         'Example: about "push", text "Its answers are not saved".',
     );
+
+/** Postgres refuses a null byte in a text. */
+export const searchText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((text) => !text.includes("\0"), "It cannot have null bytes");
+
 export const folderName = z.string().trim().min(1).max(100);
 
 /** One flat object, so that an error names the field that is wrong. `/v1/draw` and MCP share it. */

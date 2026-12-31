@@ -21,6 +21,11 @@ function setup(): DiagramRepositoryFixture {
     addDiagramMember: async (diagramId, userId, role) => {
       repo.members.push({ diagramId, userId, role });
     },
+    addTag: async (diagramId, ownerId, name) => {
+      const known = (await repo.tags.list(ownerId)).find((t) => t.name === name);
+      const tag = known ?? (await repo.tags.create(ownerId, name, "#000000"));
+      await repo.tags.assignToDiagram(diagramId, tag.id);
+    },
   };
 }
 

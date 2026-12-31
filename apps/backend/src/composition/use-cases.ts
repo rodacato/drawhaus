@@ -90,6 +90,7 @@ import { GetLibraryUseCase } from "../application/use-cases/library/get-library"
 import { SaveLibraryUseCase } from "../application/use-cases/library/save-library";
 import { CreateTagUseCase } from "../application/use-cases/tags/create-tag";
 import { ListTagsUseCase } from "../application/use-cases/tags/list-tags";
+import { ListDiagramTagsUseCase } from "../application/use-cases/tags/list-diagram-tags";
 import { DeleteTagUseCase } from "../application/use-cases/tags/delete-tag";
 import { UpdateTagUseCase } from "../application/use-cases/tags/update-tag";
 import { AssignTagUseCase } from "../application/use-cases/tags/assign-tag";
@@ -394,6 +395,7 @@ export function createUseCases(repos: Repositories, services: Services) {
   // Tags
   const createTag = new CreateTagUseCase(repos.tagRepo);
   const listTags = new ListTagsUseCase(repos.tagRepo);
+  const listDiagramTags = new ListDiagramTagsUseCase(repos.tagRepo);
   const deleteTag = new DeleteTagUseCase(repos.tagRepo);
   const updateTag = new UpdateTagUseCase(repos.tagRepo);
   const assignTag = new AssignTagUseCase(repos.tagRepo, repos.diagramRepo);
@@ -609,6 +611,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     // tags
     createTag,
     listTags,
+    listDiagramTags,
     deleteTag,
     updateTag,
     assignTag,

@@ -11,6 +11,7 @@ import type { AccessChange, WorkspaceRole } from "../../domain/entities/workspac
 import { ConflictError } from "../../domain/errors";
 import { InMemorySceneRepository } from "./in-memory-scene-repository";
 import { InMemorySnapshotRepository } from "./in-memory-snapshot-repository";
+import { InMemoryTagRepository } from "./in-memory-tag-repository";
 import { InMemoryWorkspaceRepository } from "./in-memory-workspace-repository";
 
 type BoardText = { isDeleted?: boolean; originalText?: string; text?: string; name?: string };
@@ -31,6 +32,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     readonly scenes: InMemorySceneRepository = new InMemorySceneRepository(),
     readonly workspaces: InMemoryWorkspaceRepository = new InMemoryWorkspaceRepository(),
     readonly snapshots: InMemorySnapshotRepository = new InMemorySnapshotRepository(),
+    readonly tags: InMemoryTagRepository = new InMemoryTagRepository(),
   ) {}
 
   private diagramRole(diagramId: string, userId: string): "editor" | "viewer" | null {
@@ -72,6 +74,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     userId: string,
     folderId?: string | null,
     workspaceId?: string,
+    tag?: string,
   ): Promise<SeenDiagram[]> {
     let results = this.store.filter((d) => this.canSee(d, userId));
     if (workspaceId) {
@@ -79,6 +82,10 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     }
     if (folderId !== undefined) {
       results = results.filter((d) => d.folderId === folderId);
+    }
+    if (tag !== undefined) {
+      const tagged = await this.tags.listForDiagrams(results.map((d) => d.id));
+      results = results.filter((d) => tagged.get(d.id)?.some((t) => plain(t.name) === plain(tag)));
     }
     return results.map((d) => ({
       ...d,
@@ -228,9 +235,10 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     query: string,
     workspaceId?: string,
     folderId?: string | null,
+    tag?: string,
   ): Promise<SeenDiagram[]> {
     const has = (text: string) => plain(text).includes(plain(query));
-    const visible = await this.findByUser(userId, folderId, workspaceId);
+    const visible = await this.findByUser(userId, folderId, workspaceId, tag);
     const inTitle = visible.filter((d) => has(d.title));
     const onBoard = visible.filter((d) => {
       const scenes = this.scenes.store.filter((s) => s.diagramId === d.id);
