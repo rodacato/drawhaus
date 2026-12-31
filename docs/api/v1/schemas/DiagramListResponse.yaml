@@ -24,7 +24,9 @@ properties:
                     type: string
   total:
     type: integer
-    description: Total number of diagrams matching the query
+    description: |
+      Total number of diagrams matching the query. With `q` it stops at 50, so 50 can mean that
+      there are more.
   limit:
     type: integer
   offset:

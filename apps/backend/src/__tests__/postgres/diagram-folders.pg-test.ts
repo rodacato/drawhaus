@@ -106,4 +106,6 @@ it("a board that a person drew on counts as changed, and one that was only opene
     );
   }
   assert.equal(daysAgo((await diagrams.findById(drawn.diagramId))!.updatedAt), 0);
+  await diagrams.trash(drawn.diagramId);
+  assert.equal(daysAgo((await diagrams.findTrashed(drawn.diagramId))!.updatedAt), 0);
 });

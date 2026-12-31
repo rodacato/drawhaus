@@ -407,7 +407,7 @@ export class PgDiagramRepository implements DiagramRepository {
 
   async findTrashed(id: string): Promise<TrashedDiagram | null> {
     const { rows } = await pool.query<TrashedRow>(
-      `SELECT ${COLS}, deleted_at FROM diagrams WHERE id = $1 AND deleted_at IS NOT NULL`,
+      `SELECT ${D_COLS}, d.deleted_at FROM diagrams d WHERE d.id = $1 AND d.deleted_at IS NOT NULL`,
       [id],
     );
     return rows[0] ? trashedToDomain(rows[0]) : null;
