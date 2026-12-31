@@ -189,7 +189,7 @@ describe("layout problems", () => {
         top,
         near,
         textOf("top", 200, 18, 40),
-        textOf("near", 180, 28, 160),
+        textOf("near", 180, 24, 160),
       ];
 
       assert.deepEqual(layoutProblems(elements), [{ kind: "label", ids: ["near", "top"] }]);
