@@ -182,6 +182,19 @@ describe("layout problems", () => {
       assert.deepEqual(idsFor(), [["bottom", "top"]]);
     });
 
+    it("tells once about two texts that are also over the line of each other", () => {
+      const near = arrow("near", [[50, 40], [450, 40]], "a", "b"); // prettier-ignore
+      const elements = [
+        ...row,
+        top,
+        near,
+        textOf("top", 200, 18, 40),
+        textOf("near", 180, 28, 160),
+      ];
+
+      assert.deepEqual(layoutProblems(elements), [{ kind: "label", ids: ["near", "top"] }]);
+    });
+
     it("is over what a person drew without attaching it", () => {
       const free = arrow("free", [[250, 0], [250, 100]]); // prettier-ignore
       const words = box("words", 220, 20, 60, 25, "text");

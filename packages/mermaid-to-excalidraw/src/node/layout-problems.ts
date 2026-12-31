@@ -115,6 +115,8 @@ export function layoutProblems(
     .filter((el) => el.type === "arrow" && !num(el.angle))
     .map((el) => ({ id: String(el.id), path: pathOf(el) }));
   const loose = live.filter((el) => el.type === "text" && !el.containerId && !num(el.angle));
+  // Two texts can also be over the line of each other, and that is one problem.
+  const told = new Set<string>();
   for (const [i, label] of labels.entries()) {
     const isAsked = matters(label.id, label.arrow);
     const under = new Set<string>();
@@ -150,7 +152,10 @@ export function layoutProblems(
       ...[...under].map((id): [string, string] => [label.arrow, id]),
       ...[...over].map((id): [string, string] => [id, label.arrow]),
     ]) {
+      const pair = JSON.stringify([...ids].sort());
+      if (told.has(pair)) continue;
       if (problems.length >= MAX_PROBLEMS) return problems;
+      told.add(pair);
       problems.push({ kind: "label", ids });
     }
   }
