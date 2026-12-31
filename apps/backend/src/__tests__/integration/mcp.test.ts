@@ -730,6 +730,10 @@ describe("MCP", () => {
 
       assert.match(listed.text, /^In no folder: 1 diagram[^\n]*\n\n- "Login outside"[^\n]*$/);
       assert.match(searched.text, /^- "Login outside"[^\n]*$/);
+      assert.equal(
+        (await call("find", { folder: null, text: "inside" })).text,
+        "No diagram without a folder has that text.",
+      );
     });
 
     test("edit moves a board to a folder and out of it, alone or with other changes", async () => {

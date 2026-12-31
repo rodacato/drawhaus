@@ -332,6 +332,7 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
 }
 
 function nothingFound(text: string, folder: string | null | undefined): string {
+  if (text && folder === null) return "No diagram without a folder has that text.";
   if (text) return `No diagram${folder ? " of that folder" : ""} has that text.`;
   if (folder === null) return "No diagram is without a folder.";
   return `The ${folder ? "folder" : "workspace"} has no diagrams yet.`;

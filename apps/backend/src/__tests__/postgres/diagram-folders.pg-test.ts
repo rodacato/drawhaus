@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { NotFoundError } from "../../domain/errors";
 import { PgDiagramRepository } from "../../infrastructure/persistence/pg-diagram-repository";
+import { PgFolderRepository } from "../../infrastructure/persistence/pg-folder-repository";
+import { PgSceneRepository } from "../../infrastructure/persistence/pg-scene-repository";
+import { pool } from "../../infrastructure/db";
 import { createUser, createWorkspace } from "./fixtures";
 import { useTestDatabase } from "./test-database";
 
@@ -33,7 +36,7 @@ it("the outlines of a workspace leave out the trash and other workspaces, the ne
   );
 });
 
-it("a move to a folder that was just deleted saves nothing of the update", async () => {
+it("a move to a folder that was just deleted, or of another workspace, saves nothing of the update", async () => {
   const ownerId = await createUser();
   const workspaceId = await createWorkspace(ownerId);
   const { id } = await diagrams.create({
@@ -43,11 +46,49 @@ it("a move to a folder that was just deleted saves nothing of the update", async
     elements: [{ id: "a" }],
   });
   const gone = crypto.randomUUID();
+  const other = await createWorkspace(ownerId);
+  const foreign = await new PgFolderRepository().create({ ownerId, workspaceId: other, name: "F" });
 
-  for (const change of [{ elements: [{ id: "b" }] }, { title: "Other" }]) {
-    await assert.rejects(diagrams.update(id, { ...change, folderId: gone }), NotFoundError);
+  for (const folderId of [gone, foreign.id]) {
+    for (const change of [{ elements: [{ id: "b" }] }, { title: "Other" }, {}]) {
+      await assert.rejects(diagrams.update(id, { ...change, folderId }), NotFoundError);
+    }
   }
 
   const kept = await diagrams.findById(id);
-  assert.deepEqual([kept?.title, kept?.elements], ["D", [{ id: "a" }]]);
+  assert.deepEqual([kept?.title, kept?.folderId, kept?.elements], ["D", null, [{ id: "a" }]]);
+});
+
+it("a board that a person drew on counts as changed, and one that was only opened does not", async () => {
+  const ownerId = await createUser();
+  const workspaceId = await createWorkspace(ownerId);
+  const scenes = new PgSceneRepository();
+  const old = async (title: string) => {
+    const { id: diagramId } = await diagrams.create({ title, ownerId, workspaceId });
+    const { id } = await scenes.create({
+      diagramId,
+      name: "Scene 1",
+      sortOrder: 0,
+      elements: [],
+      appState: {},
+    });
+    await pool.query("UPDATE diagrams SET updated_at = now() - interval '10 days' WHERE id = $1", [
+      diagramId,
+    ]);
+    return { diagramId, sceneId: id };
+  };
+  await old("Opened");
+  const drawn = await old("Drawn");
+  await scenes.updateSceneMerged(drawn.sceneId, drawn.diagramId, [{ id: "a" }], {});
+
+  const outlines = await diagrams.listOutlines(workspaceId);
+
+  const daysAgo = (date: Date) => Math.round((Date.now() - date.getTime()) / 86_400_000);
+  assert.deepEqual(
+    outlines.map(({ title, updatedAt }) => [title, daysAgo(updatedAt)]),
+    [
+      ["Drawn", 0],
+      ["Opened", 10],
+    ],
+  );
 });

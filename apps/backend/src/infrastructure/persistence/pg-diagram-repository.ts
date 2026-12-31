@@ -47,6 +47,11 @@ function toDomain(row: DiagramRow): Diagram {
   };
 }
 
+/** Whether the folder in that parameter is in the workspace of the diagram `d`, or is null. */
+const folderFits = (param: string) =>
+  `(${param}::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = ${param}::uuid
+     AND f.workspace_id IS NOT DISTINCT FROM d.workspace_id))`;
+
 type SeenRow = DiagramRow & { starred: boolean };
 
 function seenToDomain(row: SeenRow): SeenDiagram {
@@ -267,13 +272,14 @@ export class PgDiagramRepository implements DiagramRepository {
     const folderId = data.folderId ?? null;
     if (data.elements === undefined && data.appState === undefined) {
       const { rows } = await pool.query<DiagramRow>(
-        `UPDATE diagrams
+        `UPDATE diagrams d
          SET title = COALESCE($1, title),
              folder_id = CASE WHEN $3::boolean THEN $4::uuid ELSE folder_id END,
              updated_at = CASE WHEN $5::boolean THEN updated_at ELSE now() END
-         WHERE id = $2 AND deleted_at IS NULL RETURNING ${COLS}`,
+         WHERE id = $2 AND deleted_at IS NULL AND ${folderFits("$4")} RETURNING ${COLS}`,
         [data.title ?? null, id, moves, folderId, moves && data.title === undefined],
       );
+      if (!rows[0] && folderId) throw new NotFoundError("Folder");
       return rows[0] ? toDomain(rows[0]) : null;
     }
 
@@ -299,10 +305,11 @@ export class PgDiagramRepository implements DiagramRepository {
              folder_id = CASE WHEN $4::boolean THEN $5::uuid ELSE d.folder_id END,
              updated_at = now()
          FROM scenes s
-         WHERE d.id = $1 AND s.id = $3
+         WHERE d.id = $1 AND s.id = $3 AND ${folderFits("$5")}
          RETURNING ${D_COLS}`,
         [id, data.title ?? null, sceneId, moves, folderId],
       );
+      if (!rows[0]) throw new NotFoundError("Folder");
       return toDomain(rows[0]);
     });
   }
@@ -311,8 +318,16 @@ export class PgDiagramRepository implements DiagramRepository {
     const { rows } = await pool.query<
       Pick<DiagramRow, "id" | "title" | "folder_id" | "updated_at">
     >(
-      `SELECT id, title, folder_id, updated_at FROM diagrams
-       WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC`,
+      // A save from the editor only touches the scene. One that nobody saved yet only says when
+      // the board was opened.
+      `SELECT d.id, d.title, d.folder_id, GREATEST(d.updated_at, drawn.at) AS updated_at
+       FROM diagrams d
+       LEFT JOIN LATERAL (
+         SELECT max(s.updated_at) AS at FROM scenes s
+         WHERE s.diagram_id = d.id AND s.updated_at > s.created_at
+       ) drawn ON true
+       WHERE d.workspace_id = $1 AND d.deleted_at IS NULL
+       ORDER BY 4 DESC`,
       [workspaceId],
     );
     return rows.map((row) => ({

@@ -163,6 +163,13 @@ export class InMemoryDiagramRepository implements DiagramRepository {
   async listOutlines(workspaceId: string): Promise<DiagramOutline[]> {
     return this.store
       .filter((d) => d.workspaceId === workspaceId)
+      .map(({ id, title, folderId, updatedAt }) => {
+        const drawn = this.scenes.store
+          .filter((s) => s.diagramId === id && s.updatedAt > s.createdAt)
+          .map((s) => s.updatedAt.getTime());
+        const last = new Date(Math.max(updatedAt.getTime(), ...drawn));
+        return { id, title, folderId, updatedAt: last };
+      })
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   }
 
