@@ -91,8 +91,10 @@ export function inkOn(color: string): string {
 /** The size of the letters, so that the widest ones also fit in a square of this side. */
 export function letterSize(letters: string, side: number): number {
   const width = [...letters].reduce((sum, letter) => {
-    if (/[MW]/.test(letter)) return sum + 0.96;
-    return sum + (/[IJ1]/.test(letter) ? 0.45 : 0.72);
+    const base = letter.normalize("NFD")[0];
+    if (/[IJ1]/.test(base)) return sum + 0.45;
+    // Other alphabets have letters as wide as the square of the font, such as 語 or Щ.
+    return sum + (/[A-LN-VX-Z0-9]/.test(base) ? 0.72 : 1);
   }, 0);
   return Math.min(side * 0.42, (side * 0.8) / width);
 }
