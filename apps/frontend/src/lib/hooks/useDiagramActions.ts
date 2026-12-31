@@ -1,7 +1,7 @@
 import { saveFilesOf } from "@/lib/board-files";
 import { useState } from "react";
 import { diagramsApi } from "@/api/diagrams";
-import { foldersApi } from "@/api/folders";
+import { foldersApi, type FolderChanges } from "@/api/folders";
 import { templatesApi } from "@/api/templates";
 import { explainFailure } from "@/lib/api-error";
 import { copyWhenReady } from "@/lib/clipboard";
@@ -268,6 +268,17 @@ export function useDiagramActions({
     }
   }
 
+  async function updateFolder(id: string, changes: FolderChanges): Promise<boolean> {
+    try {
+      await foldersApi.update(id, changes);
+      loadData();
+      return true;
+    } catch (err) {
+      toast(explainFailure(err, "Could not save the folder."), "error");
+      return false;
+    }
+  }
+
   async function deleteFolder(id: string, setSearchParams: (p: Record<string, string>) => void) {
     const hasDiagrams = diagrams.some((d) => d.folderId === id);
     if (hasDiagrams) {
@@ -314,6 +325,7 @@ export function useDiagramActions({
     createFromTemplate,
     handleImport,
     createFolder,
+    updateFolder,
     deleteFolder,
     diagramActions,
   };

@@ -8,7 +8,7 @@ import { DeleteAccountUseCase } from "../../application/use-cases/auth/delete-ac
 import { TransferDiagramOwnershipUseCase } from "../../application/use-cases/diagrams/transfer-ownership";
 import { DeleteFolderUseCase } from "../../application/use-cases/folders/delete-folder";
 import { MoveDiagramUseCase } from "../../application/use-cases/folders/move-diagram";
-import { RenameFolderUseCase } from "../../application/use-cases/folders/rename-folder";
+import { UpdateFolderUseCase } from "../../application/use-cases/folders/update-folder";
 import {
   RemoveWorkspaceMemberUseCase,
   UpdateWorkspaceMemberRoleUseCase,
@@ -214,7 +214,7 @@ describe("a person who is no longer in a workspace", () => {
     );
 
     await assert.rejects(
-      new RenameFolderUseCase(folders, workspaces).execute(t.folder.id, t.member, "Gone"),
+      new UpdateFolderUseCase(folders, workspaces).execute(t.folder.id, t.member, { name: "Gone" }),
       ForbiddenError,
     );
     await assert.rejects(

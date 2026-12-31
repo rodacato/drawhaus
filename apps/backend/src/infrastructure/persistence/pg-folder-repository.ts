@@ -1,5 +1,5 @@
 import type { FolderRepository } from "../../domain/ports/folder-repository";
-import type { Folder } from "../../domain/entities/folder";
+import type { Folder, FolderChanges } from "../../domain/entities/folder";
 import { ForbiddenError } from "../../domain/errors";
 import { pool, withTransaction } from "../db";
 import { lockMembership } from "./lock-membership";
@@ -9,10 +9,13 @@ type FolderRow = {
   owner_id: string;
   workspace_id: string | null;
   name: string;
+  color: string | null;
+  letters: string | null;
+  icon: string | null;
   created_at: string;
 };
 
-const COLS = "id, owner_id, workspace_id, name, created_at";
+const COLS = "id, owner_id, workspace_id, name, color, letters, icon, created_at";
 
 function toDomain(row: FolderRow): Folder {
   return {
@@ -20,6 +23,9 @@ function toDomain(row: FolderRow): Folder {
     ownerId: row.owner_id,
     workspaceId: row.workspace_id,
     name: row.name,
+    color: row.color,
+    letters: row.letters,
+    icon: row.icon,
     createdAt: new Date(row.created_at),
   };
 }
@@ -33,18 +39,10 @@ export class PgFolderRepository implements FolderRepository {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
-  async findByUser(userId: string): Promise<Folder[]> {
+  async findByWorkspaces(workspaceIds: string[]): Promise<Folder[]> {
     const { rows } = await pool.query<FolderRow>(
-      `SELECT ${COLS} FROM folders WHERE owner_id = $1 ORDER BY name ASC`,
-      [userId],
-    );
-    return rows.map(toDomain);
-  }
-
-  async findByWorkspace(workspaceId: string): Promise<Folder[]> {
-    const { rows } = await pool.query<FolderRow>(
-      `SELECT ${COLS} FROM folders WHERE workspace_id = $1 ORDER BY name ASC`,
-      [workspaceId],
+      `SELECT ${COLS} FROM folders WHERE workspace_id = ANY($1::uuid[]) ORDER BY name ASC`,
+      [workspaceIds],
     );
     return rows.map(toDomain);
   }
@@ -69,11 +67,17 @@ export class PgFolderRepository implements FolderRepository {
     });
   }
 
-  async rename(id: string, name: string): Promise<Folder | null> {
+  async update(id: string, changes: FolderChanges): Promise<Folder | null> {
+    const changed = (["name", "color", "letters", "icon"] as const).filter(
+      (column) => changes[column] !== undefined,
+    );
+    if (changed.length === 0) return this.findById(id);
+    const assignments = changed.map((column, i) => `${column} = $${i + 2}`).join(", ");
     const { rows } = await pool.query<FolderRow>(
-      `UPDATE folders SET name = $1 WHERE id = $2
+      `UPDATE folders SET ${assignments}
+       WHERE id = $1
        RETURNING ${COLS}`,
-      [name, id],
+      [id, ...changed.map((column) => changes[column])],
     );
     return rows[0] ? toDomain(rows[0]) : null;
   }

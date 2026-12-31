@@ -1,4 +1,5 @@
 import type { Tag } from "@/api/tags";
+import type { Folder as MarkedFolder } from "@/api/folders";
 import type { DiagramActions } from "./DiagramGrid";
 import { DiagramGrid } from "./DiagramGrid";
 import { ui } from "@/lib/ui";
@@ -14,6 +15,7 @@ type GeneralViewProps = DiagramActions & {
   allTags: Tag[];
   viewMode: "grid" | "list";
   emptyMessage: string;
+  everyFolder?: MarkedFolder[] | null;
   workspaces?: WorkspaceOption[];
   activeWorkspaceId?: string | null;
 };
@@ -24,6 +26,7 @@ export function GeneralView({
   allTags,
   viewMode,
   emptyMessage,
+  everyFolder,
   workspaces,
   activeWorkspaceId,
   ...actions
@@ -38,6 +41,7 @@ export function GeneralView({
       folders={folders}
       allTags={allTags}
       viewMode={viewMode}
+      everyFolder={everyFolder}
       workspaces={workspaces}
       activeWorkspaceId={activeWorkspaceId}
       {...actions}

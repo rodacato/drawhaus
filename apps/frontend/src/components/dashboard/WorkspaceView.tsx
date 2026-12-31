@@ -1,9 +1,8 @@
+import type { Folder } from "@/api/folders";
 import type { Tag } from "@/api/tags";
 import type { DiagramActions } from "./DiagramGrid";
 import { FolderSection } from "./FolderSection";
 import type { Diagram } from "@/components/shared/DiagramTypes";
-
-type Folder = { id: string; name: string };
 
 type WorkspaceOption = { id: string; name: string; isPersonal: boolean };
 
@@ -15,6 +14,8 @@ type WorkspaceViewProps = DiagramActions & {
   actionPending: boolean;
   onCreateDiagram: (folderId?: string) => void;
   onDeleteFolder: (id: string) => void;
+  onEditFolder: (folder: Folder) => void;
+  userId: string | undefined;
   workspaces?: WorkspaceOption[];
   activeWorkspaceId?: string | null;
 };
@@ -27,6 +28,8 @@ export function WorkspaceView({
   actionPending,
   onCreateDiagram,
   onDeleteFolder,
+  onEditFolder,
+  userId,
   workspaces,
   activeWorkspaceId,
   ...actions
@@ -52,7 +55,7 @@ export function WorkspaceView({
         <FolderSection
           key={folder.id}
           title={folder.name}
-          icon
+          folder={folder}
           diagrams={diagrams.filter((d) => d.folderId === folder.id)}
           folders={folders}
           allTags={allTags}
@@ -60,6 +63,7 @@ export function WorkspaceView({
           actionPending={actionPending}
           onCreateDiagram={() => onCreateDiagram(folder.id)}
           onDeleteFolder={() => onDeleteFolder(folder.id)}
+          onEditFolder={folder.ownerId === userId ? () => onEditFolder(folder) : undefined}
           workspaces={workspaces}
           activeWorkspaceId={activeWorkspaceId}
           {...actions}

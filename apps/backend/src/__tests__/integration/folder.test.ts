@@ -17,7 +17,7 @@ import { GitHubAuthUseCase } from "../../application/use-cases/auth/github-auth"
 import { UnlinkOAuthUseCase } from "../../application/use-cases/auth/unlink-oauth";
 import { CreateFolderUseCase } from "../../application/use-cases/folders/create-folder";
 import { ListFoldersUseCase } from "../../application/use-cases/folders/list-folders";
-import { RenameFolderUseCase } from "../../application/use-cases/folders/rename-folder";
+import { UpdateFolderUseCase } from "../../application/use-cases/folders/update-folder";
 import { DeleteFolderUseCase } from "../../application/use-cases/folders/delete-folder";
 import { createAuthRoutes } from "../../infrastructure/http/routes/auth.routes";
 import { createFolderRoutes } from "../../infrastructure/http/routes/folder.routes";
@@ -125,7 +125,7 @@ function createApp() {
       {
         create: new CreateFolderUseCase(folders, workspaces),
         list: new ListFoldersUseCase(folders, workspaces),
-        rename: new RenameFolderUseCase(folders, workspaces),
+        update: new UpdateFolderUseCase(folders, workspaces),
         delete: new DeleteFolderUseCase(folders, workspaces),
       },
       requireAuth,
@@ -180,6 +180,70 @@ test("GET /api/folders lists user folders", async () => {
   assert.equal(res.body.folders.length, 2);
   const names = res.body.folders.map((f: { name: string }) => f.name).sort();
   assert.deepEqual(names, ["A", "B"]);
+});
+
+test("GET /api/folders lists the folders of every workspace of the person, and no other", async () => {
+  const app = createApp();
+  const cookie = await registerAndGetCookie(app, "fall@example.com");
+  const own = await request(app).post("/api/folders").set("Cookie", cookie).send({ name: "Own" });
+  const { ownerId } = own.body.folder;
+  const team = await workspaces.create({ name: "Team", ownerId: "team-owner" });
+  await workspaces.addMember(team.id, ownerId, "viewer");
+  const other = await workspaces.create({ name: "Other", ownerId: "team-owner" });
+  await folders.create({ ownerId: "team-owner", workspaceId: team.id, name: "Of the team" });
+  await folders.create({ ownerId: "team-owner", workspaceId: other.id, name: "Of others" });
+
+  const names = async () => {
+    const res = await request(app).get("/api/folders").set("Cookie", cookie);
+    return res.body.folders.map((f: { name: string }) => f.name).sort();
+  };
+
+  assert.deepEqual(await names(), ["Of the team", "Own"]);
+  await workspaces.removeMember(team.id, "team-owner", ownerId);
+  assert.deepEqual(await names(), ["Own"]);
+});
+
+test("PATCH /api/folders/:id changes the mark, keeps the rest and takes it back", async () => {
+  const app = createApp();
+  const cookie = await registerAndGetCookie(app, "fmark@example.com");
+  const { folder } = (
+    await request(app).post("/api/folders").set("Cookie", cookie).send({ name: "Mine" })
+  ).body;
+  assert.deepEqual([folder.color, folder.letters, folder.icon], [null, null, null]);
+  const patch = (body: object) =>
+    request(app).patch(`/api/folders/${folder.id}`).set("Cookie", cookie).send(body);
+
+  const marked = await patch({ color: "#8b5cf6", letters: "Ñ2", icon: "terminal" });
+  assert.equal(marked.status, 200);
+  const { name, color, letters, icon } = marked.body.folder;
+  assert.deepEqual([name, color, letters, icon], ["Mine", "#8b5cf6", "Ñ2", "terminal"]);
+
+  const cleared = (await patch({ icon: null })).body.folder;
+  assert.deepEqual([cleared.color, cleared.letters, cleared.icon], ["#8b5cf6", "Ñ2", null]);
+});
+
+test("PATCH /api/folders/:id rejects a mark that the app could not draw", async () => {
+  const app = createApp();
+  const cookie = await registerAndGetCookie(app, "fbadmark@example.com");
+  const { folder } = (
+    await request(app).post("/api/folders").set("Cookie", cookie).send({ name: "Mine" })
+  ).body;
+
+  for (const body of [
+    {},
+    { color: "red;position:fixed" },
+    { color: "#fff" },
+    { letters: "ABCD" },
+    { letters: "" },
+    { letters: "🎡" },
+    { icon: "../x" },
+  ]) {
+    const res = await request(app)
+      .patch(`/api/folders/${folder.id}`)
+      .set("Cookie", cookie)
+      .send(body);
+    assert.equal(res.status, 400, JSON.stringify(body));
+  }
 });
 
 test("PATCH /api/folders/:id renames a folder owned by the user", async () => {

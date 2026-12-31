@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import type { FolderRepository } from "../../domain/ports/folder-repository";
-import type { Folder } from "../../domain/entities/folder";
+import type { Folder, FolderChanges } from "../../domain/entities/folder";
 
 export class InMemoryFolderRepository implements FolderRepository {
   store: Folder[] = [];
@@ -9,12 +9,8 @@ export class InMemoryFolderRepository implements FolderRepository {
     return this.store.find((f) => f.id === id) ?? null;
   }
 
-  async findByUser(userId: string): Promise<Folder[]> {
-    return this.store.filter((f) => f.ownerId === userId);
-  }
-
-  async findByWorkspace(workspaceId: string): Promise<Folder[]> {
-    return this.store.filter((f) => f.workspaceId === workspaceId);
+  async findByWorkspaces(workspaceIds: string[]): Promise<Folder[]> {
+    return this.store.filter((f) => f.workspaceId !== null && workspaceIds.includes(f.workspaceId));
   }
 
   async create(data: {
@@ -27,17 +23,19 @@ export class InMemoryFolderRepository implements FolderRepository {
       ownerId: data.ownerId,
       workspaceId: data.workspaceId ?? null,
       name: data.name,
+      color: null,
+      letters: null,
+      icon: null,
       createdAt: new Date(),
     };
     this.store.push(folder);
     return folder;
   }
 
-  async rename(id: string, name: string): Promise<Folder | null> {
+  async update(id: string, changes: FolderChanges): Promise<Folder | null> {
     const folder = this.store.find((f) => f.id === id);
     if (!folder) return null;
-    folder.name = name;
-    return folder;
+    return Object.assign(folder, changes);
   }
 
   async delete(id: string): Promise<void> {

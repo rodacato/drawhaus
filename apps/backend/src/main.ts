@@ -294,7 +294,7 @@ app.use(
     {
       create: useCases.createFolder,
       list: useCases.listFolders,
-      rename: useCases.renameFolder,
+      update: useCases.updateFolder,
       delete: useCases.deleteFolder,
     },
     requireAuth,

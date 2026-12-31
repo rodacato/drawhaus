@@ -42,7 +42,7 @@ export class DrawDiagramUseCase {
         input.folder === undefined
           ? null
           : requireFolderByName(
-              await this.folders.findByWorkspace(input.workspaceId),
+              await this.folders.findByWorkspaces([input.workspaceId]),
               input.folder,
             );
       const elements = await this.drawer.draw(source, input.userId);
