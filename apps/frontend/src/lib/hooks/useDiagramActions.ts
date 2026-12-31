@@ -271,7 +271,6 @@ export function useDiagramActions({
   async function updateFolder(id: string, changes: FolderChanges): Promise<boolean> {
     try {
       await foldersApi.update(id, changes);
-      // Until it is on the page, another edit would start from the old folder and undo this one.
       await loadData();
       return true;
     } catch (err) {
