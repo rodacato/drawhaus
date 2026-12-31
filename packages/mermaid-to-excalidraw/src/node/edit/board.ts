@@ -72,6 +72,11 @@ export class Board {
     this.deadline = performance.now() + MAX_TIME_MS;
   }
 
+  /** Whether what can be left out has to stop, so that the rest of the edit still ends in time. */
+  isHalfTimeGone(): boolean {
+    return performance.now() > this.deadline - MAX_TIME_MS / 2;
+  }
+
   /** Every step that goes over the whole board calls this, so no edit holds the server for long. */
   checkTime(): void {
     if (performance.now() < this.deadline) return;
