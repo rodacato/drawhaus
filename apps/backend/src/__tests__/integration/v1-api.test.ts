@@ -22,6 +22,7 @@ import { createV1WorkspaceRoutes } from "../../infrastructure/http/public-api/v1
 import { refuseReadOnlyKey } from "../../infrastructure/http/public-api/middleware/refuse-read-only-key";
 import { createV1HealthRoutes } from "../../infrastructure/http/public-api/v1-health.routes";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
+import { FakeWebhookDispatcher } from "../fakes/fake-webhook-dispatcher";
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
 import { InMemoryCommentRepository } from "../fakes/in-memory-comment-repository";
 import { InMemoryApiKeyRepository } from "../fakes/in-memory-api-key-repository";
@@ -39,6 +40,7 @@ let scenes: InMemorySceneRepository;
 let apiKeys: InMemoryApiKeyRepository;
 let folders: InMemoryFolderRepository;
 let comments: InMemoryCommentRepository;
+let webhooks: FakeWebhookDispatcher;
 let workspaces: InMemoryWorkspaceRepository;
 let users: InMemoryUserRepository;
 let rawKey: string;
@@ -49,6 +51,7 @@ function createApp() {
   diagrams = new InMemoryDiagramRepository(scenes);
   apiKeys = new InMemoryApiKeyRepository();
   folders = new InMemoryFolderRepository();
+  webhooks = new FakeWebhookDispatcher();
   users = new InMemoryUserRepository();
   comments = new InMemoryCommentRepository(() => users.store);
 
@@ -137,7 +140,7 @@ function createApp() {
         get,
         image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
-        update: new UpdateDiagramUseCase(diagrams, scenes),
+        update: new UpdateDiagramUseCase(diagrams, scenes, undefined, webhooks),
         move: new MoveDiagramUseCase(diagrams, folders, workspaces, new FakeRealtimeNotifier()),
         waiting: new CountWaitingCommentsUseCase(comments),
         delete: new DeleteDiagramUseCase(
@@ -314,6 +317,13 @@ describe("the folder of a diagram", () => {
     const out = await api(app).patch(url).send({ folderId: null, title: "Out" });
     assert.equal(out.body.data.folderId, null);
     assert.equal(out.body.data.title, "Out");
+    assert.deepEqual(
+      webhooks.emissions.map(({ event, data }) => [event, data.folderId]),
+      [
+        ["diagram.updated", folder.id],
+        ["diagram.updated", null],
+      ],
+    );
   });
 });
 

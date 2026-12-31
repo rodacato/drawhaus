@@ -154,7 +154,9 @@ export class InMemoryDiagramRepository implements DiagramRepository {
       diagram.elements = elements;
       diagram.appState = appState;
     }
-    diagram.updatedAt = new Date();
+    if (data.folderId !== undefined) diagram.folderId = data.folderId;
+    const { folderId: _moved, ...rest } = data;
+    if (data.folderId === undefined || Object.keys(rest).length > 0) diagram.updatedAt = new Date();
     return diagram;
   }
 
@@ -208,7 +210,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     userId: string,
     query: string,
     workspaceId?: string,
-    folderId?: string,
+    folderId?: string | null,
   ): Promise<SeenDiagram[]> {
     const has = (text: string) => plain(text).includes(plain(query));
     const visible = await this.findByUser(userId, folderId, workspaceId);

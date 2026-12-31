@@ -8,7 +8,7 @@ import type {
 } from "../../domain/entities/diagram";
 import type { AccessChange, LostAccess } from "../../domain/entities/workspace";
 import type { PoolClient } from "pg";
-import { ConflictError, ForbiddenError } from "../../domain/errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../domain/errors";
 import { pool, withTransaction } from "../db";
 import { findAccessRole, limitLinks } from "./diagram-access";
 import { lockMembership } from "./lock-membership";
@@ -250,13 +250,29 @@ export class PgDiagramRepository implements DiagramRepository {
   async update(
     id: string,
     data: ContentUpdate,
-    { snapshotBy }: { snapshotBy?: string } = {},
+    options: { snapshotBy?: string } = {},
   ): Promise<Diagram | null> {
+    return this.write(id, data, options).catch((error: { constraint?: string }) => {
+      if (error.constraint === "diagrams_folder_id_fkey") throw new NotFoundError("Folder");
+      throw error;
+    });
+  }
+
+  private async write(
+    id: string,
+    data: ContentUpdate,
+    { snapshotBy }: { snapshotBy?: string },
+  ): Promise<Diagram | null> {
+    const moves = data.folderId !== undefined;
+    const folderId = data.folderId ?? null;
     if (data.elements === undefined && data.appState === undefined) {
       const { rows } = await pool.query<DiagramRow>(
-        `UPDATE diagrams SET title = COALESCE($1, title), updated_at = now()
+        `UPDATE diagrams
+         SET title = COALESCE($1, title),
+             folder_id = CASE WHEN $3::boolean THEN $4::uuid ELSE folder_id END,
+             updated_at = CASE WHEN $5::boolean THEN updated_at ELSE now() END
          WHERE id = $2 AND deleted_at IS NULL RETURNING ${COLS}`,
-        [data.title ?? null, id],
+        [data.title ?? null, id, moves, folderId, moves && data.title === undefined],
       );
       return rows[0] ? toDomain(rows[0]) : null;
     }
@@ -280,11 +296,12 @@ export class PgDiagramRepository implements DiagramRepository {
       const { rows } = await client.query<DiagramRow>(
         `UPDATE diagrams d
          SET title = COALESCE($2, d.title), elements = s.elements, app_state = s.app_state,
+             folder_id = CASE WHEN $4::boolean THEN $5::uuid ELSE d.folder_id END,
              updated_at = now()
          FROM scenes s
          WHERE d.id = $1 AND s.id = $3
          RETURNING ${D_COLS}`,
-        [id, data.title ?? null, sceneId],
+        [id, data.title ?? null, sceneId, moves, folderId],
       );
       return toDomain(rows[0]);
     });
@@ -346,7 +363,7 @@ export class PgDiagramRepository implements DiagramRepository {
     userId: string,
     query: string,
     workspaceId?: string,
-    folderId?: string,
+    folderId?: string | null,
   ): Promise<SeenDiagram[]> {
     const { rows } = await pool.query<SeenRow>(
       `SELECT ${D_COLS}, ${starredBy("$1")}
@@ -358,6 +375,7 @@ export class PgDiagramRepository implements DiagramRepository {
          AND d.deleted_at IS NULL
          AND ($3::uuid IS NULL OR d.workspace_id = $3)
          AND ($4::uuid IS NULL OR d.folder_id = $4)
+         AND (NOT $5::boolean OR d.folder_id IS NULL)
          AND (found.in_title OR EXISTS (
            SELECT 1
            FROM (
@@ -369,7 +387,7 @@ export class PgDiagramRepository implements DiagramRepository {
              AND ${contains("COALESCE(el->>'originalText', el->>'text', el->>'name', '')")}
          ))
        ORDER BY found.in_title DESC, d.updated_at DESC LIMIT 50`,
-      [userId, query, workspaceId ?? null, folderId ?? null],
+      [userId, query, workspaceId ?? null, folderId ?? null, folderId === null],
     );
     return rows.map(seenToDomain);
   }
