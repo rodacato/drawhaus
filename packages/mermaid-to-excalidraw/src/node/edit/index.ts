@@ -48,7 +48,9 @@ import {
   type Crossings,
 } from "./placement.js";
 import { participantOf, renameParticipant, resolveId } from "./participants.js";
+import { Plan, type Link } from "./plan.js";
 import { pathOf, setBox } from "./resize.js";
+import { route } from "./route.js";
 import { FONT_SIZE, MAX_LINE, sizeFor, widthOf } from "./size.js";
 import { isConverted } from "./terminals.js";
 import { boxWithPart, partIn, setContent } from "./content.js";
@@ -85,10 +87,7 @@ export interface EditedBoard {
 }
 
 const MAX_LISTED = 50;
-const MAX_BENDS = 200;
-const MAX_CROSSING_STEPS = 500_000;
 const NUMBER_ID = /^rectangle:\d+(?:~\d+)?$/;
-const BENDS = [0, 60, -60, 120, -120, 200, -200, 300, -300, 400, -400];
 
 /**
  * Changes only what is asked. Everything else keeps its place, size and style, also what a person
@@ -134,13 +133,13 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
     const line = `Changed ${nameOf(id)}`;
     if (!done.includes(line)) done.push(line);
   }
-  // The steps that all of the new shapes together can take to compare places.
-  const budget = { steps: MAX_CROSSING_STEPS };
-  addNodes(board, nodes, edges, budget);
+  const plan = new Plan(board, nodes.length + notes.length);
+  addNodes(board, nodes, edges, plan);
   // A note goes where the arrows leave room, so only the arrows of the notes wait for them.
   const waits = ({ from, to }: NewEdge) => newNotes.has(from) || newNotes.has(to);
   const connected = edges.filter((edge) => !waits(edge)).map((edge) => addEdge(board, edge));
-  for (const note of notes) addNote(board, { ...note, about: resolve(note.about) }, budget);
+  plan.clear();
+  for (const note of notes) addNote(board, { ...note, about: resolve(note.about) }, plan);
   connected.push(...edges.filter(waits).map((edge) => addEdge(board, edge)));
   if (nodes.length > 0) done.push(`Added ${nodes.map(({ id }) => `[${shownId(id)}]`).join(", ")}`);
   if (edges.length > 0)
@@ -265,9 +264,7 @@ function isPlainObject(value: unknown): value is El {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-type Budget = { steps: number };
-
-function addNodes(board: Board, nodes: NewNode[], edges: NewEdge[], budget: Budget): void {
+function addNodes(board: Board, nodes: NewNode[], edges: NewEdge[], plan: Plan): void {
   const waiting = new Map<string, NewNode>();
   for (const node of nodes) {
     if (board.has(node.id) || waiting.has(node.id)) {
@@ -278,6 +275,12 @@ function addNodes(board: Board, nodes: NewNode[], edges: NewEdge[], budget: Budg
     waiting.set(node.id, node);
   }
   const flow = flowOf(board);
+  // The arrows are drawn when every shape has its place. Until then the plan knows where they go.
+  const planned = new Set<NewEdge>();
+  const planEdges = () => {
+    for (const edge of edges) if (!planned.has(edge) && plan.add(edge)) planned.add(edge);
+  };
+  planEdges();
 
   // The ones that connect to something already placed go first, so each can go beside it.
   while (waiting.size > 0) {
@@ -291,9 +294,12 @@ function addNodes(board: Board, nodes: NewNode[], edges: NewEdge[], budget: Budg
     }
     next ??= { node: [...waiting.values()][0] };
     const { id } = next.node;
-    const others = edges.flatMap(({ from, to }) => (from === id ? [to] : to === id ? [from] : []));
-    addNode(board, next.node, flow, others, budget, next.anchor);
-    waiting.delete(next.node.id);
+    const links = edges.flatMap(({ from, to, label }) =>
+      from === id ? [{ id: to, label }] : to === id ? [{ id: from, label }] : [],
+    );
+    addNode(board, next.node, flow, links, plan, next.anchor);
+    waiting.delete(id);
+    planEdges();
   }
 }
 
@@ -307,68 +313,12 @@ function anchorOf(board: Board, id: string, edges: NewEdge[]): Anchor | undefine
   return undefined;
 }
 
-/**
- * Counts what the arrows between a new shape and these ones would go through. They have to go
- * through the border of the group that will hold the shape, so it does not count.
- */
-function crossingsOf(
-  board: Board,
-  newId: string,
-  ids: string[],
-  group: El | undefined,
-  budget: Budget,
-): Crossings {
-  const around = group ? chainOf(board, group) : [];
-  const ends = [...new Set(ids)].map((id) => board.find(id)).filter((el) => el !== undefined);
-  const all = board.all();
-  budget.steps -= all.length * (ends.length + 1);
-  if (budget.steps < 0) return () => undefined;
-  const texts = all.filter((el) => el.type === "text" && isArrow(board, el.containerId)).map(boxOf);
-  const lines = all.filter(isLinear).map((el) => ({ ends: endsOf(el), parts: segmentsOf(el) }));
-  const links = ends.map((end) => ({
-    end,
-    shapes: inTheWay(board, [end], around),
-    lines: lines.filter((line) => !line.ends.includes(end.id)).flatMap((line) => line.parts),
-  }));
-  const middles = ends.map((end) => centerOf(boxOf(end)));
-  const isBlocked = (path: Point[], shapes: Box[]) =>
-    path.slice(1).some((point, i) => shapes.some((shape) => crosses([path[i], point], shape)));
-
-  return (box) => {
-    const [first, second] = middles.map((middle) => distance(middle, centerOf(box)));
-    const detour = middles.length < 2 ? 0 : first + second - distance(middles[0], middles[1]);
-    const found = { shapes: 0, lines: 0, detour };
-    const shape = { id: newId, type: "rectangle", ...box };
-    for (const { end, shapes, lines } of links) {
-      budget.steps -= shapes.length + texts.length + lines.length;
-      if (budget.steps < 0) return undefined;
-      let path = [borderPoint(shape, centerOf(boxOf(end))), borderPoint(end, centerOf(box))];
-      if (isBlocked(path, shapes)) {
-        // The arrow can still go around it, which reads worse than a straight one.
-        budget.steps -= all.length * BENDS.length;
-        path = route(board, shape, end);
-        if (isBlocked(path, shapes)) found.shapes++;
-        else found.lines++;
-      }
-      if (isBlocked(path, texts)) found.lines++;
-      const crossesLine = ([a, b]: [Point, Point]) =>
-        path.slice(1).some((point, i) => meets([path[i], point], [a, b]));
-      if (lines.some(crossesLine)) found.lines++;
-    }
-    return found;
-  };
-}
-
-function isArrow(board: Board, id: unknown): boolean {
-  return typeof id === "string" && board.find(id)?.type === "arrow";
-}
-
 function addNode(
   board: Board,
   node: NewNode,
   flow: Flow,
-  others: string[],
-  budget: Budget,
+  links: Link[],
+  plan: Plan,
   anchor?: Anchor,
 ): void {
   const group = node.group === undefined ? undefined : findGroup(board, node.group);
@@ -389,7 +339,7 @@ function addNode(
     );
   }
   const size = part ? sizeWithPart(node.label, part) : sizeFor(node.label, type);
-  const crossings = crossingsOf(board, node.id, others, group, budget);
+  const crossings = plan.crossingsOf(node.id, links, group);
   const box = placeNear(board, size, flow, anchor, group, crossings);
   if (group) growGroups(board, chainOf(board, group), box);
 
@@ -420,7 +370,7 @@ function addNode(
 }
 
 /** Beside its shape and out of the way of the arrows, which follow the direction of the board. */
-function addNote(board: Board, { id, about, text }: Note, budget: Budget): void {
+function addNote(board: Board, { id, about, text }: Note, plan: Plan): void {
   if (board.has(id)) {
     throw new DiagramCodeError(
       `${quoteId(id)} is already on the board. Use change, or another id.`,
@@ -440,7 +390,7 @@ function addNote(board: Board, { id, about, text }: Note, budget: Budget): void 
       across,
       anchor,
       inside,
-      crossingsOf(board, id, [about], inside, budget),
+      plan.crossingsOf(id, [{ id: about }], inside),
     );
   let box: Box;
   let holder: El | undefined = group;
@@ -513,46 +463,3 @@ function addEdge(board: Board, { from, to, label }: NewEdge): string {
 }
 
 /** A straight arrow, or one with a bend when something is in the way. */
-/** What an arrow between these shapes should not go through. The boxes around them do not count. */
-function inTheWay(board: Board, ends: El[], groups: El[] = []): Box[] {
-  const ignored = new Set([...ends, ...groups].map((el) => el.id));
-  return board
-    .all()
-    .filter((el) => (isShape(el) || isLooseText(el)) && !ignored.has(el.id))
-    .map(boxOf)
-    .filter((box) => !ends.some((end) => holds(box, boxOf(end)) || holds(boxOf(end), box)));
-}
-
-function route(board: Board, source: El, target: El): Point[] {
-  const [a, b] = [centerOf(boxOf(source)), centerOf(boxOf(target))];
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  const [nx, ny] = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
-  const ends = [source.id, target.id];
-  const obstacles = inTheWay(board, [source, target]);
-  // How far each arrow that already joins the two goes from the straight line between them.
-  const used = board
-    .all()
-    .filter((el) => isLinear(el) && ends.every((end) => endsOf(el).includes(end)))
-    .map((el) => {
-      const [mx, my] = middleOf(pointsOf(el));
-      const [x, y] = [num(el.x) + mx, num(el.y) + my];
-      return (x - (a[0] + b[0]) / 2) * nx + (y - (a[1] + b[1]) / 2) * ny;
-    });
-  const isFree = (bend: number) => used.every((other) => Math.abs(other - bend) >= 50);
-  const bends = BENDS.filter(isFree);
-  // The first ones can all be taken, and two arrows in one place look like one.
-  for (let i = 0; bends.length === 0; i++) {
-    const bend = 500 + i * 60;
-    if (isFree(bend) || i === MAX_BENDS) bends.push(bend);
-  }
-
-  const paths = bends.map((bend): Point[] => {
-    if (bend === 0) return [borderPoint(source, b), borderPoint(target, a)];
-    const middle: Point = [(a[0] + b[0]) / 2 + nx * bend, (a[1] + b[1]) / 2 + ny * bend];
-    return [borderPoint(source, middle), middle, borderPoint(target, middle)];
-  });
-  const clear = paths.find((path) =>
-    path.slice(1).every((point, i) => !obstacles.some((box) => crosses([path[i], point], box))),
-  );
-  return clear ?? paths[0];
-}

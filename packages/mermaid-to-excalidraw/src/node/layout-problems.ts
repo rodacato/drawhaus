@@ -44,6 +44,10 @@ export function layoutProblems(
   among?: ReadonlySet<string>,
 ): LayoutProblem[] {
   const live = (elements as El[]).filter((el) => el && !el.isDeleted && typeof el.id === "string");
+  return [...shapeProblems(live, among), ...labelProblems(live, among)].slice(0, MAX_PROBLEMS);
+}
+
+function shapeProblems(live: El[], among?: ReadonlySet<string>): LayoutProblem[] {
   const shapes = live
     .filter((el) => SOLID.has(String(el.type)) && !num(el.angle))
     .map((el): Shape => ({ id: String(el.id), el, box: boxOf(el) }));
@@ -108,50 +112,86 @@ export function layoutProblems(
     }
   }
 
-  const labels = live
-    .filter((el) => el.type === "text" && paths.has(String(el.containerId)))
-    .map((el) => ({ id: String(el.id), arrow: String(el.containerId), box: grow(boxOf(el), -2) }));
-  const lines = live
-    .filter((el) => el.type === "arrow" && !num(el.angle))
-    .map((el) => ({ id: String(el.id), path: pathOf(el) }));
-  const loose = live.filter((el) => el.type === "text" && !el.containerId && !num(el.angle));
+  return problems;
+}
+
+/** The texts of arrows that are over something else. */
+function labelProblems(live: El[], among?: ReadonlySet<string>): LayoutProblem[] {
+  const flat = live.filter((el) => !num(el.angle));
+  const attached = new Set(
+    flat
+      .filter((el) => el.type === "arrow" && boundTo(el.startBinding) && boundTo(el.endBinding))
+      .map((el) => String(el.id)),
+  );
+  // What was not asked for is only compared with what was, so a large board leaves time for it.
+  const listOf = <T extends { ids: string[] }>(all: T[]) => {
+    const asked = among ? all.filter(({ ids }) => ids.some((id) => among.has(id))) : all;
+    return { all, asked };
+  };
+  const labels = listOf(
+    flat
+      .filter((el) => el.type === "text" && attached.has(String(el.containerId)))
+      .map((el, i) => {
+        const arrow = String(el.containerId);
+        return { ids: [arrow, String(el.id)], arrow, i, box: grow(boxOf(el), -2) };
+      }),
+  );
+  const shapes = listOf(
+    flat
+      .filter((el) => SOLID.has(String(el.type)))
+      .map((el) => ({ ids: [String(el.id)], id: String(el.id), el, box: boxOf(el) })),
+  );
+  const loose = listOf(
+    flat
+      .filter((el) => el.type === "text" && !el.containerId)
+      .map((el) => ({ ids: [String(el.id)], box: boxOf(el) })),
+  );
+  const lines = listOf(
+    flat
+      .filter((el) => el.type === "arrow")
+      .map((el) => ({ ids: [String(el.id)], path: pathOf(el) })),
+  );
+  const askedLabels = new Set(labels.asked);
+
+  const problems: LayoutProblem[] = [];
   // Two texts can also be over the line of each other, and that is one problem.
   const told = new Set<string>();
-  for (const [i, label] of labels.entries()) {
-    const isAsked = matters(label.id, label.arrow);
-    const under = new Set<string>();
-    const over = new Set<string>();
-    for (const other of labels.slice(i + 1)) {
+  let steps = 0;
+  for (const label of labels.all) {
+    const isAsked = askedLabels.has(label);
+    const from = <T>({ all, asked }: { all: T[]; asked: T[] }) => (isAsked ? all : asked);
+    const found: [string, string][] = [];
+    for (const other of from(labels)) {
       if (++steps > MAX_STEPS) return problems;
-      const isOtherAsked = matters(other.id, other.arrow);
-      if (!(isAsked || isOtherAsked) || !overlaps(label.box, other.box)) continue;
+      if (other === label || !overlaps(label.box, other.box)) continue;
       // The first one is the text to make shorter: the one of the change, or the longest.
-      const isFirst = isAsked === isOtherAsked ? label.box.width >= other.box.width : isAsked;
-      (isFirst ? under : over).add(other.arrow);
+      const isFirst =
+        isAsked === askedLabels.has(other) ? label.box.width >= other.box.width : isAsked;
+      found.push(isFirst ? [label.arrow, other.arrow] : [other.arrow, label.arrow]);
     }
     const covered: Box[] = [];
-    for (const shape of obstacles) {
+    for (const shape of from(shapes)) {
       if (++steps > MAX_STEPS) return problems;
-      if (!(isAsked || matters(shape.id)) || !overlaps(label.box, core(shape))) continue;
-      under.add(shape.id);
+      if (!overlaps(label.box, core(shape)) || isMark(shape)) continue;
+      steps += shapes.all.length;
+      if (shapes.all.some((other) => contains(shape, other))) continue;
+      found.push([label.arrow, shape.id]);
       covered.push(shape.box);
     }
-    for (const text of loose) {
+    for (const { ids, box } of from(loose)) {
       if (++steps > MAX_STEPS) return problems;
-      const box = boxOf(text);
-      if (!(isAsked || matters(text.id)) || !overlaps(label.box, grow(box, -2))) continue;
+      if (!overlaps(label.box, grow(box, -2))) continue;
       // The text in a box says nothing more than the box.
-      if (!covered.some((shape) => holds(shape, box))) under.add(String(text.id));
+      if (!covered.some((shape) => holds(shape, box))) found.push([label.arrow, ids[0]]);
     }
-    for (const { id, path } of lines) {
+    for (const { ids, path } of from(lines)) {
       if ((steps += path.length) > MAX_STEPS) return problems;
-      if (id === label.arrow || over.has(id) || !(isAsked || matters(id))) continue;
-      if (path.some((point, j) => j > 0 && crosses([path[j - 1], point], label.box))) under.add(id);
+      if (ids[0] === label.arrow) continue;
+      if (path.some((point, j) => j > 0 && crosses([path[j - 1], point], label.box))) {
+        found.push([label.arrow, ids[0]]);
+      }
     }
-    for (const ids of [
-      ...[...under].map((id): [string, string] => [label.arrow, id]),
-      ...[...over].map((id): [string, string] => [id, label.arrow]),
-    ]) {
+    for (const ids of found) {
       const pair = JSON.stringify([...ids].sort());
       if (told.has(pair)) continue;
       if (problems.length >= MAX_PROBLEMS) return problems;
