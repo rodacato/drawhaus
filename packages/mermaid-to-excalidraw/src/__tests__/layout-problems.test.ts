@@ -215,6 +215,24 @@ describe("layout problems", () => {
       ]);
     });
 
+    it("counts on a large board, when it is the one of the change", () => {
+      const last = 1_199;
+      const at = (i: number) => [(i % 30) * 250, Math.floor(i / 30) * 200];
+      const boxes = Array.from({ length: last + 1 }, (_, i) => box(`b${i}`, at(i)[0], at(i)[1]));
+      const joined = boxes.slice(1).flatMap((_, i) => {
+        const [x, y] = at(i + 1);
+        const id = `a${i + 1}`;
+        const line = arrow(id, [[x - 150, y + 30], [x, y + 30]], `b${i}`, `b${i + 1}`); // prettier-ignore
+        return [
+          line,
+          i + 1 === last ? textOf(id, x - 275, y + 18, 400) : textOf(id, x - 95, y + 18, 40),
+        ];
+      });
+      const found = layoutProblems([...boxes, ...joined], new Set([`a${last}`]));
+
+      assert.ok(found.some(({ kind, ids }) => kind === "label" && ids[1] === `b${last}`));
+    });
+
     it("can cross the border of a group", () => {
       const group = box("g", -20, -20, 260, 200);
 

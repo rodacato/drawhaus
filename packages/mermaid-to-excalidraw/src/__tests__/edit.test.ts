@@ -296,6 +296,21 @@ describe("editElements", () => {
       }
     });
 
+    it("leaves room for the texts of the arrows of a new profile", async () => {
+      const drawn = await draw();
+      for (const kind of kinds) {
+        const { elements } = edit(drawn, {
+          nodes: [{ id: "new", label: "Special" }],
+          edges: [
+            { from: kind, to: "new", label: "when it is special" },
+            { from: "new", to: "json", label: "special priority" },
+          ],
+        });
+
+        assert.deepEqual(layoutProblems(elements), [], kind);
+      }
+    });
+
     it("puts a note where its line crosses no arrow", async () => {
       const drawn = await draw();
       for (const about of ["kind2", "kind5"]) {
@@ -321,6 +336,39 @@ describe("editElements", () => {
         }
       }
     });
+  });
+
+  it("keeps the arrows of two new shapes of one edit apart", () => {
+    const corners = [rect("a", 0, 0), rect("b", 150, 0), rect("c", 0, 150), rect("d", 150, 150)];
+    const { elements } = edit(corners, {
+      nodes: [
+        { id: "x", label: "X" },
+        { id: "y", label: "Y" },
+      ],
+      edges: [
+        { from: "a", to: "x" },
+        { from: "x", to: "d" },
+        { from: "b", to: "y" },
+        { from: "y", to: "c" },
+      ],
+    });
+    const paths = elements
+      .filter((el) => el.type === "arrow")
+      .map((el) =>
+        (el as El & { points: number[][] }).points.map(([x, y]) => [el.x + x, el.y + y]),
+      );
+    const side = (p: number[], q: number[], r: number[]) =>
+      Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    const parts = paths.map((path) => path.slice(1).map((end, i) => [path[i], end]));
+
+    for (const [i, own] of parts.entries()) {
+      for (const [a, b] of own) {
+        for (const [c, d] of parts.slice(i + 1).flat()) {
+          const isCrossed = side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+          assert.ok(!isCrossed);
+        }
+      }
+    }
   });
 
   it("stops comparing places on a large board, and still adds the shape", () => {
