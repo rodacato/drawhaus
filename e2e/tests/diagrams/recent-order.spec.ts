@@ -27,30 +27,52 @@ test("a board goes first in Recent when a person draws on it", async ({ page, re
   expect(await recent(request, ids)).toEqual(ids);
 });
 
-test("a board of an agent stays where it was in Recent when a person only looks at it", async ({
-  page,
-  request,
-}) => {
-  const workspaceId = await personalWorkspaceId(request);
-  const created = await request.post("/api/api-keys", { data: { name: "recent", workspaceId } });
-  const { plainKey } = (await created.json()) as { plainKey: string };
-  const ids: string[] = [];
-  for (const title of ["Older drawing", "Newer drawing"]) {
-    const res = await request.post(`${API_URL}/v1/draw`, {
-      headers: { Authorization: `Bearer ${plainKey}`, "X-Drawhaus-Client": "e2e" },
-      data: { title, mermaid: "flowchart LR\n web[Web site] -->|asks| api[(Database)]" },
-    });
-    ids.push(((await res.json()) as { data: { id: string } }).data.id);
-  }
+const agentBoards: Record<string, { mermaid?: string; nodes?: object[]; edited?: boolean }> = {
+  "a flowchart": { mermaid: "flowchart LR\n web[Web site] -->|asks| api[(Database)]" },
+  "an entity diagram": { mermaid: "erDiagram\n USER ||--o{ ORDER : places" },
+  "an edited board": { nodes: [{ id: "web", label: "Web site" }], edited: true },
+};
 
-  const board = new BoardPage(page);
-  // The second time, the board already has what the editor saved the first time.
-  for (let visit = 0; visit < 2; visit++) {
-    await board.open(ids[0]);
-    await board.waitForEditorRole();
-    await page.getByTitle("Go to Dashboard").click();
-    await page.waitForURL(/dashboard/);
-  }
+for (const [kind, { edited, ...drawing }] of Object.entries(agentBoards)) {
+  test(`${kind} of an agent stays where it was in Recent when a person only looks at it`, async ({
+    page,
+    request,
+  }) => {
+    const workspaceId = await personalWorkspaceId(request);
+    const created = await request.post("/api/api-keys", { data: { name: "recent", workspaceId } });
+    const { plainKey } = (await created.json()) as { plainKey: string };
+    const Authorization = `Bearer ${plainKey}`;
+    const ids: string[] = [];
+    for (const title of ["Older drawing", "Newer drawing"]) {
+      const res = await request.post(`${API_URL}/v1/draw`, {
+        headers: { Authorization, "X-Drawhaus-Client": "e2e" },
+        data: { title, ...drawing },
+      });
+      const { id } = ((await res.json()) as { data: { id: string } }).data;
+      ids.push(id);
+      if (!edited) continue;
+      const change = [{ id: "web", label: "Web app" }];
+      const answer = await request.post(`${API_URL}/mcp`, {
+        headers: { Authorization, Accept: "application/json, text/event-stream" },
+        data: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "edit", arguments: { diagramId: id, change } },
+        },
+      });
+      expect(await answer.text()).not.toContain('"isError":true');
+    }
 
-  expect(await recent(request, ids)).toEqual([ids[1], ids[0]]);
-});
+    const board = new BoardPage(page);
+    // The second time, the board already has what the editor saved the first time.
+    for (let visit = 0; visit < 2; visit++) {
+      await board.open(ids[0]);
+      await board.waitForEditorRole();
+      await page.getByTitle("Go to Dashboard").click();
+      await page.waitForURL(/dashboard/);
+    }
+
+    expect(await recent(request, ids)).toEqual([ids[1], ids[0]]);
+  });
+}
