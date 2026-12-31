@@ -71,9 +71,18 @@ const plain = (sql: string) =>
 /** Whether an expression has the second parameter of the query in it, taken literally. */
 const contains = (sql: string) => `strpos(${plain(sql)}, ${plain("$2")}) > 0`;
 
-/** d.col alias helper */
+/**
+ * When the diagram `d` changed. A save from the editor only touches the scene, and a scene that
+ * nobody saved yet only says when the diagram was opened.
+ */
+const CHANGED_AT = `GREATEST(d.updated_at, (
+  SELECT max(drawn.updated_at) FROM scenes drawn
+  WHERE drawn.diagram_id = d.id AND drawn.updated_at > drawn.created_at
+))`;
+
+/** Those of the diagram `d`. To order by its date, name `updated_at` without the `d`. */
 const D_COLS = COLS.split(", ")
-  .map((c) => `d.${c}`)
+  .map((c) => (c === "updated_at" ? `${CHANGED_AT} AS updated_at` : `d.${c}`))
   .join(", ");
 
 /** Whether the person in that parameter of the query starred the diagram `d`. */
@@ -142,7 +151,7 @@ async function snapshotContent(client: PoolClient, diagramId: string, userId: st
 export class PgDiagramRepository implements DiagramRepository {
   async findById(id: string): Promise<Diagram | null> {
     const { rows } = await pool.query<DiagramRow>(
-      `SELECT ${COLS} FROM diagrams WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      `SELECT ${D_COLS} FROM diagrams d WHERE d.id = $1 AND d.deleted_at IS NULL LIMIT 1`,
       [id],
     );
     return rows[0] ? toDomain(rows[0]) : null;
@@ -177,7 +186,7 @@ export class PgDiagramRepository implements DiagramRepository {
          LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $2
          LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $2
          WHERE ${conditions.join(" AND ")}
-         ORDER BY d.updated_at DESC`,
+         ORDER BY updated_at DESC`,
         params,
       );
       return rows.map(seenToDomain);
@@ -194,7 +203,7 @@ export class PgDiagramRepository implements DiagramRepository {
          LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
          WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL) AND ${folderCondition}
            AND d.deleted_at IS NULL
-         ORDER BY d.updated_at DESC`,
+         ORDER BY updated_at DESC`,
         params,
       );
       return rows.map(seenToDomain);
@@ -207,7 +216,7 @@ export class PgDiagramRepository implements DiagramRepository {
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
        WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
          AND d.deleted_at IS NULL
-       ORDER BY d.updated_at DESC`,
+       ORDER BY updated_at DESC`,
       [userId],
     );
     return rows.map(seenToDomain);
@@ -276,7 +285,7 @@ export class PgDiagramRepository implements DiagramRepository {
          SET title = COALESCE($1, title),
              folder_id = CASE WHEN $3::boolean THEN $4::uuid ELSE folder_id END,
              updated_at = CASE WHEN $5::boolean THEN updated_at ELSE now() END
-         WHERE id = $2 AND deleted_at IS NULL AND ${folderFits("$4")} RETURNING ${COLS}`,
+         WHERE id = $2 AND deleted_at IS NULL AND ${folderFits("$4")} RETURNING ${D_COLS}`,
         [data.title ?? null, id, moves, folderId, moves && data.title === undefined],
       );
       if (!rows[0] && folderId) throw new NotFoundError("Folder");
@@ -318,16 +327,8 @@ export class PgDiagramRepository implements DiagramRepository {
     const { rows } = await pool.query<
       Pick<DiagramRow, "id" | "title" | "folder_id" | "updated_at">
     >(
-      // A save from the editor only touches the scene. One that nobody saved yet only says when
-      // the board was opened.
-      `SELECT d.id, d.title, d.folder_id, GREATEST(d.updated_at, drawn.at) AS updated_at
-       FROM diagrams d
-       LEFT JOIN LATERAL (
-         SELECT max(s.updated_at) AS at FROM scenes s
-         WHERE s.diagram_id = d.id AND s.updated_at > s.created_at
-       ) drawn ON true
-       WHERE d.workspace_id = $1 AND d.deleted_at IS NULL
-       ORDER BY 4 DESC`,
+      `SELECT d.id, d.title, d.folder_id, ${CHANGED_AT} AS updated_at FROM diagrams d
+       WHERE d.workspace_id = $1 AND d.deleted_at IS NULL ORDER BY updated_at DESC`,
       [workspaceId],
     );
     return rows.map((row) => ({
@@ -401,7 +402,7 @@ export class PgDiagramRepository implements DiagramRepository {
            WHERE el->>'isDeleted' IS DISTINCT FROM 'true'
              AND ${contains("COALESCE(el->>'originalText', el->>'text', el->>'name', '')")}
          ))
-       ORDER BY found.in_title DESC, d.updated_at DESC LIMIT 50`,
+       ORDER BY found.in_title DESC, updated_at DESC LIMIT 50`,
       [userId, query, workspaceId ?? null, folderId ?? null, folderId === null],
     );
     return rows.map(seenToDomain);
