@@ -276,7 +276,7 @@ test("unauthenticated requests are blocked", async () => {
   assert.equal(res.status, 401);
 });
 
-test("a search needs a query of a sane length", async () => {
+test("a search needs a query of a sane length, without null bytes", async () => {
   const app = createApp();
   const cookie = await registerAndGetCookie(app, "search-length@example.com");
   const search = (q: string) =>
@@ -285,6 +285,7 @@ test("a search needs a query of a sane length", async () => {
   assert.equal((await search("a".repeat(200))).status, 200);
   assert.equal((await search("a".repeat(201))).status, 400);
   assert.equal((await search("  ")).status, 400);
+  assert.equal((await search("a\0b")).status, 400);
 });
 
 test("search diagrams", async () => {
