@@ -15,16 +15,16 @@ import type { TransferDiagramOwnershipUseCase } from "../../../application/use-c
 import type { MoveDiagramUseCase } from "../../../application/use-cases/folders/move-diagram";
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams, validateQuery } from "../middleware/validate";
-
-// The cost of a search grows with the length of both the query and the text on the boards.
-const searchQuery = z.object({ q: searchText(200).min(1) });
-const uuidParams = z.object({ id: uuid() });
 import { ForbiddenError } from "../../../domain/errors";
 import { searchText } from "../public-api/draw-input";
 import type { SeenDiagram } from "../../../domain/entities/diagram";
 import type { Tag } from "../../../domain/entities/tag";
 import type { SnapshotRepository } from "../../../domain/ports/snapshot-repository";
 import type { TagRepository } from "../../../domain/ports/tag-repository";
+
+// The cost of a search grows with the length of both the query and the text on the boards.
+const searchQuery = z.object({ q: searchText(200).min(1) });
+const uuidParams = z.object({ id: uuid() });
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
