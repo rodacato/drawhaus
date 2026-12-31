@@ -138,7 +138,7 @@ export function editElements(elements: readonly unknown[], changes: BoardChanges
   // A note goes where the arrows leave room, so only the arrows of the notes wait for them.
   const waits = ({ from, to }: NewEdge) => newNotes.has(from) || newNotes.has(to);
   const connected = edges.filter((edge) => !waits(edge)).map((edge) => addEdge(board, edge));
-  plan.clear();
+  plan.expect([]);
   for (const note of notes) addNote(board, { ...note, about: resolve(note.about) }, plan);
   connected.push(...edges.filter(waits).map((edge) => addEdge(board, edge)));
   if (nodes.length > 0) done.push(`Added ${nodes.map(({ id }) => `[${shownId(id)}]`).join(", ")}`);
@@ -276,11 +276,7 @@ function addNodes(board: Board, nodes: NewNode[], edges: NewEdge[], plan: Plan):
   }
   const flow = flowOf(board);
   // The arrows are drawn when every shape has its place. Until then the plan knows where they go.
-  const planned = new Set<NewEdge>();
-  const planEdges = () => {
-    for (const edge of edges) if (!planned.has(edge) && plan.add(edge)) planned.add(edge);
-  };
-  planEdges();
+  plan.expect(edges);
 
   // The ones that connect to something already placed go first, so each can go beside it.
   while (waiting.size > 0) {
@@ -299,7 +295,7 @@ function addNodes(board: Board, nodes: NewNode[], edges: NewEdge[], plan: Plan):
     );
     addNode(board, next.node, flow, links, plan, next.anchor);
     waiting.delete(id);
-    planEdges();
+    plan.expect(edges);
   }
 }
 
@@ -339,7 +335,7 @@ function addNode(
     );
   }
   const size = part ? sizeWithPart(node.label, part) : sizeFor(node.label, type);
-  const crossings = plan.crossingsOf(node.id, links, group);
+  const crossings = plan.crossingsOf({ id: node.id, type }, links, group);
   const box = placeNear(board, size, flow, anchor, group, crossings);
   if (group) growGroups(board, chainOf(board, group), box);
 
@@ -390,7 +386,7 @@ function addNote(board: Board, { id, about, text }: Note, plan: Plan): void {
       across,
       anchor,
       inside,
-      plan.crossingsOf(id, [{ id: about }], inside),
+      plan.crossingsOf({ id, type: "stickynote" }, [{ id: about }], inside),
     );
   let box: Box;
   let holder: El | undefined = group;
