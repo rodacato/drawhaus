@@ -12,6 +12,7 @@ export type DiagramRepositoryFixture = {
   createFolder(ownerId: string, workspaceId: string): Promise<string>;
   addWorkspaceMember(workspaceId: string, userId: string, role: WorkspaceRole): Promise<void>;
   addDiagramMember(diagramId: string, userId: string, role: "editor" | "viewer"): Promise<void>;
+  addTag(diagramId: string, ownerId: string, name: string): Promise<void>;
 };
 
 export type ContractCase = { name: string; run: (f: DiagramRepositoryFixture) => Promise<void> };
@@ -401,6 +402,44 @@ export const diagramRepositoryContract: ContractCase[] = [
         found.map(({ id }) => id),
         [loose.id],
       );
+    },
+  },
+  {
+    name: "a tag, by its whole name, leaves out the rest of the list and of the search, before its limit",
+    run: async (f) => {
+      const ownerId = await f.createUser();
+      const workspaceId = await f.createWorkspace(ownerId);
+      const folderId = await f.createFolder(ownerId, workspaceId);
+      const inFolder = await f.repo.create({ title: "Pagos", ownerId, workspaceId, folderId });
+      const loose = await f.repo.create({ title: "Pagos", ownerId, workspaceId });
+      for (const { id } of [inFolder, loose]) {
+        await f.addTag(id, ownerId, "Diseño");
+        await f.addTag(id, ownerId, "API");
+      }
+      for (let i = 0; i < 50; i++) {
+        const { id } = await f.repo.create({ title: `Pagos ${i}`, ownerId, workspaceId });
+        if (i === 0) await f.addTag(id, ownerId, "Diseño viejo");
+      }
+      const sorted = (all: string[]) => [...all].sort((a, b) => a.localeCompare(b));
+      const ids = (found: Diagram[]) => sorted(found.map(({ id }) => id));
+      const both = sorted([inFolder.id, loose.id]);
+
+      assert.deepEqual(
+        ids(await f.repo.findByUser(ownerId, undefined, workspaceId, "diseno")),
+        both,
+      );
+      assert.deepEqual(
+        ids(await f.repo.search(ownerId, "pagos", workspaceId, undefined, "DISEÑO")),
+        both,
+      );
+      assert.deepEqual(ids(await f.repo.findByUser(ownerId, folderId, workspaceId, "API")), [
+        inFolder.id,
+      ]);
+      assert.deepEqual(ids(await f.repo.search(ownerId, "pagos", workspaceId, null, "API")), [
+        loose.id,
+      ]);
+      assert.deepEqual(await f.repo.findByUser(ownerId, undefined, workspaceId, "none"), []);
+      assert.equal((await f.repo.findByUser(ownerId, undefined, "")).length, 52);
     },
   },
   {

@@ -24,6 +24,7 @@ export interface DiagramRepository {
     userId: string,
     folderId?: string | null,
     workspaceId?: string,
+    tag?: string,
   ): Promise<SeenDiagram[]>;
   /** All those of the workspace, the last changed first. Its date counts what was drawn by hand. */
   listOutlines(workspaceId: string): Promise<DiagramOutline[]>;
@@ -56,13 +57,15 @@ export interface DiagramRepository {
   replaceThumbnail(id: string, previous: string | null, next: string | null): Promise<void>;
   /**
    * Those with the query in the title, and then those with it in a text on the board. It does not
-   * tell apart case, accents or line breaks. A null folder looks only at those in none.
+   * tell apart case, accents or line breaks. A null folder looks only at those in none, and a tag,
+   * by its name, only at those that have it. 50 at most.
    */
   search(
     userId: string,
     query: string,
     workspaceId?: string,
     folderId?: string | null,
+    tag?: string,
   ): Promise<SeenDiagram[]>;
   /** For good, with all that hangs from it. */
   delete(id: string): Promise<void>;

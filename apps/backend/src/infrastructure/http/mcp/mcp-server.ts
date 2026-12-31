@@ -14,6 +14,7 @@ import type { GetDiagramUseCase } from "../../../application/use-cases/diagrams/
 import type { GetDiagramImageUseCase } from "../../../application/use-cases/diagrams/get-diagram-image";
 import type { SearchDiagramsUseCase } from "../../../application/use-cases/diagrams/search-diagrams";
 import type { ListDiagramsUseCase } from "../../../application/use-cases/diagrams/list-diagrams";
+import type { ListDiagramTagsUseCase } from "../../../application/use-cases/tags/list-diagram-tags";
 import type { ListFoldersUseCase } from "../../../application/use-cases/folders/list-folders";
 import type { GetWorkspaceOverviewUseCase } from "../../../application/use-cases/workspaces/get-workspace-overview";
 import { requireFolderByName } from "../../../application/helpers/require-folder-by-name";
@@ -22,7 +23,7 @@ import type { Folder } from "../../../domain/entities/folder";
 import { DomainError, ForbiddenError, NotFoundError } from "../../../domain/errors";
 import type { RealtimeNotifier } from "../../../domain/ports/realtime-notifier";
 import { logger } from "../../logger";
-import { drawSchema, folderName, sourceOf } from "../public-api/draw-input";
+import { drawSchema, folderName, searchText, sourceOf } from "../public-api/draw-input";
 import { editSchema } from "./edit-input";
 import { GUIDE } from "./guide";
 import { describeOpenComments } from "./open-comments";
@@ -35,6 +36,7 @@ export type McpUseCases = {
   image: GetDiagramImageUseCase;
   list: ListDiagramsUseCase;
   search: SearchDiagramsUseCase;
+  tags: ListDiagramTagsUseCase;
   folders: ListFoldersUseCase;
   overview: GetWorkspaceOverviewUseCase;
   waiting: CountWaitingCommentsUseCase;
@@ -275,54 +277,62 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
       description:
         `Finds diagrams of the workspace by their title or by the text on them, titles first, ` +
         `${MAX_FOUND} at most. Without a text it lists the latest ones, after the folders of ` +
-        `the workspace and what each one has. It names the folder of each one that is in a folder, and says ` +
+        `the workspace and what each one has. It names the folder and the tags of each one, and says ` +
         `when a comment waits for an answer.`,
       inputSchema: {
-        text: z.string().trim().max(200).optional().describe("Part of the title or of a label."),
+        text: searchText(200).optional().describe("Part of the title or of a label."),
         folder: folderName
           .nullable()
           .optional()
           .describe("Name of a folder, to look only in it. Null looks only at those in no folder."),
+        tag: searchText(50)
+          .min(1)
+          .optional()
+          .describe("Name of a tag, to look only at those that have it."),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ text = "", folder }) =>
+    ({ text = "", folder, tag }) =>
       answer(async () => {
         const folders = folder
           ? await useCases.folders.execute(userId, workspaceId)
           : await foldersIfMember();
         const folderId = folder ? requireFolderByName(folders, folder).id : folder;
         const found = text
-          ? await useCases.search.execute(userId, text, workspaceId, folderId)
-          : await useCases.list.execute(userId, folderId, workspaceId);
-        const summary = text ? "" : await summaryIfMember(folderId);
+          ? await useCases.search.execute(userId, text, workspaceId, folderId, tag)
+          : await useCases.list.execute(userId, folderId, workspaceId, tag);
+        const summary = text || tag ? "" : await summaryIfMember(folderId);
 
         if (found.length === 0) {
-          const nothing = nothingFound(text, folder);
-          return folder === undefined && !text && folders.length > 0
+          const nothing = nothingFound(text, folder, tag);
+          return folder === undefined && summary && folders.length > 0
             ? `${summary}\n\n${nothing}`
             : nothing;
         }
 
         const shown = found.slice(0, MAX_FOUND);
-        const waiting = await useCases.waiting.execute(
-          shown.map(({ id }) => id),
-          userId,
-        );
+        const ids = shown.map(({ id }) => id);
+        const [waiting, tags] = await Promise.all([
+          useCases.waiting.execute(ids, userId),
+          useCases.tags.execute(ids),
+        ]);
         const folderNames = new Map(folders.map(({ id, name }) => [id, name]));
         const lines = shown.map(({ id, title: name, updatedAt, folderId: inFolder }) => {
           const folderOf = inFolder && folderNames.get(inFolder);
+          const tagNames = (tags.get(id) ?? []).map((each) => quoteText(each.name));
           return [
             `- ${quoteText(name)}`,
             id,
             urlOf(id),
             updatedAt.toISOString(),
             ...(folderOf ? [`folder: ${quoteText(folderOf)}`] : []),
+            ...(tagNames.length > 0 ? [`tags: ${tagNames.join(", ")}`] : []),
             ...describeWaiting(waiting.get(id)),
           ].join(" · ");
         });
         const more = found.length - lines.length;
-        const list = lines.join("\n") + (more > 0 ? `\n${more} more. Use a longer text.` : "");
+        const list =
+          lines.join("\n") + (more > 0 ? `\n${more} more. Look for a longer or another text.` : "");
         return summary ? `${summary}\n\n${list}` : list;
       }),
   );
@@ -331,9 +341,10 @@ export function createMcpServer(useCases: McpUseCases, context: McpContext): Mcp
   return server;
 }
 
-function nothingFound(text: string, folder: string | null | undefined): string {
-  if (text && folder === null) return "No diagram without a folder has that text.";
-  if (text) return `No diagram${folder ? " of that folder" : ""} has that text.`;
+function nothingFound(text: string, folder: string | null | undefined, tag?: string): string {
+  const asked = [...(text ? ["that text"] : []), ...(tag ? ["that tag"] : [])].join(" and ");
+  if (asked && folder === null) return `No diagram without a folder has ${asked}.`;
+  if (asked) return `No diagram${folder ? " of that folder" : ""} has ${asked}.`;
   if (folder === null) return "No diagram is without a folder.";
   return `The ${folder ? "folder" : "workspace"} has no diagrams yet.`;
 }

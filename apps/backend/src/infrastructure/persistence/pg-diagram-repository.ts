@@ -71,6 +71,12 @@ const plain = (sql: string) =>
 /** Whether an expression has the second parameter of the query in it, taken literally. */
 const contains = (sql: string) => `strpos(${plain(sql)}, ${plain("$2")}) > 0`;
 
+/** Whether the diagram `d` has the tag whose name is in that parameter, or the parameter is null. */
+const hasTag = (param: string) =>
+  `(${param}::text IS NULL OR EXISTS (
+     SELECT 1 FROM diagram_tags dt JOIN tags t ON t.id = dt.tag_id
+     WHERE dt.diagram_id = d.id AND ${plain("t.name")} = ${plain(param)}))`;
+
 /**
  * When the diagram `d` changed. A save from the editor only touches the scene, and a scene that
  * nobody saved yet only says when the diagram was opened.
@@ -161,54 +167,8 @@ export class PgDiagramRepository implements DiagramRepository {
     userId: string,
     folderId?: string | null,
     workspaceId?: string,
+    tag?: string,
   ): Promise<SeenDiagram[]> {
-    // Workspace-scoped query
-    if (workspaceId) {
-      const conditions = [
-        `d.deleted_at IS NULL`,
-        `d.workspace_id = $1`,
-        `(d.owner_id = $2 OR dm.user_id = $2 OR wm.user_id IS NOT NULL)`,
-      ];
-      const params: unknown[] = [workspaceId, userId];
-
-      if (folderId !== undefined) {
-        if (folderId === null) {
-          conditions.push(`d.folder_id IS NULL`);
-        } else {
-          params.push(folderId);
-          conditions.push(`d.folder_id = $${params.length}`);
-        }
-      }
-
-      const { rows } = await pool.query<SeenRow>(
-        `SELECT DISTINCT ${D_COLS}, ${starredBy("$2")}
-         FROM diagrams d
-         LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $2
-         LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $2
-         WHERE ${conditions.join(" AND ")}
-         ORDER BY updated_at DESC`,
-        params,
-      );
-      return rows.map(seenToDomain);
-    }
-
-    // Legacy: user-scoped query (personal diagrams or all)
-    if (folderId !== undefined) {
-      const folderCondition = folderId === null ? "d.folder_id IS NULL" : "d.folder_id = $2";
-      const params = folderId === null ? [userId] : [userId, folderId];
-      const { rows } = await pool.query<SeenRow>(
-        `SELECT DISTINCT ${D_COLS}, ${starredBy("$1")}
-         FROM diagrams d
-         LEFT JOIN diagram_members dm ON dm.diagram_id = d.id AND dm.user_id = $1
-         LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
-         WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL) AND ${folderCondition}
-           AND d.deleted_at IS NULL
-         ORDER BY updated_at DESC`,
-        params,
-      );
-      return rows.map(seenToDomain);
-    }
-
     const { rows } = await pool.query<SeenRow>(
       `SELECT DISTINCT ${D_COLS}, ${starredBy("$1")}
        FROM diagrams d
@@ -216,8 +176,12 @@ export class PgDiagramRepository implements DiagramRepository {
        LEFT JOIN workspace_members wm ON wm.workspace_id = d.workspace_id AND wm.user_id = $1
        WHERE (d.owner_id = $1 OR dm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
          AND d.deleted_at IS NULL
-       ORDER BY updated_at DESC`,
-      [userId],
+         AND ($2::uuid IS NULL OR d.workspace_id = $2)
+         AND ($3::uuid IS NULL OR d.folder_id = $3)
+         AND (NOT $4::boolean OR d.folder_id IS NULL)
+         AND ${hasTag("$5")}
+       ORDER BY updated_at DESC, d.id`,
+      [userId, workspaceId || null, folderId ?? null, folderId === null, tag ?? null],
     );
     return rows.map(seenToDomain);
   }
@@ -380,6 +344,7 @@ export class PgDiagramRepository implements DiagramRepository {
     query: string,
     workspaceId?: string,
     folderId?: string | null,
+    tag?: string,
   ): Promise<SeenDiagram[]> {
     const { rows } = await pool.query<SeenRow>(
       `SELECT ${D_COLS}, ${starredBy("$1")}
@@ -392,6 +357,7 @@ export class PgDiagramRepository implements DiagramRepository {
          AND ($3::uuid IS NULL OR d.workspace_id = $3)
          AND ($4::uuid IS NULL OR d.folder_id = $4)
          AND (NOT $5::boolean OR d.folder_id IS NULL)
+         AND ${hasTag("$6")}
          AND (found.in_title OR EXISTS (
            SELECT 1
            FROM (
@@ -402,8 +368,8 @@ export class PgDiagramRepository implements DiagramRepository {
            WHERE el->>'isDeleted' IS DISTINCT FROM 'true'
              AND ${contains("COALESCE(el->>'originalText', el->>'text', el->>'name', '')")}
          ))
-       ORDER BY found.in_title DESC, updated_at DESC LIMIT 50`,
-      [userId, query, workspaceId ?? null, folderId ?? null, folderId === null],
+       ORDER BY found.in_title DESC, updated_at DESC, d.id LIMIT 50`,
+      [userId, query, workspaceId ?? null, folderId ?? null, folderId === null, tag ?? null],
     );
     return rows.map(seenToDomain);
   }
