@@ -18,7 +18,7 @@ import { pathOf } from "./resize.js";
 import { inTheWay, pathBetween, route, type PlannedLine } from "./route.js";
 
 /** What all of the new shapes together can compare. In steps, so an edit always ends the same. */
-const MAX_STEPS = 4_000_000;
+const MAX_STEPS = 2_000_000;
 /** The part of the steps to find where the planned arrows go. The rest is to compare places. */
 const PLAN_SHARE = 0.3;
 
@@ -27,6 +27,8 @@ const TEXT_COST = 10;
 const BEND_COST = 8;
 const ARROW_COST = 7;
 const NEAR_COST = 7;
+/** What it takes to measure a text. */
+const LABEL_STEPS = 200;
 /** An arrow closer than this to a box looks as if it touched it. */
 const CLEARANCE = 8;
 
@@ -74,7 +76,7 @@ export class Plan {
     });
     const ends = known.map(({ end }) => end);
     const others = [...new Set(ends)];
-    if (!this.canTake("compare", all.length * (others.length + 2) * 24, turn))
+    if (!this.canTake("compare", all.length * (others.length + 2) * 12, turn))
       return () => undefined;
 
     // The arrows have to go through the border of the group that will hold the shape.
@@ -131,6 +133,7 @@ export class Plan {
         if (parts.some(isMet)) found.cost += ARROW_COST;
         const { label } = known[i];
         if (!label) continue;
+        if (!this.canTake("compare", LABEL_STEPS + steps, turn)) return undefined;
         const text = textBoxOn(path, label);
         const under = [...shapes, box, boxOf(end), ...texts, ...ownTexts];
         if (under.some((other) => overlaps(text, other))) found.cost += TEXT_COST;
@@ -144,7 +147,7 @@ export class Plan {
   private canTake(use: "plan" | "compare", steps: number, turn: number): boolean {
     const share = Math.min(turn / Math.max(this.count, 1), 1);
     const limit = MAX_STEPS * (use === "plan" ? PLAN_SHARE : 1 - PLAN_SHARE);
-    if (this.steps[use] + steps > limit * share) return false;
+    if (this.steps[use] + steps > limit * share || this.board.isHalfTimeGone()) return false;
     this.steps[use] += steps;
     return true;
   }

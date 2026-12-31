@@ -508,6 +508,29 @@ describe("editElements", () => {
     }
   });
 
+  it("stops comparing places when half of the time is gone, and still adds the shape", (t) => {
+    // prettier-ignore
+    const places = [
+      [280, 220], [420, 110], [140, 330], [140, 220], [0, 330], [560, 0], [560, 330], [280, 330],
+    ];
+    const board = places.map(([x, y], i) => rect("abcdefgh"[i], x, y));
+    const changes = {
+      nodes: [{ id: "new", label: "New" }],
+      edges: [
+        { from: "a", to: "new", label: "asks for all of it" },
+        { from: "new", to: "a" },
+      ],
+    };
+    const placeOf = ({ x, y }: El) => [x, y];
+    const compared = placeOf(edit(board, changes).get("new"));
+
+    let calls = 0;
+    t.mock.method(performance, "now", () => (calls++ === 0 ? 0 : 600));
+    const first = placeOf(edit(board, changes).get("new"));
+
+    assert.notDeepEqual(first, compared);
+  });
+
   it("stops comparing places on a large board, and still adds the shape", () => {
     const wall = Array.from({ length: 1_500 }, (_, i) =>
       rect(`w${i}`, (i % 50) * 130, 200 + Math.floor(i / 50) * 80),
