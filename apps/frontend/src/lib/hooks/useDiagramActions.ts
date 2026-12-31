@@ -21,7 +21,7 @@ export interface UseDiagramActionsParams {
   navigate: (path: string) => void;
   toast: ToastFn;
   confirm: ConfirmFn;
-  loadData: () => void;
+  loadData: () => Promise<void>;
   setDiagrams: React.Dispatch<React.SetStateAction<Diagram[]>>;
   diagrams: Diagram[];
   folderId: string | null | undefined;
@@ -271,7 +271,8 @@ export function useDiagramActions({
   async function updateFolder(id: string, changes: FolderChanges): Promise<boolean> {
     try {
       await foldersApi.update(id, changes);
-      loadData();
+      // Until it is on the page, another edit would start from the old folder and undo this one.
+      await loadData();
       return true;
     } catch (err) {
       toast(explainFailure(err, "Could not save the folder."), "error");

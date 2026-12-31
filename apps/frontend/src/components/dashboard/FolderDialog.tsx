@@ -98,7 +98,12 @@ export function FolderDialog({
                 className={`${ui.input} !w-28 font-bold`}
                 value={letters}
                 placeholder={automaticLetters(shownName)}
-                onChange={(e) => setLetters(cleanLetters(e.target.value))}
+                // Changing the text while a keyboard composes a letter breaks what it writes.
+                onChange={(e) => {
+                  const composing = (e.nativeEvent as InputEvent).isComposing;
+                  setLetters(composing ? e.target.value : cleanLetters(e.target.value));
+                }}
+                onCompositionEnd={(e) => setLetters(cleanLetters(e.currentTarget.value))}
               />
             </label>
           )}
