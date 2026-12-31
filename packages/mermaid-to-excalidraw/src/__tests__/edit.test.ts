@@ -311,6 +311,48 @@ describe("editElements", () => {
       }
     });
 
+    it("puts it between the kind and the JSON, with its arrows away from the boxes", async () => {
+      const events = ["1", "2", "3", "4", "5", "6"];
+      const drawn = (await graphToElements({
+        nodes: [
+          ...events.map((id) => ({ id, label: `Event ${id}`, detail: `event.${id}` })),
+          { id: "urgent", label: "Urgent", detail: "Lasts 15 min" },
+          { id: "routine", label: "Routine", detail: "Lasts 24 h" },
+          { id: "json", label: "Final JSON", code: '{\n  "type": "one",\n  "title": "Hi"\n}' },
+        ],
+        edges: [
+          ...events.map((from, i) => ({ from, to: i < 3 ? "urgent" : "routine" })),
+          { from: "urgent", to: "json", label: "goes first" },
+          { from: "routine", to: "json", label: "goes last" },
+        ],
+      })) as El[];
+
+      for (const event of events) {
+        const { elements, get } = edit(drawn, {
+          nodes: [{ id: "new", label: "Special", detail: "Expires in 2 h" }],
+          edges: [
+            { from: event, to: "new" },
+            { from: "new", to: "json", label: "goes next" },
+          ],
+        });
+        // Larger boxes, so an arrow that only touches one also counts.
+        const wide = elements.map((el) => {
+          if (el.type !== "rectangle") return el;
+          return {
+            ...el,
+            x: el.x - 10,
+            y: el.y - 10,
+            width: el.width + 20,
+            height: el.height + 20,
+          };
+        });
+        const crossed = layoutProblems(wide, new Set([`${event}->new`, "new->json"]));
+
+        assert.ok(get("new").y > get(event).y, `${event}: not above the row`);
+        assert.ok(!crossed.some(({ kind }) => kind === "crossing"), event);
+      }
+    });
+
     it("puts a note where its line crosses no arrow", async () => {
       const drawn = await draw();
       for (const about of ["kind2", "kind5"]) {
@@ -424,6 +466,45 @@ describe("editElements", () => {
           assert.ok(!isCrossed);
         }
       }
+    }
+  });
+
+  it("compares places for each of many new shapes on a large board", () => {
+    const wide = 14;
+    const boxes = Array.from({ length: 170 }, (_, i) =>
+      rect(`g${i}`, (i % wide) * 230, Math.floor(i / wide) * 190),
+    );
+    const lines = boxes.slice(1).flatMap((box, i) => {
+      if ((i + 1) % wide === 0) return [];
+      const ends = { startBinding: { elementId: `g${i}` }, endBinding: { elementId: box.id } };
+      const points = [
+        [0, 0],
+        [122, 0],
+      ];
+      return [
+        { ...rect(`a${i}`, box.x - 126, box.y + 30, 122, 0), type: "arrow", points, ...ends },
+      ];
+    });
+    const steps = [wide + 1, wide + 2, wide * 2 + 1, 2];
+    for (const first of [1, 2, 3]) {
+      let seed = first;
+      const next = (limit: number) => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return (seed >> 8) % limit;
+      };
+      const edges = Array.from({ length: 30 }, (_, i) => {
+        const from = next(wide - 3) + next(9) * wide;
+        return [
+          { from: `g${from}`, to: `x${i}` },
+          { from: `x${i}`, to: `g${from + steps[next(4)]}` },
+        ];
+      }).flat();
+      const nodes = Array.from({ length: 30 }, (_, i) => ({ id: `x${i}`, label: `New ${i}` }));
+      const { elements } = edit([...boxes, ...lines], { nodes, edges });
+
+      const added = new Set(edges.map(({ from, to }) => `${from}->${to}`));
+      const crossed = layoutProblems(elements, added).filter(({ kind }) => kind === "crossing");
+      assert.deepEqual(crossed, [], `board ${first}`);
     }
   });
 
