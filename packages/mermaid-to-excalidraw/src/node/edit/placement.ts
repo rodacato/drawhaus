@@ -185,13 +185,11 @@ function childOf(board: Board, group: El): Anchor | undefined {
 }
 
 /** What the arrows of a new shape go through in a box, and how much longer the way gets. */
-export type Crossings = (box: Box) => { shapes: number; lines: number; detour: number } | undefined;
+export type Crossings = (box: Box) => { shapes: number; cost: number; detour: number } | undefined;
 /** The last one is what there was when the time to compare ended. */
 type Found = { box: Box; shapes: number; isLast?: boolean };
 
-const NOTHING = { shapes: 0, lines: 0, detour: 0 };
-/** How many steps further a shape goes so that its arrows do not cross another one. */
-const LINE_COST = 8;
+const NOTHING = { shapes: 0, cost: 0, detour: 0 };
 
 /** The free place with the fewest shapes in the way, and then the closest. The closest come first. */
 function bestFree(
@@ -210,8 +208,8 @@ function bestFree(
     if (!isFree(box)) continue;
     const crossed = crossings(box);
     if (!crossed) return { ...(best ?? { box, shapes: Infinity }), isLast: true };
-    const { shapes, lines, detour } = crossed;
-    const total = cost + lines * LINE_COST + detour / STEP;
+    const { shapes, detour } = crossed;
+    const total = cost + crossed.cost + detour / STEP;
     if (!best || shapes < best.shapes || (shapes === best.shapes && total < best.cost)) {
       best = { box, shapes, cost: total };
     }

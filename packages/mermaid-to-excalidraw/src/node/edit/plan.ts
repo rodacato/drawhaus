@@ -6,6 +6,7 @@ import {
   centerOf,
   crosses,
   distance,
+  grow,
   meets,
   overlaps,
   type Box,
@@ -17,7 +18,17 @@ import { pathOf } from "./resize.js";
 import { inTheWay, pathBetween, route, type PlannedLine } from "./route.js";
 
 /** What all of the new shapes together can compare. In steps, so an edit always ends the same. */
-const MAX_STEPS = 2_000_000;
+const MAX_STEPS = 4_000_000;
+/** The part of the steps to find where the planned arrows go. The rest is to compare places. */
+const PLAN_SHARE = 0.3;
+
+// In steps of distance: how much further a shape goes to keep its arrows away from each thing.
+const TEXT_COST = 10;
+const BEND_COST = 8;
+const ARROW_COST = 7;
+const NEAR_COST = 7;
+/** An arrow closer than this to a box looks as if it touched it. */
+const CLEARANCE = 8;
 
 /** The other end of an arrow of a new shape, and the text of that arrow. */
 export type Link = { id: string; label?: string };
@@ -29,7 +40,7 @@ export class Plan {
   private lines: PlannedLine[] = [];
   private labels: Box[] = [];
   private placed = 0;
-  private steps = 0;
+  private readonly steps = { plan: 0, compare: 0 };
 
   constructor(
     private readonly board: Board,
@@ -43,7 +54,7 @@ export class Plan {
     for (const { from, to, label } of edges) {
       const [source, target] = [this.board.find(from), this.board.find(to)];
       if (!source || !target || from === to) continue;
-      const path = this.canTake(this.board.all().length * 20, this.placed + 1)
+      const path = this.canTake("plan", this.board.all().length * 20, this.placed + 1)
         ? route(this.board, source, target, this.lines)
         : straight(source, target);
       this.lines.push({ ends: [from, to], path });
@@ -63,11 +74,15 @@ export class Plan {
     });
     const ends = known.map(({ end }) => end);
     const others = [...new Set(ends)];
-    if (!this.canTake(all.length * (others.length + 2) * 12, turn)) return () => undefined;
+    if (!this.canTake("compare", all.length * (others.length + 2) * 24, turn))
+      return () => undefined;
 
     // The arrows have to go through the border of the group that will hold the shape.
     const around = group ? chainOf(board, group) : [];
     const shapesFor = new Map(others.map((end) => [end, inTheWay(board, [end], around)]));
+    const nearFor = new Map(
+      [...shapesFor].map(([end, shapes]) => [end, shapes.map((shape) => grow(shape, CLEARANCE))]),
+    );
     const isOnArrow = (el: El) =>
       typeof el.containerId === "string" && board.find(el.containerId)?.type === "arrow";
     const texts = [
@@ -87,47 +102,50 @@ export class Plan {
     const middles = others.map((end) => centerOf(boxOf(end)));
 
     return (box) => {
-      if (!this.canTake(planned.length + this.labels.length, turn)) return undefined;
+      if (!this.canTake("compare", planned.length + this.labels.length, turn)) return undefined;
       const [first, second] = middles.map((middle) => distance(middle, centerOf(box)));
       const detour = middles.length < 2 ? 0 : first + second - distance(middles[0], middles[1]);
-      const found = { shapes: 0, lines: 0, detour };
+      const found = { shapes: 0, cost: 0, detour };
       const shape = { ...added, ...box };
       const own: PlannedLine[] = [];
       const ownTexts: Box[] = [];
-      if (planned.some(({ line }) => crosses(line, box))) found.lines++;
-      if (this.labels.some((label) => overlaps(label, box))) found.lines++;
+      if (planned.some(({ line }) => crosses(line, box))) found.cost += BEND_COST;
+      if (this.labels.some((label) => overlaps(label, box))) found.cost += TEXT_COST;
       for (const [i, end] of ends.entries()) {
         const shapes = shapesFor.get(end) ?? [];
-        if (!this.canTake(shapes.length + texts.length + parts.length * 2, turn)) return undefined;
+        const steps = shapes.length * 2 + texts.length + parts.length * 2;
+        if (!this.canTake("compare", steps, turn)) return undefined;
         let path = straight(shape, end);
         if (isBlocked(path, shapes) || ends.indexOf(end) < i) {
           // The arrow can still go around it, which reads worse than a straight one.
-          if (!this.canTake(shapes.length * 8, turn)) return undefined;
+          if (!this.canTake("compare", shapes.length * 8, turn)) return undefined;
           path = pathBetween(shape, end, shapes, own);
           if (isBlocked(path, shapes)) found.shapes++;
-          else found.lines++;
+          else found.cost += BEND_COST;
         }
+        if (isBlocked(path, nearFor.get(end) ?? [])) found.cost += NEAR_COST;
         own.push({ ends: [added.id, end.id], path });
-        if (isBlocked(path, texts)) found.lines++;
+        if (isBlocked(path, texts)) found.cost += TEXT_COST;
         const isMet = ({ ends, line }: Part) =>
           !ends.includes(end.id) && partsOf(path).some((part) => meets(part, line));
-        if (parts.some(isMet)) found.lines++;
+        if (parts.some(isMet)) found.cost += ARROW_COST;
         const { label } = known[i];
         if (!label) continue;
         const text = textBoxOn(path, label);
         const under = [...shapes, box, boxOf(end), ...texts, ...ownTexts];
-        if (under.some((other) => overlaps(text, other))) found.lines++;
-        if (parts.some(({ line }) => crosses(line, text))) found.lines++;
+        if (under.some((other) => overlaps(text, other))) found.cost += TEXT_COST;
+        if (parts.some(({ line }) => crosses(line, text))) found.cost += TEXT_COST;
         ownTexts.push(text);
       }
       return found;
     };
   }
 
-  private canTake(steps: number, turn: number): boolean {
+  private canTake(use: "plan" | "compare", steps: number, turn: number): boolean {
     const share = Math.min(turn / Math.max(this.count, 1), 1);
-    if (this.steps + steps > MAX_STEPS * share) return false;
-    this.steps += steps;
+    const limit = MAX_STEPS * (use === "plan" ? PLAN_SHARE : 1 - PLAN_SHARE);
+    if (this.steps[use] + steps > limit * share) return false;
+    this.steps[use] += steps;
     return true;
   }
 }
