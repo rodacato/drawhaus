@@ -338,6 +338,62 @@ describe("editElements", () => {
     });
   });
 
+  describe("on a crowded board, leaves room for the text of an arrow", () => {
+    const board = (places: [number, number][]) =>
+      places.map(([x, y], i) => rect("abcdefghijklm"[i], x, y));
+    const problemsAfter = (places: [number, number][], changes: BoardChanges) =>
+      layoutProblems(edit(board(places), changes).elements);
+
+    it("when two arrows join the same shapes", () => {
+      // prettier-ignore
+      const places: [number, number][] = [
+        [280, 220], [420, 110], [140, 330], [140, 220], [0, 330], [560, 0], [560, 330], [280, 330],
+      ];
+      const changes = {
+        nodes: [{ id: "new", label: "New" }],
+        edges: [
+          { from: "a", to: "new", label: "asks for all of it" },
+          { from: "new", to: "a" },
+        ],
+      };
+
+      assert.deepEqual(problemsAfter(places, changes), []);
+    });
+
+    it("when the text breaks where the board breaks it", () => {
+      // prettier-ignore
+      const places: [number, number][] = [
+        [0, 110], [560, 110], [420, 110], [560, 0], [280, 220], [140, 330], [140, 220], [420, 0], [280, 110],
+      ];
+      const changes = {
+        nodes: [{ id: "new", label: "New" }],
+        edges: [
+          { from: "a", to: "new", label: "asks again for all of it, every day" },
+          { from: "new", to: "b", label: "yes" },
+        ],
+      };
+
+      assert.deepEqual(problemsAfter(places, changes), []);
+    });
+
+    it("when it leaves from the corner of a decision", () => {
+      // prettier-ignore
+      const places: [number, number][] = [
+        [140, 0], [280, 330], [0, 0], [560, 0], [280, 110], [140, 220], [0, 330], [420, 0], [560, 330],
+        [0, 220], [280, 220], [420, 110], [420, 330],
+      ];
+      const changes: BoardChanges = {
+        nodes: [{ id: "new", label: "Is it still valid?", kind: "decision" }],
+        edges: [
+          { from: "a", to: "new" },
+          { from: "new", to: "b", label: "yes, it is" },
+        ],
+      };
+
+      assert.deepEqual(problemsAfter(places, changes), []);
+    });
+  });
+
   it("keeps the arrows of two new shapes of one edit apart", () => {
     const corners = [rect("a", 0, 0), rect("b", 150, 0), rect("c", 0, 150), rect("d", 150, 150)];
     const { elements } = edit(corners, {
