@@ -31,11 +31,19 @@ export function FolderDialog({
   const [saving, setSaving] = useState(false);
 
   const shownName = name.trim() || folder.name;
-  const changes = { name: shownName, color, letters: letters || null, icon };
+  const edited = { name: shownName, color, letters: letters || null, icon };
   const chosenColor = color ?? automaticColor(folder.id);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    // Only what the person changed: the rest may be older here than on the server.
+    const changes: FolderChanges = Object.fromEntries(
+      Object.entries(edited).filter(([field, value]) => value !== folder[field as keyof Folder]),
+    );
+    if (Object.keys(changes).length === 0) {
+      onClose();
+      return;
+    }
     setSaving(true);
     if (await onSave(changes)) onClose();
     else setSaving(false);
@@ -48,7 +56,7 @@ export function FolderDialog({
         className="max-h-[calc(100dvh-2rem)] space-y-5 overflow-y-auto rounded-2xl border border-border bg-surface-raised p-6 shadow-2xl"
       >
         <div className="flex items-center gap-3 rounded-lg bg-surface p-4">
-          <FolderMark folder={{ id: folder.id, ...changes }} size="header" />
+          <FolderMark folder={{ id: folder.id, ...edited }} size="header" />
           <h2 className="truncate font-semibold text-text-primary">{shownName}</h2>
         </div>
 

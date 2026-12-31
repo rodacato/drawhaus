@@ -109,14 +109,13 @@ describe("the marks of the folders", () => {
       name: "La Cripta",
       color: "#14b8a6",
       letters: "K9X",
-      icon: null,
     });
     await screen.findByRole("heading", { name: "La Cripta" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(marks(document.body)).toEqual(["K9X"]);
   });
 
-  test("an icon takes the place of the letters, and an untouched color stays automatic", async () => {
+  test("an icon takes the place of the letters, and nothing else is sent", async () => {
     const update = vi.spyOn(foldersApi, "update").mockResolvedValue({} as never);
     renderWithProviders(<Dashboard />);
     await openPersonal();
@@ -128,12 +127,7 @@ describe("the marks of the folders", () => {
     expect(marks(dialog)).toEqual([""]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }));
 
-    expect(update).toHaveBeenCalledWith("f1", {
-      name: "Cripta",
-      color: null,
-      letters: null,
-      icon: "terminal",
-    });
+    expect(update).toHaveBeenCalledWith("f1", { icon: "terminal" });
   });
 
   test("the dialog stays until the page has what was saved", async () => {
@@ -162,6 +156,37 @@ describe("the marks of the folders", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.click(screen.getByRole("button", { name: "Edit Cripta" }));
     expect(screen.getByRole("button", { name: "Teal" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("a second edit keeps the first one, also when the page could not load it", async () => {
+    const update = vi.spyOn(foldersApi, "update").mockResolvedValue({} as never);
+    renderWithProviders(<Dashboard />);
+    await openPersonal();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Cripta" }));
+    vi.mocked(tagsApi.list).mockRejectedValueOnce(new Error("boom"));
+    await userEvent.click(screen.getByRole("button", { name: "Teal" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit Cripta" }));
+    await userEvent.type(screen.getByLabelText("Name"), " 2");
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    expect(update.mock.calls).toEqual([
+      ["f1", { color: "#14b8a6" }],
+      ["f1", { name: "Cripta 2" }],
+    ]);
+  });
+
+  test("saving without a change asks nothing of the server", async () => {
+    const update = vi.spyOn(foldersApi, "update");
+    renderWithProviders(<Dashboard />);
+    await openPersonal();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Cripta" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(update).not.toHaveBeenCalled();
   });
 
   test("the letters wait for a keyboard that composes them", async () => {
