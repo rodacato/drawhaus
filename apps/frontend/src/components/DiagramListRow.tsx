@@ -1,10 +1,14 @@
 import { Link } from "react-router-dom";
+import type { Folder } from "@/api/folders";
 import { useInlineRename } from "@/lib/hooks/useInlineRename";
+import { FolderMark } from "./FolderMark";
 import type { Diagram } from "./shared/DiagramTypes";
 import { TagBadges } from "./shared/TagBadges";
 
 export interface DiagramListRowProps {
   readonly diagram: Diagram;
+  /** Undefined where the view already says it, and null when the board is in none. */
+  readonly folder?: Folder | null;
   readonly onRename: (id: string, title: string) => void;
   readonly onToggleStar: (id: string, starred: boolean) => void;
   readonly onShare: (id: string) => void;
@@ -15,6 +19,7 @@ export interface DiagramListRowProps {
 
 export function DiagramListRow({
   diagram,
+  folder,
   onRename,
   onToggleStar,
   onShare,
@@ -68,8 +73,12 @@ export function DiagramListRow({
           </p>
         )}
         <div className="flex items-center gap-2">
+          {folder && <FolderMark folder={folder} size="card" />}
+          {folder !== undefined && (
+            <p className="truncate text-xs text-text-secondary">{folder?.name ?? "No folder"}</p>
+          )}
           {diagram.tags && diagram.tags.length > 0 && <TagBadges tags={diagram.tags} />}
-          <p className="text-xs text-text-muted">
+          <p className="shrink-0 text-xs text-text-muted">
             {new Date(diagram.updatedAt ?? diagram.updated_at ?? "").toLocaleDateString(undefined, {
               year: "numeric",
               month: "short",

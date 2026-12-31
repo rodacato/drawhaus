@@ -1,4 +1,5 @@
 import type { Tag } from "@/api/tags";
+import type { Folder as MarkedFolder } from "@/api/folders";
 import { DiagramCard } from "@/components/DiagramCard";
 import { DiagramListRow } from "@/components/DiagramListRow";
 import type { Diagram } from "@/components/shared/DiagramTypes";
@@ -25,6 +26,8 @@ type DiagramGridProps = DiagramActions & {
   folders: Folder[];
   allTags: Tag[];
   viewMode: "grid" | "list";
+  /** With it, each board says which folder it is from. */
+  everyFolder?: MarkedFolder[] | null;
   appendToGrid?: React.ReactNode;
   workspaces?: WorkspaceOption[];
   activeWorkspaceId?: string | null;
@@ -35,6 +38,7 @@ export function DiagramGrid({
   folders,
   allTags,
   viewMode,
+  everyFolder,
   appendToGrid,
   workspaces,
   activeWorkspaceId,
@@ -50,6 +54,12 @@ export function DiagramGrid({
   onDeleteTag,
   onSaveAsTemplate,
 }: DiagramGridProps) {
+  const folderOf = (diagram: Diagram) => {
+    if (!everyFolder) return undefined;
+    if (!diagram.folderId) return null;
+    return everyFolder.find((folder) => folder.id === diagram.folderId);
+  };
+
   if (viewMode === "list") {
     return (
       <div className="divide-y divide-border rounded-lg border border-border bg-surface-raised">
@@ -57,6 +67,7 @@ export function DiagramGrid({
           <DiagramListRow
             key={diagram.id}
             diagram={diagram}
+            folder={folderOf(diagram)}
             onRename={onRename}
             onToggleStar={onToggleStar}
             onShare={onShare}
@@ -75,6 +86,7 @@ export function DiagramGrid({
         <DiagramCard
           key={diagram.id}
           diagram={diagram}
+          folder={folderOf(diagram)}
           folders={folders}
           allTags={allTags}
           workspaces={workspaces}

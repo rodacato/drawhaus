@@ -48,7 +48,7 @@ import { EnsurePersonalWorkspaceUseCase } from "../application/use-cases/workspa
 // --- Folders ---
 import { CreateFolderUseCase } from "../application/use-cases/folders/create-folder";
 import { ListFoldersUseCase } from "../application/use-cases/folders/list-folders";
-import { RenameFolderUseCase } from "../application/use-cases/folders/rename-folder";
+import { UpdateFolderUseCase } from "../application/use-cases/folders/update-folder";
 import { DeleteFolderUseCase } from "../application/use-cases/folders/delete-folder";
 import { MoveDiagramUseCase } from "../application/use-cases/folders/move-diagram";
 
@@ -310,7 +310,7 @@ export function createUseCases(repos: Repositories, services: Services) {
   // Folders
   const createFolder = new CreateFolderUseCase(repos.folderRepo, repos.workspaceRepo);
   const listFolders = new ListFoldersUseCase(repos.folderRepo, repos.workspaceRepo);
-  const renameFolder = new RenameFolderUseCase(repos.folderRepo, repos.workspaceRepo);
+  const updateFolder = new UpdateFolderUseCase(repos.folderRepo, repos.workspaceRepo);
   const deleteFolder = new DeleteFolderUseCase(repos.folderRepo, repos.workspaceRepo);
   const moveDiagram = new MoveDiagramUseCase(
     repos.diagramRepo,
@@ -564,7 +564,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     // folders
     createFolder,
     listFolders,
-    renameFolder,
+    updateFolder,
     deleteFolder,
     moveDiagram,
     // share

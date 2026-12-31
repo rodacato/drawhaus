@@ -76,4 +76,34 @@ test.describe("Folders", () => {
 
     expect(await diagramIds(user.api, `workspaceId=${workspaceId}`)).toContain(diagram.id);
   });
+
+  test("the mark that a person gives to a folder stays, also in Recent", async ({
+    createUser,
+    openAs,
+  }) => {
+    const user = await createUser("folders");
+    const workspaceId = await personalWorkspaceId(user.api);
+    const folder = await createFolder(user.api, workspaceId, "Marked Folder");
+    const diagram = await createDiagram(user.api, { title: "Marked Diagram", workspaceId });
+    await moveToFolder(user.api, diagram.id, folder.id);
+    const page = await openAs(user.storageState);
+    const mark = page.getByTestId("folder-mark");
+
+    await page.goto("/dashboard");
+    await expect(mark).toHaveText("MF");
+    await page.getByRole("button", { name: "Personal" }).click();
+    await page.getByRole("button", { name: "Edit Marked Folder" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit folder" });
+    await dialog.getByLabel(/Up to 3/).fill("e2e");
+    await dialog.getByRole("button", { name: "Teal" }).click();
+    await dialog.getByRole("button", { name: "Save Changes" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.reload();
+    await expect(page.getByRole("article").filter({ hasText: "Marked Diagram" })).toContainText(
+      "Marked Folder",
+    );
+    await expect(mark).toHaveText("E2E");
+    await expect(mark).toHaveCSS("background-color", "rgb(20, 184, 166)");
+  });
 });

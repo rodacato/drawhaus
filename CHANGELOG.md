@@ -12,6 +12,8 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **Settings → API Keys explains how to work with an agent.** It has the commands for Claude Code, Codex and other agents, a first prompt to copy, and how to ask for changes. The command for Claude Code now connects all your projects.
 - **An agent can leave sticky notes on a board.** Over MCP and in `POST /v1/draw`, `notes` are tied with a dashed line to the shape that each one is about. `view` says which one, and `edit` removes a note with its shape.
 - **An agent can draw a map of code.** Over MCP and in `POST /v1/draw`, a box takes a `detail`, a smaller text for a function or a file, or a block of `code` that keeps its spaces and lines. `edit` changes them and `view` reads them. The skill and the MCP server say when to use a map of code, and when a table is better.
+- **Each folder has its own mark.** A square with up to three letters or an icon, in one of 16 colors. Without choosing anything, the letters come from the name. The pencil next to a folder changes its mark, and also its name, which the app could not do before.
+- **Recent, Starred and the search say which folder each board is from,** in all your workspaces.
 
 ### Fixed
 

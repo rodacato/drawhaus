@@ -1,15 +1,15 @@
+import type { Folder } from "@/api/folders";
 import type { Tag } from "@/api/tags";
+import { FolderMark } from "@/components/FolderMark";
 import { DiagramGrid, type DiagramActions } from "./DiagramGrid";
 import { NewDiagramCard } from "./NewDiagramCard";
 import type { Diagram } from "@/components/shared/DiagramTypes";
-
-type Folder = { id: string; name: string };
 
 type WorkspaceOption = { id: string; name: string; isPersonal: boolean };
 
 type FolderSectionProps = DiagramActions & {
   title: string;
-  icon?: boolean;
+  folder?: Folder;
   diagrams: Diagram[];
   folders: Folder[];
   allTags: Tag[];
@@ -17,13 +17,14 @@ type FolderSectionProps = DiagramActions & {
   actionPending: boolean;
   onCreateDiagram: () => void;
   onDeleteFolder?: () => void;
+  onEditFolder?: () => void;
   workspaces?: WorkspaceOption[];
   activeWorkspaceId?: string | null;
 };
 
 export function FolderSection({
   title,
-  icon,
+  folder,
   diagrams,
   folders,
   allTags,
@@ -31,6 +32,7 @@ export function FolderSection({
   actionPending,
   onCreateDiagram,
   onDeleteFolder,
+  onEditFolder,
   workspaces,
   activeWorkspaceId,
   ...actions
@@ -40,24 +42,31 @@ export function FolderSection({
   return (
     <div className="mb-10">
       <div className="group mb-4 flex items-center gap-3 border-b border-border pb-2">
-        {icon && (
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="shrink-0 text-text-muted"
+        {folder && <FolderMark folder={folder} size="header" />}
+        <h3 className="min-w-0 truncate font-semibold text-text-primary">{title}</h3>
+        {onEditFolder && (
+          <button
+            onClick={onEditFolder}
+            className="shrink-0 rounded p-1 text-text-muted transition hover:bg-primary/10 hover:text-primary"
+            aria-label={`Edit ${title}`}
+            title="Edit folder"
+            type="button"
           >
-            <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
-          </svg>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M17 3a2.83 2.83 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+            </svg>
+          </button>
         )}
-        <h3 className="flex-1 text-xs font-bold uppercase tracking-wider text-text-muted">
-          {title}
-        </h3>
+        <span className="flex-1" />
         <button
           onClick={onCreateDiagram}
           disabled={actionPending}

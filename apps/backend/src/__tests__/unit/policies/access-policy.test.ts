@@ -9,6 +9,9 @@ function folder(overrides: Partial<Folder>): Folder {
     ownerId: "owner",
     workspaceId: null,
     name: "Folder",
+    color: null,
+    letters: null,
+    icon: null,
     createdAt: new Date(),
     ...overrides,
   };

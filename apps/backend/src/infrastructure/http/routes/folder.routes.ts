@@ -3,7 +3,7 @@ import { z } from "zod";
 import { uuid } from "../../uuid";
 import type { CreateFolderUseCase } from "../../../application/use-cases/folders/create-folder";
 import type { ListFoldersUseCase } from "../../../application/use-cases/folders/list-folders";
-import type { RenameFolderUseCase } from "../../../application/use-cases/folders/rename-folder";
+import type { UpdateFolderUseCase } from "../../../application/use-cases/folders/update-folder";
 import type { DeleteFolderUseCase } from "../../../application/use-cases/folders/delete-folder";
 import { asyncRoute } from "../middleware/async-handler";
 import { validate, validateParams } from "../middleware/validate";
@@ -15,15 +15,31 @@ const createSchema = z.object({
   workspaceId: uuid().nullable().optional(),
 });
 
-const renameSchema = z.object({
-  name: z.string().trim().min(1).max(100),
-});
+const updateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    color: z
+      .string()
+      .regex(/^#[0-9a-f]{6}$/i)
+      .nullable(),
+    letters: z
+      .string()
+      .regex(/^[\p{L}\p{N}]{1,3}$/u)
+      .nullable(),
+    // The app has the drawings, so it knows the names. One that it does not know shows the letters.
+    icon: z
+      .string()
+      .regex(/^[a-z-]{1,30}$/)
+      .nullable(),
+  })
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0, "Nothing to change");
 
 export function createFolderRoutes(
   useCases: {
     create: CreateFolderUseCase;
     list: ListFoldersUseCase;
-    rename: RenameFolderUseCase;
+    update: UpdateFolderUseCase;
     delete: DeleteFolderUseCase;
   },
   requireAuth: ReturnType<typeof import("../middleware/require-auth").createRequireAuth>,
@@ -57,12 +73,12 @@ export function createFolderRoutes(
   router.patch(
     "/:id",
     validateParams(uuidParams),
-    validate(renameSchema),
+    validate(updateSchema),
     asyncRoute(async (req, res) => {
-      const folder = await useCases.rename.execute(
+      const folder = await useCases.update.execute(
         String(req.params.id),
         req.authUser.id,
-        req.body.name,
+        req.body,
       );
       return res.json({ folder });
     }),

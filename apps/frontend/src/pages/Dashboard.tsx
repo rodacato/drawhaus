@@ -1,6 +1,7 @@
 import { ui } from "@/lib/ui";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import type { Folder } from "@/api/folders";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -10,6 +11,7 @@ import { DriveImportModal } from "@/components/DriveImportModal";
 import { TemplatePicker } from "@/components/TemplatePicker";
 import { Drawer } from "@/components/Drawer";
 import { WorkspaceSettingsContent } from "@/components/WorkspaceSettingsContent";
+import { FolderDialog } from "@/components/dashboard/FolderDialog";
 import {
   DashboardSidebar,
   WorkspaceToolbar,
@@ -41,6 +43,7 @@ export function Dashboard() {
   const [settingsWorkspaceId, setSettingsWorkspaceId] = useState<string | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
+  const [editedFolder, setEditedFolder] = useState<Folder | null>(null);
   const [sidebarSearch, setSidebarSearch] = useState(searchParams.get("q") ?? "");
 
   const folderIdParam = searchParams.get("folderId");
@@ -250,6 +253,8 @@ export function Dashboard() {
                   actionPending={actions.actionPending}
                   onCreateDiagram={actions.openTemplatePicker}
                   onDeleteFolder={(id) => actions.deleteFolder(id, setSearchParams)}
+                  onEditFolder={setEditedFolder}
+                  userId={user?.id}
                   workspaces={data.workspaces}
                   activeWorkspaceId={data.activeWorkspaceId}
                   {...diagramActions}
@@ -262,6 +267,7 @@ export function Dashboard() {
                   allTags={data.allTags}
                   viewMode={viewMode}
                   emptyMessage={emptyMessage}
+                  everyFolder={data.everyFolder}
                   workspaces={data.workspaces}
                   activeWorkspaceId={data.activeWorkspaceId}
                   {...diagramActions}
@@ -277,6 +283,13 @@ export function Dashboard() {
           open
           onClose={() => setShareModalDiagramId(null)}
           diagramId={shareModalDiagramId}
+        />
+      )}
+      {editedFolder && (
+        <FolderDialog
+          folder={editedFolder}
+          onSave={(changes) => actions.updateFolder(editedFolder.id, changes)}
+          onClose={() => setEditedFolder(null)}
         />
       )}
       <DriveImportModal

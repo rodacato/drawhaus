@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { diagramsApi } from "@/api/diagrams";
-import { foldersApi } from "@/api/folders";
+import { foldersApi, type Folder } from "@/api/folders";
 import { tagsApi, type Tag } from "@/api/tags";
 import { workspacesApi, type Workspace } from "@/api/workspaces";
 import { sortByUpdated, filterStarred } from "@/lib/diagram-filters";
 import type { Diagram } from "@/components/shared/DiagramTypes";
 
 export type { Diagram };
-export type Folder = { id: string; name: string };
 export type SidebarView =
   "all" | "recent" | "starred" | "unfiled" | "folder" | "templates" | "trash";
 
@@ -41,6 +40,8 @@ export function useDashboardData({
 }: UseDashboardDataParams) {
   const [diagrams, setDiagrams] = useState<Diagram[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
+  // Of every workspace, for the views that mix their boards. Null in the view of one workspace.
+  const [everyFolder, setEveryFolder] = useState<Folder[] | null>(null);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -100,13 +101,15 @@ export function useDashboardData({
     if (!activeWorkspaceId && !isGlobalView) return;
     try {
       const params = isGlobalView ? {} : workspaceParams(activeWorkspaceId!, folderId);
-      const [foldersRes, diagramsRes, tagsRes] = await Promise.all([
+      const [foldersRes, diagramsRes, tagsRes, everyRes] = await Promise.all([
         activeWorkspaceId ? foldersApi.list(activeWorkspaceId) : Promise.resolve({ folders: [] }),
         searchQuery ? diagramsApi.search(searchQuery) : diagramsApi.list(params),
         tagsApi.list(),
+        isGlobalView || searchQuery ? foldersApi.list() : null,
       ]);
       if (!isNewest()) return;
       setFolders(foldersRes.folders ?? []);
+      setEveryFolder(everyRes && (everyRes.folders ?? []));
       setDiagrams(diagramsRes.diagrams ?? (Array.isArray(diagramsRes) ? diagramsRes : []));
       setAllTags(tagsRes.tags ?? []);
       loadedView.current = view;
@@ -115,6 +118,7 @@ export function useDashboardData({
       // What is left belongs to another view, and would show under the heading of this one.
       if (loadedView.current !== view) {
         setFolders([]);
+        setEveryFolder(null);
         setDiagrams([]);
         loadedView.current = "";
       }
@@ -186,6 +190,7 @@ export function useDashboardData({
     diagrams,
     setDiagrams,
     folders,
+    everyFolder,
     allTags,
     setAllTags,
     workspaces,

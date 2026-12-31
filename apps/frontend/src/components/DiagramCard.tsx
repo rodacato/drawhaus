@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { foldersApi } from "@/api/folders";
+import { foldersApi, type Folder as MarkedFolder } from "@/api/folders";
 import type { Tag } from "@/api/tags";
 import { formatUpdatedAt } from "@/lib/format-utils";
 import { useInlineRename } from "@/lib/hooks/useInlineRename";
+import { FolderMark } from "./FolderMark";
 import type { Diagram } from "./shared/DiagramTypes";
 import { TagBadges } from "./shared/TagBadges";
 
@@ -23,6 +24,8 @@ const TAG_COLORS = [
 
 export interface DiagramCardProps {
   readonly diagram: Diagram;
+  /** Undefined where the view already says it, and null when the board is in none. */
+  readonly folder?: MarkedFolder | null;
   readonly folders: Folder[];
   readonly allTags: Tag[];
   readonly workspaces?: WorkspaceOption[];
@@ -42,6 +45,7 @@ export interface DiagramCardProps {
 
 export function DiagramCard({
   diagram,
+  folder,
   folders,
   allTags,
   workspaces,
@@ -562,13 +566,23 @@ export function DiagramCard({
               <TagBadges tags={diagram.tags} />
             </div>
           )}
-          <div className="mt-1 flex items-center gap-1.5">
-            {updatedLabel && <p className="text-xs text-text-secondary">{updatedLabel}</p>}
-            {diagram.createdVia && diagram.createdVia !== "ui" && (
-              <span className="rounded-full bg-accent-violet/10 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-accent-violet">
-                {diagram.createdVia}
-              </span>
-            )}
+          <div className="mt-1 flex items-center gap-2">
+            {folder && <FolderMark folder={folder} size="card" />}
+            <div className="min-w-0">
+              {folder !== undefined && (
+                <p className="truncate text-xs text-text-secondary">
+                  {folder?.name ?? "No folder"}
+                </p>
+              )}
+              <div className="flex items-center gap-1.5">
+                {updatedLabel && <p className="text-xs text-text-secondary">{updatedLabel}</p>}
+                {diagram.createdVia && diagram.createdVia !== "ui" && (
+                  <span className="rounded-full bg-accent-violet/10 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-accent-violet">
+                    {diagram.createdVia}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 pl-2">
