@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import type { SceneMergeResult, SceneRepository } from "../../domain/ports/scene-repository";
 import type { Scene } from "../../domain/entities/scene";
+import { isDrawingChanged } from "../../domain/policies/drawing-changes";
 import { mergeElements } from "@drawhaus/helpers";
 
 export class InMemorySceneRepository implements SceneRepository {
@@ -69,9 +70,10 @@ export class InMemorySceneRepository implements SceneRepository {
     const scene = this.store.find((s) => s.id === id && s.diagramId === diagramId);
     if (!scene) return "missing";
     if (expectedRevision !== undefined && scene.revision !== expectedRevision) return "stale";
-    scene.elements = mergeElements(scene.elements, incomingElements);
+    const merged = mergeElements(scene.elements, incomingElements);
+    if (isDrawingChanged(scene.elements, merged)) scene.updatedAt = new Date();
+    scene.elements = merged;
     scene.appState = appState;
-    scene.updatedAt = new Date();
     return "saved";
   }
 

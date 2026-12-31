@@ -1,6 +1,7 @@
 import type { SceneMergeResult, SceneRepository } from "../../domain/ports/scene-repository";
 import type { Scene } from "../../domain/entities/scene";
 import { pool } from "../db";
+import { isDrawingChanged } from "../../domain/policies/drawing-changes";
 import { mergeElements } from "@drawhaus/helpers";
 
 type SceneRow = {
@@ -113,10 +114,14 @@ export class PgSceneRepository implements SceneRepository {
         await client.query("ROLLBACK");
         return "stale";
       }
-      const merged = mergeElements(rows[0].elements ?? [], incomingElements);
+      const stored = rows[0].elements ?? [];
+      const merged = mergeElements(stored, incomingElements);
+      const isChanged = isDrawingChanged(stored, merged);
       await client.query(
-        "UPDATE scenes SET elements = $1, app_state = $2, updated_at = now() WHERE id = $3 AND diagram_id = $4",
-        [JSON.stringify(merged), JSON.stringify(appState), id, diagramId],
+        `UPDATE scenes SET elements = $1, app_state = $2,
+           updated_at = CASE WHEN $5::boolean THEN now() ELSE updated_at END
+         WHERE id = $3 AND diagram_id = $4`,
+        [JSON.stringify(merged), JSON.stringify(appState), id, diagramId, isChanged],
       );
       await client.query("COMMIT");
       return "saved";
