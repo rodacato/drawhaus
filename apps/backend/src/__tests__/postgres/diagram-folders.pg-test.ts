@@ -63,7 +63,7 @@ it("a board that a person drew on counts as changed, and one that was only opene
   const ownerId = await createUser();
   const workspaceId = await createWorkspace(ownerId);
   const scenes = new PgSceneRepository();
-  const old = async (title: string) => {
+  const old = async (title: string, days: number) => {
     const { id: diagramId } = await diagrams.create({ title, ownerId, workspaceId });
     const { id } = await scenes.create({
       diagramId,
@@ -72,23 +72,35 @@ it("a board that a person drew on counts as changed, and one that was only opene
       elements: [],
       appState: {},
     });
-    await pool.query("UPDATE diagrams SET updated_at = now() - interval '10 days' WHERE id = $1", [
-      diagramId,
-    ]);
+    await pool.query(
+      "UPDATE diagrams SET updated_at = now() - make_interval(days => $2) WHERE id = $1",
+      [diagramId, days],
+    );
     return { diagramId, sceneId: id };
   };
-  await old("Opened");
-  const drawn = await old("Drawn");
+  await old("Opened board", 10);
+  await old("Renamed board", 5);
+  const drawn = await old("Drawn board", 20);
   await scenes.updateSceneMerged(drawn.sceneId, drawn.diagramId, [{ id: "a" }], {});
 
-  const outlines = await diagrams.listOutlines(workspaceId);
-
   const daysAgo = (date: Date) => Math.round((Date.now() - date.getTime()) / 86_400_000);
-  assert.deepEqual(
-    outlines.map(({ title, updatedAt }) => [title, daysAgo(updatedAt)]),
-    [
-      ["Drawn", 0],
-      ["Opened", 10],
-    ],
-  );
+  const lists = {
+    outlines: await diagrams.listOutlines(workspaceId),
+    workspace: await diagrams.findByUser(ownerId, undefined, workspaceId),
+    unfiled: await diagrams.findByUser(ownerId, null),
+    everything: await diagrams.findByUser(ownerId),
+    search: await diagrams.search(ownerId, "board"),
+  };
+  for (const [name, list] of Object.entries(lists)) {
+    assert.deepEqual(
+      list.map(({ title, updatedAt }) => [title, daysAgo(updatedAt)]),
+      [
+        ["Drawn board", 0],
+        ["Renamed board", 5],
+        ["Opened board", 10],
+      ],
+      name,
+    );
+  }
+  assert.equal(daysAgo((await diagrams.findById(drawn.diagramId))!.updatedAt), 0);
 });

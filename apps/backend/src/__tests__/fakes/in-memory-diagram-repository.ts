@@ -49,6 +49,13 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     return this.stars.some((s) => s.diagramId === diagramId && s.userId === userId);
   }
 
+  private changedAt({ id, updatedAt }: Diagram): Date {
+    const drawn = this.scenes.store
+      .filter((s) => s.diagramId === id && s.updatedAt > s.createdAt)
+      .map((s) => s.updatedAt.getTime());
+    return new Date(Math.max(updatedAt.getTime(), ...drawn));
+  }
+
   private canSee(diagram: Diagram, userId: string): boolean {
     return (
       diagram.ownerId === userId ||
@@ -73,7 +80,11 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     if (folderId !== undefined) {
       results = results.filter((d) => d.folderId === folderId);
     }
-    return results.map((d) => ({ ...d, starred: this.hasStar(d.id, userId) }));
+    return results.map((d) => ({
+      ...d,
+      updatedAt: this.changedAt(d),
+      starred: this.hasStar(d.id, userId),
+    }));
   }
 
   async findAccessRole(diagramId: string, userId: string): Promise<DiagramRole | null> {
@@ -163,13 +174,12 @@ export class InMemoryDiagramRepository implements DiagramRepository {
   async listOutlines(workspaceId: string): Promise<DiagramOutline[]> {
     return this.store
       .filter((d) => d.workspaceId === workspaceId)
-      .map(({ id, title, folderId, updatedAt }) => {
-        const drawn = this.scenes.store
-          .filter((s) => s.diagramId === id && s.updatedAt > s.createdAt)
-          .map((s) => s.updatedAt.getTime());
-        const last = new Date(Math.max(updatedAt.getTime(), ...drawn));
-        return { id, title, folderId, updatedAt: last };
-      })
+      .map((d) => ({
+        id: d.id,
+        title: d.title,
+        folderId: d.folderId,
+        updatedAt: this.changedAt(d),
+      }))
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   }
 
