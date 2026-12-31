@@ -59,7 +59,7 @@ it("a move to a folder that was just deleted, or of another workspace, saves not
   assert.deepEqual([kept?.title, kept?.folderId, kept?.elements], ["D", null, [{ id: "a" }]]);
 });
 
-it("a board that a person drew on counts as changed, and one that was only opened does not", async () => {
+it("a board that a person drew on counts as changed, and one that was only opened, or left without a change, does not", async () => {
   const ownerId = await createUser();
   const workspaceId = await createWorkspace(ownerId);
   const scenes = new PgSceneRepository();
@@ -79,6 +79,8 @@ it("a board that a person drew on counts as changed, and one that was only opene
     return { diagramId, sceneId: id };
   };
   await old("Opened board", 10);
+  const left = await old("Left board", 15);
+  await scenes.updateSceneMerged(left.sceneId, left.diagramId, [], { scrollX: 10 });
   await old("Renamed board", 5);
   const drawn = await old("Drawn board", 20);
   await scenes.updateSceneMerged(drawn.sceneId, drawn.diagramId, [{ id: "a" }], {});
@@ -98,6 +100,7 @@ it("a board that a person drew on counts as changed, and one that was only opene
         ["Drawn board", 0],
         ["Renamed board", 5],
         ["Opened board", 10],
+        ["Left board", 15],
       ],
       name,
     );
