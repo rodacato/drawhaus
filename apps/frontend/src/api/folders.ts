@@ -20,7 +20,8 @@ export const foldersApi = {
 
   create: (name: string, workspaceId?: string) => api.post("/api/folders", { name, workspaceId }),
 
-  update: (id: string, changes: FolderChanges) => api.patch(`/api/folders/${id}`, changes),
+  update: (id: string, changes: FolderChanges) =>
+    api.patch(`/api/folders/${id}`, changes) as Promise<{ folder: Folder }>,
 
   delete: (id: string) => api.delete(`/api/folders/${id}`),
 };

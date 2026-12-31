@@ -59,6 +59,7 @@ export function Dashboard() {
     toast,
     confirm,
     loadData: data.loadData,
+    showFolder: data.showFolder,
     setDiagrams: data.setDiagrams,
     diagrams: data.diagrams,
     folderId,

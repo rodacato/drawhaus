@@ -138,6 +138,13 @@ export function useDashboardData({
 
   const loadData = useCallback(() => current.current.loadView(), []);
 
+  /** What the server answered to a save, so that the page has it even if the next load fails. */
+  const showFolder = useCallback((saved: Folder) => {
+    const put = (list: Folder[]) => list.map((folder) => (folder.id === saved.id ? saved : folder));
+    setFolders(put);
+    setEveryFolder((list) => list && put(list));
+  }, []);
+
   /** Resolves to true when the active workspace is gone and the personal one takes its place. */
   const refreshWorkspaces = useCallback(async (): Promise<boolean> => {
     const { workspaces: list = [] } = await workspacesApi.list();
@@ -191,6 +198,7 @@ export function useDashboardData({
     setDiagrams,
     folders,
     everyFolder,
+    showFolder,
     allTags,
     setAllTags,
     workspaces,

@@ -30,6 +30,7 @@ function setup(opts: SetupOpts = {}) {
       toast,
       confirm,
       loadData,
+      showFolder: vi.fn(),
       setDiagrams: setDiagrams as unknown as React.Dispatch<React.SetStateAction<Diagram[]>>,
       diagrams,
       folderId: opts.folderId ?? null,
