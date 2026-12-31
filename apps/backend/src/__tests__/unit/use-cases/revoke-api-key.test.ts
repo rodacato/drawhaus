@@ -15,6 +15,7 @@ describe("RevokeApiKeyUseCase", () => {
       name: "Key",
       keyPrefix: "dhk_abc123",
       keyHash: "hash123",
+      readOnly: false,
       expiresAt: null,
     });
 
@@ -33,6 +34,7 @@ describe("RevokeApiKeyUseCase", () => {
       name: "Key",
       keyPrefix: "dhk_abc123",
       keyHash: "hash123",
+      readOnly: false,
       expiresAt: null,
     });
 

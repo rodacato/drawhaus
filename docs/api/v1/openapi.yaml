@@ -19,6 +19,9 @@ info:
     2. Click **Create API Key** and select a workspace
     3. Copy the key — it is shown only once
 
+    A **read-only** key only works with `GET`. Every other request gets a `403`. Use one for a panel
+    or a script that only shows diagrams.
+
     ### Example request
 
     ```bash
@@ -85,12 +88,16 @@ security:
 tags:
   - name: Health
     description: Connectivity and status checks (no auth required)
+  - name: Workspace
+    description: The folders of the workspace, and what waits in each one
   - name: Diagrams
     description: CRUD operations for diagrams
 
 paths:
   /health:
     $ref: "./paths/health.yaml"
+  /workspace:
+    $ref: "./paths/workspace.yaml"
   /draw:
     $ref: "./paths/draw.yaml"
   /diagrams:

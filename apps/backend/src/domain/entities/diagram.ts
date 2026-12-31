@@ -12,6 +12,9 @@ export type Diagram = {
   updatedAt: Date;
 };
 
+/** What a list needs, without the content. */
+export type DiagramOutline = Pick<Diagram, "id" | "title" | "folderId" | "updatedAt">;
+
 /** As one person sees it: each one has their own stars. */
 export type SeenDiagram = Diagram & { starred: boolean };
 

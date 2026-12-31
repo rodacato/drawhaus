@@ -98,6 +98,8 @@ import { UnassignTagUseCase } from "../application/use-cases/tags/unassign-tag";
 // --- Comments ---
 import { ListCommentsUseCase } from "../application/use-cases/comments/list-comments";
 import { ListOpenCommentsUseCase } from "../application/use-cases/comments/list-open-comments";
+import { CountWaitingCommentsUseCase } from "../application/use-cases/comments/count-waiting-comments";
+import { GetWorkspaceOverviewUseCase } from "../application/use-cases/workspaces/get-workspace-overview";
 import { CreateCommentUseCase } from "../application/use-cases/comments/create-comment";
 import { ReplyCommentUseCase } from "../application/use-cases/comments/reply-comment";
 import { ResolveCommentUseCase } from "../application/use-cases/comments/resolve-comment";
@@ -309,6 +311,12 @@ export function createUseCases(repos: Repositories, services: Services) {
 
   // Folders
   const createFolder = new CreateFolderUseCase(repos.folderRepo, repos.workspaceRepo);
+  const getWorkspaceOverview = new GetWorkspaceOverviewUseCase(
+    repos.workspaceRepo,
+    repos.folderRepo,
+    repos.diagramRepo,
+    repos.commentRepo,
+  );
   const listFolders = new ListFoldersUseCase(repos.folderRepo, repos.workspaceRepo);
   const updateFolder = new UpdateFolderUseCase(repos.folderRepo, repos.workspaceRepo);
   const deleteFolder = new DeleteFolderUseCase(repos.folderRepo, repos.workspaceRepo);
@@ -394,6 +402,7 @@ export function createUseCases(repos: Repositories, services: Services) {
   // Comments
   const listComments = new ListCommentsUseCase(repos.commentRepo, repos.diagramRepo);
   const listOpenComments = new ListOpenCommentsUseCase(repos.commentRepo, repos.diagramRepo);
+  const countWaitingComments = new CountWaitingCommentsUseCase(repos.commentRepo);
   const createComment = new CreateCommentUseCase(
     repos.commentRepo,
     repos.diagramRepo,
@@ -480,6 +489,8 @@ export function createUseCases(repos: Repositories, services: Services) {
   const editDiagram = new EditDiagramUseCase(
     services.diagramDrawer,
     repos.diagramRepo,
+    repos.workspaceRepo,
+    repos.folderRepo,
     updateDiagram,
     repos.snapshotRepo,
     services.recentEdits,
@@ -563,6 +574,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     ensurePersonalWorkspace,
     // folders
     createFolder,
+    getWorkspaceOverview,
     listFolders,
     updateFolder,
     deleteFolder,
@@ -604,6 +616,7 @@ export function createUseCases(repos: Repositories, services: Services) {
     // comments
     listComments,
     listOpenComments,
+    countWaitingComments,
     createComment,
     replyComment,
     resolveComment,

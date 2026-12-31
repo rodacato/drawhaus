@@ -15,6 +15,7 @@ export class CreateApiKeyUseCase {
     userId: string;
     workspaceId: string;
     name: string;
+    readOnly?: boolean;
     expiresAt?: Date | null;
   }) {
     // Verify user is a member of the workspace
@@ -40,6 +41,7 @@ export class CreateApiKeyUseCase {
       name: input.name.trim(),
       keyPrefix,
       keyHash,
+      readOnly: input.readOnly ?? false,
       expiresAt: input.expiresAt ?? null,
     });
 

@@ -10,6 +10,7 @@ type ApiKeyRow = {
   name: string;
   key_prefix: string;
   key_hash: string;
+  read_only: boolean;
   expires_at: string | null;
   revoked_at: string | null;
   last_used_at: string | null;
@@ -17,7 +18,7 @@ type ApiKeyRow = {
 };
 
 const SELECT_COLS =
-  "id, user_id, workspace_id, name, key_prefix, key_hash, expires_at, revoked_at, last_used_at, created_at";
+  "id, user_id, workspace_id, name, key_prefix, key_hash, read_only, expires_at, revoked_at, last_used_at, created_at";
 
 function toDomain(row: ApiKeyRow): ApiKey {
   return {
@@ -27,6 +28,7 @@ function toDomain(row: ApiKeyRow): ApiKey {
     name: row.name,
     keyPrefix: row.key_prefix,
     keyHash: row.key_hash,
+    readOnly: row.read_only,
     expiresAt: row.expires_at ? new Date(row.expires_at) : null,
     revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
     lastUsedAt: row.last_used_at ? new Date(row.last_used_at) : null,
@@ -65,13 +67,22 @@ export class PgApiKeyRepository implements ApiKeyRepository {
     name: string;
     keyPrefix: string;
     keyHash: string;
+    readOnly: boolean;
     expiresAt: Date | null;
   }): Promise<ApiKey> {
     const { rows } = await pool.query<ApiKeyRow>(
-      `INSERT INTO api_keys (user_id, workspace_id, name, key_prefix, key_hash, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO api_keys (user_id, workspace_id, name, key_prefix, key_hash, read_only, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${SELECT_COLS}`,
-      [data.userId, data.workspaceId, data.name, data.keyPrefix, data.keyHash, data.expiresAt],
+      [
+        data.userId,
+        data.workspaceId,
+        data.name,
+        data.keyPrefix,
+        data.keyHash,
+        data.readOnly,
+        data.expiresAt,
+      ],
     );
     return toDomain(rows[0]);
   }

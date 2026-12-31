@@ -10,10 +10,13 @@ get:
     - $ref: "../parameters/XDrawhausClient.yaml"
     - name: folderId
       in: query
-      description: Filter by folder UUID. Omit to list all diagrams.
+      description: Filter by folder UUID, or `none` for those in no folder. Omit to list all diagrams.
       schema:
-        type: string
-        format: uuid
+        oneOf:
+          - type: string
+            format: uuid
+          - type: string
+            const: none
     - name: limit
       in: query
       description: Maximum number of diagrams to return (1–100).
@@ -45,6 +48,7 @@ get:
                 folderId: null
                 createdAt: "2026-03-19T10:00:00.000Z"
                 updatedAt: "2026-03-19T12:30:00.000Z"
+                waiting: { person: 1, agent: 0 }
             total: 1
             limit: 50
             offset: 0

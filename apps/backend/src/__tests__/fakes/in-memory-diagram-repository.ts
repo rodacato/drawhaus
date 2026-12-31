@@ -2,6 +2,7 @@ import crypto from "crypto";
 import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
 import type {
   Diagram,
+  DiagramOutline,
   DiagramRole,
   SeenDiagram,
   TrashedDiagram,
@@ -155,6 +156,12 @@ export class InMemoryDiagramRepository implements DiagramRepository {
     }
     diagram.updatedAt = new Date();
     return diagram;
+  }
+
+  async listOutlines(workspaceId: string): Promise<DiagramOutline[]> {
+    return this.store
+      .filter((d) => d.workspaceId === workspaceId)
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   }
 
   async moveTo(id: string, folderId: string | null): Promise<void> {

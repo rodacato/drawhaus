@@ -37,6 +37,7 @@ export class ValidateApiKeyUseCase {
       workspaceId: apiKey.workspaceId,
       apiKeyId: apiKey.id,
       apiKeyName: apiKey.name,
+      apiKeyReadOnly: apiKey.readOnly,
     };
   }
 }

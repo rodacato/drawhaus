@@ -26,3 +26,9 @@ export type CommentReply = {
   body: string;
   createdAt: Date;
 };
+
+/**
+ * How many open threads wait for an answer: from the person when an agent or somebody else wrote
+ * last, and from an agent when the person did.
+ */
+export type WaitingComments = { person: number; agent: number };

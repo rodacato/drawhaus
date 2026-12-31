@@ -71,5 +71,16 @@ export { converterId, areOfOtherImports, MAX_ID, newImportPrefix } from "./conve
 export type { Participant, ParticipantFigure } from "./participants.js";
 export { quoteText } from "./quote.js";
 
+// The mark of a folder
+export {
+  automaticColor,
+  automaticLetters,
+  cleanLetters,
+  contrast,
+  FOLDER_COLORS,
+  inkOn,
+  MAX_LETTERS,
+} from "./folder-mark.js";
+
 // Logs and error reports
 export { hideLinkTokens, withoutLinkTokens } from "./link-tokens.js";

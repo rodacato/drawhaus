@@ -36,6 +36,7 @@ export function ApiKeysSettings() {
   const [createName, setCreateName] = useState("");
   const [createWorkspaceId, setCreateWorkspaceId] = useState("");
   const [createExpires, setCreateExpires] = useState("");
+  const [createReadOnly, setCreateReadOnly] = useState(false);
   const [creating, setCreating] = useState(false);
 
   // Post-create: show the plain key
@@ -73,11 +74,13 @@ export function ApiKeysSettings() {
       const res = await apiKeysApi.create({
         name: createName.trim(),
         workspaceId: createWorkspaceId,
+        readOnly: createReadOnly,
         ...(createExpires ? { expiresAt: endOfLocalDay(createExpires).toISOString() } : {}),
       });
       setCreated({ id: res.key.id, plainKey: res.plainKey });
       setCreateName("");
       setCreateExpires("");
+      setCreateReadOnly(false);
       setShowCreate(false);
       await loadKeys();
     } catch (err: unknown) {
@@ -214,6 +217,20 @@ export function ApiKeysSettings() {
                 min={localDay(new Date())}
               />
             </label>
+            <label className="flex items-center gap-2 text-sm text-text-primary">
+              <input
+                type="checkbox"
+                className="accent-primary"
+                checked={createReadOnly}
+                onChange={(e) => setCreateReadOnly(e.target.checked)}
+                aria-describedby="api-key-read-only-hint"
+              />
+              Read only
+            </label>
+            <p id="api-key-read-only-hint" className={ui.muted}>
+              For a panel or a script that only shows your boards. It cannot draw, comment or
+              delete, and you cannot change this later.
+            </p>
             <div className="flex gap-2 justify-end">
               <button
                 type="button"
@@ -277,7 +294,14 @@ export function ApiKeysSettings() {
                   !k.revokedAt && (!k.expiresAt || new Date(k.expiresAt) >= new Date());
                 return (
                   <tr key={k.id} className="border-b border-border/50">
-                    <td className="py-3 text-text-primary">{k.name}</td>
+                    <td className="py-3 text-text-primary">
+                      {k.name}
+                      {k.readOnly && (
+                        <span className="ml-2 whitespace-nowrap rounded bg-surface px-1.5 py-0.5 text-xs text-text-muted">
+                          Read only
+                        </span>
+                      )}
+                    </td>
                     <td className="py-3 text-text-secondary">{workspaceName(k.workspaceId)}</td>
                     <td className="py-3 font-mono text-text-muted">{k.keyPrefix}...</td>
                     <td className="py-3 text-text-secondary">{formatDate(k.lastUsedAt)}</td>

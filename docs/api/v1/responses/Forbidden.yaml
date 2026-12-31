@@ -1,4 +1,6 @@
-description: Diagram does not belong to the API key's workspace
+description: >-
+  The diagram or the folder does not belong to the API key's workspace, the user of the key cannot do
+  this, or the key is read-only
 content:
   application/json:
     schema:

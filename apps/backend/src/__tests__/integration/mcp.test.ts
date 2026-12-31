@@ -8,6 +8,8 @@ import request from "supertest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ValidateApiKeyUseCase } from "../../application/use-cases/api-keys/validate-api-key";
+import { CountWaitingCommentsUseCase } from "../../application/use-cases/comments/count-waiting-comments";
+import { GetWorkspaceOverviewUseCase } from "../../application/use-cases/workspaces/get-workspace-overview";
 import { ListOpenCommentsUseCase } from "../../application/use-cases/comments/list-open-comments";
 import { ReplyCommentUseCase } from "../../application/use-cases/comments/reply-comment";
 import { CreateDiagramUseCase } from "../../application/use-cases/diagrams/create-diagram";
@@ -64,21 +66,14 @@ beforeEach(async () => {
   notifier = new FakeRealtimeNotifier();
 
   userId = (await users.create({ email: "ana@example.com", name: "Ana", passwordHash: "x" })).id;
-  workspaceId = crypto.randomUUID();
-  workspaces.members.push({
-    workspaceId,
-    userId,
-    role: "editor",
-    addedAt: new Date(),
-    userName: "Ana",
-    userEmail: "ana@example.com",
-  });
+  workspaceId = (await workspaces.create({ name: "Personal", ownerId: userId })).id;
   key = `dhk_${crypto.randomBytes(32).toString("base64url")}`;
   await apiKeys.create({
     userId,
     workspaceId,
     name: "Agent",
     keyHash: crypto.createHash("sha256").update(key).digest("hex"),
+    readOnly: false,
     keyPrefix: key.slice(0, 12),
     expiresAt: null,
   });
@@ -106,6 +101,8 @@ beforeEach(async () => {
         edit: new EditDiagramUseCase(
           new MermaidDiagramDrawer(),
           diagrams,
+          workspaces,
+          folders,
           update,
           snapshots,
           recentEdits,
@@ -115,6 +112,8 @@ beforeEach(async () => {
         list: new ListDiagramsUseCase(diagrams),
         search: new SearchDiagramsUseCase(diagrams),
         folders: new ListFoldersUseCase(folders, workspaces),
+        overview: new GetWorkspaceOverviewUseCase(workspaces, folders, diagrams, comments),
+        waiting: new CountWaitingCommentsUseCase(comments),
         openComments: new ListOpenCommentsUseCase(comments, diagrams),
         reply: new ReplyCommentUseCase(comments, diagrams),
       },
@@ -536,7 +535,7 @@ describe("MCP", () => {
 
     assert.match(text, /^- "Migración de pagos" · \S+ · http\S+ · \S+$/);
     assert.match((await call("find", { text: "sesion unica" })).text, /^- "Login" · [^\n]+$/);
-    assert.equal((await call("find", {})).text.split("\n").length, 2);
+    assert.equal((await call("find", {})).text.match(/^- "/gm)?.length, 2);
     assert.match((await call("find", { text: "nothing" })).text, /No diagram/);
   });
 
@@ -670,7 +669,8 @@ describe("MCP", () => {
       await draw({ ...flow, title: "Login inside", folder: "Drawhaus" });
       await draw({ ...flow, title: "Other inside", folder: "Drawhaus" });
       await draw({ ...flow, title: "Login outside" });
-      const find = async (args: object) => (await call("find", { ...args })).text.split("\n");
+      const find = async (args: object) =>
+        (await call("find", { ...args })).text.split("\n\n").at(-1)!.split("\n");
 
       const all = await find({});
       assert.equal(all.length, 3);
@@ -687,6 +687,89 @@ describe("MCP", () => {
       ]);
     });
 
+    test("find starts with what each folder has, and says where a comment waits", async () => {
+      await addFolder("Drawhaus");
+      await addFolder("Empty");
+      const id = await draw({ ...flow, folder: "Drawhaus" });
+      await draw({ ...flow, title: "Loose" });
+      const old = await draw({ ...flow, title: "Old", folder: "Drawhaus" });
+      (await diagrams.findById(old))!.updatedAt = new Date(Date.now() - 8 * 86_400_000);
+      const ask = { diagramId: id, elementId: "a", authorId: userId, body: "Why?" };
+      await comments.createThread(ask);
+      const answered = await comments.createThread(ask);
+      await call("reply", { diagramId: id, threadId: answered.id, message: "Because" });
+
+      const [summary, list] = (await call("find", {})).text.split("\n\n");
+
+      const waits = "1 comment waits for an agent · 1 comment waits for the person";
+      assert.deepEqual(summary.split("\n"), [
+        `Workspace "Personal": 3 diagrams · 2 changed in the last 7 days · ${waits}`,
+        `- Folder "Drawhaus": 2 diagrams · 1 changed in the last 7 days · ${waits}`,
+        '- Folder "Empty": 0 diagrams',
+        "- In no folder: 1 diagram · 1 changed in the last 7 days",
+      ]);
+      assert.equal(list.split("\n").length, 3);
+      assert.ok(list.includes(`folder: "Drawhaus" · ${waits}`));
+      assert.match(
+        (await call("find", { folder: "Drawhaus" })).text,
+        /^Folder "Drawhaus": 2 diagrams[^\n]+\n\n- "/,
+      );
+    });
+
+    test("find can look only at the diagrams that are in no folder", async () => {
+      await addFolder("Drawhaus");
+      await draw({ ...flow, title: "Login inside", folder: "Drawhaus" });
+      assert.equal((await call("find", { folder: null })).text, "No diagram is without a folder.");
+      await draw({ ...flow, title: "Login outside" });
+
+      const listed = await call("find", { folder: null });
+      const searched = await call("find", { folder: null, text: "login" });
+
+      assert.match(listed.text, /^In no folder: 1 diagram[^\n]*\n\n- "Login outside"[^\n]*$/);
+      assert.match(searched.text, /^- "Login outside"[^\n]*$/);
+    });
+
+    test("edit moves a board to a folder and out of it, alone or with other changes", async () => {
+      const { id: folderId } = await addFolder("Drawhaus");
+      const id = await draw(flow);
+      const folderOf = async () => (await diagrams.findById(id))!.folderId;
+
+      const moved = await call("edit", { diagramId: id, folder: "Drawhaus" });
+      assert.match(moved.text, /moved to the folder "Drawhaus"/);
+      assert.equal(await folderOf(), folderId);
+
+      const both = await call("edit", {
+        diagramId: id,
+        folder: null,
+        change: [{ id: "a", label: "Web" }],
+      });
+      assert.match(both.text, /moved out of its folder/);
+      assert.equal(await folderOf(), null);
+      assert.match((await call("view", { diagramId: id })).text, /"Web" \[a\]/);
+    });
+
+    test("a move that cannot be done saves nothing of the edit, and the other way around", async () => {
+      await addFolder("Drawhaus");
+      const id = await draw(flow);
+      const before = structuredClone(await diagrams.findById(id));
+      const change = [{ id: "a", label: "Web" }];
+
+      const noFolder = await call("edit", { diagramId: id, folder: "Nowhere", change });
+      const noShape = await call("edit", {
+        diagramId: id,
+        folder: "Drawhaus",
+        change: [{ id: "missing", label: "Web" }],
+      });
+      assert.ok(noFolder.failed && noShape.failed);
+      assert.match(noFolder.text, /Its folders: "Drawhaus"/);
+      assert.deepEqual(await diagrams.findById(id), before);
+
+      (await diagrams.findById(id))!.ownerId = crypto.randomUUID();
+      const notOwner = await call("edit", { diagramId: id, folder: "Drawhaus", change });
+      assert.equal(notOwner.text, "Only the owner of a board can move it");
+      assert.deepEqual((await diagrams.findById(id))!.elements, before!.elements);
+    });
+
     test("who left the workspace still finds their diagrams, without the folders", async () => {
       await addFolder("Drawhaus");
       await draw({ ...flow, folder: "Drawhaus" });
@@ -699,6 +782,27 @@ describe("MCP", () => {
       assert.ok(filtered.failed);
       assert.doesNotMatch(all.text + filtered.text, /Drawhaus/);
     });
+  });
+
+  test("a read-only key only gets the tools that read", async () => {
+    const id = await draw({ title: "Login", mermaid: "flowchart LR\n a --> b" });
+    apiKeys.store[0].readOnly = true;
+    const reader = await connect(key);
+
+    const { tools } = await reader.listTools();
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      ["guide", "view", "image", "find"],
+    );
+    assert.ok(tools.every((tool) => tool.annotations?.readOnlyHint));
+    assert.match(reader.getInstructions()!, /Your key is read-only/);
+    await reader.close();
+
+    const before = structuredClone(await diagrams.findById(id));
+    const edited = await call("edit", { diagramId: id, change: [{ id: "a", label: "Web" }] });
+    assert.ok(edited.failed);
+    assert.deepEqual(await diagrams.findById(id), before);
+    assert.match((await call("view", { diagramId: id })).text, /"a" \[a\]/);
   });
 
   test("a revoked key stops working at once, and no key does not work", async () => {

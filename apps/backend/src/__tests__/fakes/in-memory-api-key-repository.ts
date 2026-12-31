@@ -31,6 +31,7 @@ export class InMemoryApiKeyRepository implements ApiKeyRepository {
     name: string;
     keyPrefix: string;
     keyHash: string;
+    readOnly: boolean;
     expiresAt: Date | null;
   }): Promise<ApiKey> {
     const apiKey: ApiKey = {
@@ -40,6 +41,7 @@ export class InMemoryApiKeyRepository implements ApiKeyRepository {
       name: data.name,
       keyPrefix: data.keyPrefix,
       keyHash: data.keyHash,
+      readOnly: data.readOnly,
       expiresAt: data.expiresAt,
       revokedAt: null,
       lastUsedAt: null,

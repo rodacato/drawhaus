@@ -22,6 +22,7 @@ describe("ValidateApiKeyUseCase", () => {
       name: "Test Key",
       keyPrefix: plainKey.slice(0, 10),
       keyHash,
+      readOnly: false,
       expiresAt: null,
     });
 
@@ -68,6 +69,7 @@ describe("ValidateApiKeyUseCase", () => {
       name: "Expired Key",
       keyPrefix: plainKey2.slice(0, 10),
       keyHash: keyHash2,
+      readOnly: false,
       expiresAt: new Date(Date.now() - 86400_000), // expired yesterday
     });
 

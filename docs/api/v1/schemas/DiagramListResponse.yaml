@@ -4,7 +4,13 @@ properties:
   data:
     type: array
     items:
-      $ref: "./DiagramSummary.yaml"
+      allOf:
+        - $ref: "./DiagramSummary.yaml"
+        - type: object
+          required: [waiting]
+          properties:
+            waiting:
+              $ref: "./WaitingComments.yaml"
   total:
     type: integer
     description: Total number of diagrams matching the query

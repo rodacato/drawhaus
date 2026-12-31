@@ -1,6 +1,7 @@
 import type { ContentUpdate, DiagramRepository } from "../../domain/ports/diagram-repository";
 import type {
   Diagram,
+  DiagramOutline,
   DiagramRole,
   SeenDiagram,
   TrashedDiagram,
@@ -287,6 +288,22 @@ export class PgDiagramRepository implements DiagramRepository {
       );
       return toDomain(rows[0]);
     });
+  }
+
+  async listOutlines(workspaceId: string): Promise<DiagramOutline[]> {
+    const { rows } = await pool.query<
+      Pick<DiagramRow, "id" | "title" | "folder_id" | "updated_at">
+    >(
+      `SELECT id, title, folder_id, updated_at FROM diagrams
+       WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY updated_at DESC`,
+      [workspaceId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      folderId: row.folder_id,
+      updatedAt: new Date(row.updated_at),
+    }));
   }
 
   async moveTo(id: string, folderId: string | null): Promise<void> {

@@ -1,0 +1,36 @@
+type: object
+required: [data]
+properties:
+  data:
+    allOf:
+      - type: object
+        required: [id, name, color, icon, folders, unfiled]
+        properties:
+          id:
+            type: string
+            format: uuid
+          name:
+            type: string
+          color:
+            type: string
+          icon:
+            type: string
+          folders:
+            type: array
+            items:
+              allOf:
+                - type: object
+                  required: [id, name, mark]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    mark:
+                      $ref: "./FolderMark.yaml"
+                - $ref: "./BoardStats.yaml"
+          unfiled:
+            description: The diagrams that are in no folder
+            $ref: "./BoardStats.yaml"
+      - $ref: "./BoardStats.yaml"

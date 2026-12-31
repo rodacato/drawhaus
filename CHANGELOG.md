@@ -13,6 +13,10 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **An agent can leave sticky notes on a board.** Over MCP and in `POST /v1/draw`, `notes` are tied with a dashed line to the shape that each one is about. `view` says which one, and `edit` removes a note with its shape.
 - **An agent can draw a map of code.** Over MCP and in `POST /v1/draw`, a box takes a `detail`, a smaller text for a function or a file, or a block of `code` that keeps its spaces and lines. `edit` changes them and `view` reads them. The skill and the MCP server say when to use a map of code, and when a table is better.
 - **Each folder has its own mark.** A square with up to three letters or an icon, in one of 16 colors. Without choosing anything, the letters come from the name. The pencil next to a folder changes its mark, and also its name, which the app could not do before.
+- **A panel outside Drawhaus can show your folders.** `GET /v1/workspace` gives each folder with its mark, how many boards it has, how many changed in the last 7 days, the last one that changed, and the comments that wait for you or for an agent. `GET /v1/diagrams` says it for each board.
+- **An agent sees the folders of the workspace before it works.** `find` over MCP starts with them and what waits in each one. It can also look only at the boards that are in no folder.
+- **An agent can put a board that exists in a folder,** or take it out, with `folder` in `edit` over MCP and `folderId` in `PATCH /v1/diagrams/:id`. Only the owner of a board can move it.
+- **API keys can be read-only.** Choose it when you create the key, for a panel or a script that only shows your boards.
 - **Recent, Starred and the search say which folder each board is from,** in all your workspaces.
 
 ### Fixed

@@ -9,15 +9,21 @@ import { GetDiagramImageUseCase } from "../../application/use-cases/diagrams/get
 import { ListDiagramsUseCase } from "../../application/use-cases/diagrams/list-diagrams";
 import { UpdateDiagramUseCase } from "../../application/use-cases/diagrams/update-diagram";
 import { DeleteDiagramUseCase } from "../../application/use-cases/diagrams/delete-diagram";
+import { MoveDiagramUseCase } from "../../application/use-cases/folders/move-diagram";
+import { CountWaitingCommentsUseCase } from "../../application/use-cases/comments/count-waiting-comments";
+import { GetWorkspaceOverviewUseCase } from "../../application/use-cases/workspaces/get-workspace-overview";
 import { ValidateApiKeyUseCase } from "../../application/use-cases/api-keys/validate-api-key";
 import { requireSdkHeader } from "../../infrastructure/http/public-api/middleware/require-sdk-header";
 import { createRequireApiKey } from "../../infrastructure/http/public-api/middleware/require-api-key";
 import { createLogApiRequest } from "../../infrastructure/http/public-api/middleware/log-api-request";
 import { ExcalidrawBoardPainter } from "../../infrastructure/services/excalidraw-board-painter";
 import { createV1DiagramRoutes } from "../../infrastructure/http/public-api/v1-diagram.routes";
+import { createV1WorkspaceRoutes } from "../../infrastructure/http/public-api/v1-workspace.routes";
+import { refuseReadOnlyKey } from "../../infrastructure/http/public-api/middleware/refuse-read-only-key";
 import { createV1HealthRoutes } from "../../infrastructure/http/public-api/v1-health.routes";
 import { FakeRealtimeNotifier } from "../fakes/fake-realtime-notifier";
 import { InMemoryDiagramRepository } from "../fakes/in-memory-diagram-repository";
+import { InMemoryCommentRepository } from "../fakes/in-memory-comment-repository";
 import { InMemoryApiKeyRepository } from "../fakes/in-memory-api-key-repository";
 import { InMemoryUserRepository } from "../fakes/in-memory-user-repository";
 import { InMemorySceneRepository } from "../fakes/in-memory-scene-repository";
@@ -31,6 +37,9 @@ const OTHER_WORKSPACE_ID = crypto.randomUUID();
 let diagrams: InMemoryDiagramRepository;
 let scenes: InMemorySceneRepository;
 let apiKeys: InMemoryApiKeyRepository;
+let folders: InMemoryFolderRepository;
+let comments: InMemoryCommentRepository;
+let workspaces: InMemoryWorkspaceRepository;
 let users: InMemoryUserRepository;
 let rawKey: string;
 let userId: string;
@@ -39,7 +48,9 @@ function createApp() {
   scenes = new InMemorySceneRepository();
   diagrams = new InMemoryDiagramRepository(scenes);
   apiKeys = new InMemoryApiKeyRepository();
+  folders = new InMemoryFolderRepository();
   users = new InMemoryUserRepository();
+  comments = new InMemoryCommentRepository(() => users.store);
 
   // Create a test user
   userId = crypto.randomUUID();
@@ -67,13 +78,25 @@ function createApp() {
     name: "Test Key",
     keyPrefix: rawKey.slice(0, 10),
     keyHash,
+    readOnly: false,
     expiresAt: null,
     revokedAt: null,
     lastUsedAt: null,
     createdAt: new Date(),
   });
 
-  const workspaces = new InMemoryWorkspaceRepository();
+  workspaces = new InMemoryWorkspaceRepository();
+  workspaces.store.push({
+    id: WORKSPACE_ID,
+    name: "Personal",
+    description: "",
+    ownerId: userId,
+    isPersonal: true,
+    color: "#6366f1",
+    icon: "",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
   workspaces.members.push({
     workspaceId: WORKSPACE_ID,
     userId,
@@ -95,7 +118,14 @@ function createApp() {
   app.use("/v1/health", createV1HealthRoutes(fakePool));
 
   // Middleware chain for /v1/
-  app.use("/v1", requireSdkHeader, requireApiKey, logApiRequest);
+  app.use("/v1", requireSdkHeader, requireApiKey, logApiRequest, refuseReadOnlyKey);
+  app.use(
+    "/v1/workspace",
+    createV1WorkspaceRoutes(
+      { overview: new GetWorkspaceOverviewUseCase(workspaces, folders, diagrams, comments) },
+      FRONTEND_URL,
+    ),
+  );
 
   // Diagram routes
   const get = new GetDiagramUseCase(diagrams, scenes);
@@ -103,11 +133,13 @@ function createApp() {
     "/v1/diagrams",
     createV1DiagramRoutes(
       {
-        create: new CreateDiagramUseCase(diagrams, workspaces, new InMemoryFolderRepository()),
+        create: new CreateDiagramUseCase(diagrams, workspaces, folders),
         get,
         image: new GetDiagramImageUseCase(get, new ExcalidrawBoardPainter()),
         list: new ListDiagramsUseCase(diagrams),
         update: new UpdateDiagramUseCase(diagrams, scenes),
+        move: new MoveDiagramUseCase(diagrams, folders, workspaces, new FakeRealtimeNotifier()),
+        waiting: new CountWaitingCommentsUseCase(comments),
         delete: new DeleteDiagramUseCase(
           diagrams,
           new InMemoryWorkspaceRepository(),
@@ -163,6 +195,125 @@ describe("/v1/health", () => {
     assert.equal(res.body.status, "ok");
     assert.ok(res.body.version);
     assert.equal(res.body.database, "ok");
+  });
+});
+
+describe("GET /v1/workspace", () => {
+  test("gives a panel each folder with its mark, its numbers and what waits", async () => {
+    const app = createApp();
+    const folder = await folders.create({
+      ownerId: userId,
+      workspaceId: WORKSPACE_ID,
+      name: "Control Rod",
+    });
+    await folders.create({ ownerId: userId, workspaceId: OTHER_WORKSPACE_ID, name: "Secret" });
+    const chosen = await folders.create({
+      ownerId: userId,
+      workspaceId: WORKSPACE_ID,
+      name: "Stockerly",
+    });
+    await folders.update(chosen.id, { color: "#fde047", letters: "ST", icon: "chart" });
+    const { body: inside } = await api(app)
+      .post("/v1/diagrams")
+      .send({ title: "Inside", folderId: folder.id });
+    await api(app).post("/v1/diagrams").send({ title: "Loose" });
+    await comments.createThread({
+      diagramId: inside.data.id,
+      elementId: "a",
+      authorId: "somebody-else",
+      body: "Why?",
+    });
+
+    const res = await api(app).get("/v1/workspace");
+
+    assert.equal(res.status, 200);
+    const { data } = res.body;
+    assert.equal(data.name, "Personal");
+    assert.equal(data.diagrams, 2);
+    assert.deepEqual(data.waiting, { person: 1, agent: 0 });
+    assert.deepEqual(
+      data.folders.map((f: { name: string }) => f.name),
+      ["Control Rod", "Stockerly"],
+    );
+    const [automatic, picked] = data.folders;
+    assert.equal(automatic.mark.letters, "CR");
+    assert.match(automatic.mark.color, /^#[0-9a-f]{6}$/);
+    assert.equal(automatic.mark.icon, null);
+    assert.equal(automatic.changedLast7Days, 1);
+    assert.equal(automatic.latest.title, "Inside");
+    assert.equal(automatic.latest.url, `${FRONTEND_URL}/board/${inside.data.id}`);
+    assert.deepEqual(picked.mark, {
+      color: "#fde047",
+      textColor: "#102633",
+      letters: "ST",
+      icon: "chart",
+    });
+    assert.equal(picked.latest, null);
+    assert.equal(data.unfiled.diagrams, 1);
+    assert.equal(data.unfiled.latest.title, "Loose");
+  });
+
+  test("refuses who is no longer in the workspace", async () => {
+    const app = createApp();
+    workspaces.members = [];
+
+    assert.equal((await api(app).get("/v1/workspace")).status, 403);
+  });
+});
+
+describe("a read-only key", () => {
+  test("reads, and changes nothing", async () => {
+    const app = createApp();
+    const { body } = await api(app).post("/v1/diagrams").send({ title: "Mine" });
+    const url = `/v1/diagrams/${body.data.id}`;
+    apiKeys.store[0].readOnly = true;
+
+    for (const read of ["/v1/diagrams", url, "/v1/workspace"]) {
+      assert.equal((await api(app).get(read)).status, 200, read);
+    }
+    for (const write of [
+      api(app).post("/v1/diagrams").send({ title: "Other" }),
+      api(app).patch(url).send({ title: "Other" }),
+      api(app).delete(url),
+    ]) {
+      const res = await write;
+      assert.equal(res.status, 403);
+      assert.equal(res.body.error, "This API key is read-only");
+    }
+    assert.deepEqual(
+      diagrams.store.map((d) => d.title),
+      ["Mine"],
+    );
+  });
+});
+
+describe("the folder of a diagram", () => {
+  test("changes with PATCH, and the list can show those in none", async () => {
+    const app = createApp();
+    const folder = await folders.create({ ownerId: userId, workspaceId: WORKSPACE_ID, name: "F" });
+    const other = await folders.create({
+      ownerId: userId,
+      workspaceId: OTHER_WORKSPACE_ID,
+      name: "O",
+    });
+    const { body } = await api(app).post("/v1/diagrams").send({ title: "Mine" });
+    const url = `/v1/diagrams/${body.data.id}`;
+    const loose = async () => (await api(app).get("/v1/diagrams?folderId=none")).body;
+    assert.equal((await loose()).total, 1);
+    assert.deepEqual((await loose()).data[0].waiting, { person: 0, agent: 0 });
+
+    const moved = await api(app).patch(url).send({ folderId: folder.id });
+    assert.equal(moved.status, 200);
+    assert.equal(moved.body.data.folderId, folder.id);
+    assert.equal((await loose()).total, 0);
+
+    const refused = await api(app).patch(url).send({ folderId: other.id, title: "Changed" });
+    assert.equal(refused.status, 403);
+    assert.equal(diagrams.store[0].title, "Mine");
+
+    const out = await api(app).patch(url).send({ folderId: null, title: "Out" });
+    assert.equal(out.body.data.folderId, null);
+    assert.equal(out.body.data.title, "Out");
   });
 });
 

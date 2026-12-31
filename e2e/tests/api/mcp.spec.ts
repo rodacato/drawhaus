@@ -4,11 +4,15 @@ import { personalWorkspaceId } from "../../fixtures/api";
 import { BoardPage } from "../../pages/board.page";
 import { API_URL } from "../../support/ports";
 
-async function mcpWithKey(api: APIRequestContext) {
+async function createKey(api: APIRequestContext, readOnly = false): Promise<string> {
   const key = await api.post("/api/api-keys", {
-    data: { name: "mcp", workspaceId: await personalWorkspaceId(api) },
+    data: { name: "mcp", workspaceId: await personalWorkspaceId(api), readOnly },
   });
-  const { plainKey } = (await key.json()) as { plainKey: string };
+  return ((await key.json()) as { plainKey: string }).plainKey;
+}
+
+async function mcpWithKey(api: APIRequestContext) {
+  const plainKey = await createKey(api);
   return async (name: string, args: object): Promise<string> => {
     const res = await api.post(`${API_URL}/mcp`, {
       headers: {
@@ -118,4 +122,37 @@ test("an edit of an agent keeps what the person has not saved yet", async ({ pag
   await board.waitForCanvas();
   await expect.poll(() => board.elementIds()).toEqual(expect.arrayContaining([own, "db"]));
   expect(await board.elementIds()).not.toContain("web");
+});
+
+test("an agent puts a board in a folder, and a panel with a read-only key shows it", async ({
+  request,
+}) => {
+  const name = `Control Rod ${Date.now()}`;
+  const workspaceId = await personalWorkspaceId(request);
+  await request.post("/api/folders", { data: { name, workspaceId } });
+  const call = await mcpWithKey(request);
+  const drawn = await call("draw", { title: "Loose", mermaid: "flowchart LR\n web --> api" });
+  const diagramId = /id: (\S+)/.exec(drawn)![1];
+  await request.post(`/api/diagrams/${diagramId}/comments`, {
+    data: { elementId: "api", body: "Should this be a queue?" },
+  });
+
+  await call("edit", { diagramId, folder: name });
+
+  expect(await call("find", {})).toContain(
+    `- Folder "${name}": 1 diagram · 1 changed in the last 7 days · 1 comment waits for an agent`,
+  );
+  const headers = {
+    Authorization: `Bearer ${await createKey(request, true)}`,
+    "X-Drawhaus-Client": "panel",
+  };
+  const panel = await request.get(`${API_URL}/v1/workspace`, { headers });
+  const { data } = (await panel.json()) as { data: { folders: { name: string }[] } };
+  expect(data.folders.find((folder) => folder.name === name)).toMatchObject({
+    diagrams: 1,
+    waiting: { person: 0, agent: 1 },
+    latest: { id: diagramId, title: "Loose" },
+  });
+  const refused = await request.delete(`${API_URL}/v1/diagrams/${diagramId}`, { headers });
+  expect(refused.status()).toBe(403);
 });

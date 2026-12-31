@@ -5,6 +5,7 @@ export type ApiKey = {
   name: string;
   keyPrefix: string;
   keyHash: string;
+  readOnly: boolean;
   expiresAt: Date | null;
   revokedAt: Date | null;
   lastUsedAt: Date | null;
