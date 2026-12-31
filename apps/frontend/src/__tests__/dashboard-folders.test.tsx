@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Dashboard } from "@/pages/Dashboard";
 import { authApi } from "@/api/auth";
@@ -134,6 +134,48 @@ describe("the marks of the folders", () => {
       letters: null,
       icon: "terminal",
     });
+  });
+
+  test("the dialog stays until the page has what was saved", async () => {
+    vi.spyOn(foldersApi, "update").mockImplementation((async (
+      _id: string,
+      changes: Partial<Folder>,
+    ) => {
+      mine = [folder(changes)];
+    }) as never);
+    renderWithProviders(<Dashboard />);
+    await openPersonal();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Cripta" }));
+    let reload = () => {};
+    vi.mocked(foldersApi.list).mockImplementationOnce(
+      (() =>
+        new Promise((resolve) => {
+          reload = () => resolve({ folders: mine });
+        })) as never,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Teal" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(await screen.findByRole("button", { name: "Saving..." })).toBeTruthy();
+
+    reload();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Edit Cripta" }));
+    expect(screen.getByRole("button", { name: "Teal" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("the letters wait for a keyboard that composes them", async () => {
+    renderWithProviders(<Dashboard />);
+    await openPersonal();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Cripta" }));
+    const letters = screen.getByLabelText<HTMLInputElement>(/Up to 3/);
+
+    fireEvent.compositionStart(letters);
+    fireEvent.input(letters, { target: { value: "ni" }, isComposing: true });
+    expect(letters.value).toBe("ni");
+    fireEvent.input(letters, { target: { value: "你-好" }, isComposing: true });
+    fireEvent.compositionEnd(letters);
+    expect(letters.value).toBe("你好");
   });
 
   test("when it cannot be saved, the dialog stays with what the person wrote", async () => {
