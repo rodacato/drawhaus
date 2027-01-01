@@ -53,7 +53,7 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
     const snapshot = this.store.find((s) => s.id === id);
     if (!snapshot) return null;
     snapshot.name = name;
-    if (snapshot.trigger === "restore") snapshot.trigger = "manual";
+    if (snapshot.trigger === "restore" && name !== null) snapshot.trigger = "manual";
     return snapshot;
   }
 
@@ -82,21 +82,17 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
   }
 
   async purgeAuto(diagramId: string, keepCount: number, keepDays: number): Promise<number> {
+    const isAutomatic = (s: DiagramSnapshot) =>
+      s.diagramId === diagramId && s.name === null && s.trigger !== "manual";
     const cutoff = Date.now() - keepDays * 24 * 60 * 60 * 1000;
     const autos = this.store
-      .filter((s) => s.diagramId === diagramId && s.name === null)
+      .filter(isAutomatic)
       .filter((s) => s.createdAt.getTime() < cutoff)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const keepIds = new Set(autos.slice(0, keepCount).map((s) => s.id));
     const before = this.store.length;
     this.store = this.store.filter(
-      (s) =>
-        !(
-          s.diagramId === diagramId &&
-          s.name === null &&
-          !keepIds.has(s.id) &&
-          s.createdAt.getTime() < cutoff
-        ),
+      (s) => !(isAutomatic(s) && !keepIds.has(s.id) && s.createdAt.getTime() < cutoff),
     );
     return before - this.store.length;
   }

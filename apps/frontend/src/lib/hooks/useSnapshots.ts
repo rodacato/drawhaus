@@ -72,7 +72,9 @@ export function useSnapshots(diagramId: string | null) {
     [diagramId],
   );
 
-  const isSavedByPerson = (s: SnapshotMeta) => s.name !== null || s.trigger === "manual";
+  // The backups of earlier versions got a name from the app.
+  const isSavedByPerson = (s: SnapshotMeta) =>
+    s.trigger === "manual" || (s.name !== null && s.trigger !== "restore");
   const saved = snapshots.filter(isSavedByPerson);
   const auto = snapshots.filter((s) => !isSavedByPerson(s));
 

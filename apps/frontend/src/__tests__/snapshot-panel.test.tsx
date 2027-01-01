@@ -74,6 +74,21 @@ describe("SnapshotPanel", () => {
     }
   });
 
+  test("leaving the name of a version empty changes nothing", async () => {
+    vi.spyOn(snapshotsApi, "list").mockResolvedValue({
+      snapshots: [makeMeta({ name: null, trigger: "restore" })],
+    });
+    const rename = vi.spyOn(snapshotsApi, "rename");
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Version actions" }));
+    await userEvent.click(screen.getByRole("button", { name: "Name this version" }));
+    await userEvent.click(screen.getByText("Automatic Versions"));
+
+    expect(screen.getByText("Before a restore")).toBeTruthy();
+    expect(rename).not.toHaveBeenCalled();
+  });
+
   test("a failed version creation says so", async () => {
     vi.spyOn(snapshotsApi, "list").mockResolvedValue({ snapshots: [] });
     vi.spyOn(snapshotsApi, "create").mockRejectedValue(new Error("nope"));
