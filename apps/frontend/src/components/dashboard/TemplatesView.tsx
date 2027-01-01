@@ -1,3 +1,4 @@
+import { useReturnState } from "@/lib/hooks/useReturnState";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { templatesApi, type TemplateDTO } from "@/api/templates";
@@ -21,6 +22,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export function TemplatesView({ workspaceId, onStatusMessage }: TemplatesViewProps) {
   const navigate = useNavigate();
+  const returnState = useReturnState();
   const [templates, setTemplates] = useState<TemplateDTO[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +63,7 @@ export function TemplatesView({ workspaceId, onStatusMessage }: TemplatesViewPro
         workspaceId: workspaceId ?? undefined,
       });
       const diagram = res.diagram ?? res;
-      navigate(`/board/${diagram.id}`);
+      navigate(`/board/${diagram.id}`, { state: returnState });
     } catch (err) {
       onStatusMessage(explainFailure(err, "Could not create diagram from template."), "error");
     }

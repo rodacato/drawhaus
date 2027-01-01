@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { Dashboard } from "@/pages/Dashboard";
 import { authApi } from "@/api/auth";
@@ -46,7 +47,7 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe("Dashboard workspaces", () => {
-  test("after leaving the active workspace, the personal one takes its place", async () => {
+  test("after leaving the active workspace, the dashboard goes to Recent", async () => {
     const me = { userId: "me", role: "editor", userName: "Me", userEmail: "me@x.y", addedAt: "" };
     vi.spyOn(workspacesApi, "get").mockResolvedValue({
       workspace: team,
@@ -56,7 +57,7 @@ describe("Dashboard workspaces", () => {
     vi.spyOn(workspacesApi, "removeMember").mockImplementation((async () => {
       mine = [personal];
     }) as never);
-    renderWithProviders(<Dashboard />, { route: "/?folderId=f-of-team" });
+    renderWithProviders(<Dashboard />, { route: "/?workspace=t" });
 
     await userEvent.click(await screen.findByTitle("Workspace settings"));
     await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
@@ -65,13 +66,76 @@ describe("Dashboard workspaces", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
 
     await waitFor(() => expect(inSidebar("Team")).toBeNull());
-    await waitFor(() => expect(heading()).toBe("Personal"));
+    await waitFor(() => expect(heading()).toBe("Recent"));
     expect(screen.queryByText("Workspace Settings")).toBeNull();
-    await waitFor(() =>
-      expect(vi.mocked(diagramsApi.list).mock.lastCall).toEqual([{ workspaceId: "p" }]),
-    );
+    await waitFor(() => expect(vi.mocked(diagramsApi.list).mock.lastCall).toEqual([{}]));
     expect(localStorage.getItem("drawhaus_workspace")).toBe("p");
     expect(screen.queryByText("Could not load dashboard data.")).toBeNull();
+  });
+
+  describe("when the active workspace is gone", () => {
+    let answer: () => void;
+
+    async function leaveTeam(route: string) {
+      const me = { userId: "me", role: "editor", userName: "Me", userEmail: "me@x.y", addedAt: "" };
+      vi.spyOn(workspacesApi, "get").mockResolvedValue({
+        workspace: team,
+        role: "editor",
+        members: [me],
+      } as never);
+      vi.spyOn(workspacesApi, "removeMember").mockResolvedValue(undefined as never);
+      vi.spyOn(diagramsApi, "search").mockResolvedValue({ diagrams: [] } as never);
+      vi.mocked(diagramsApi.list).mockResolvedValue({
+        diagrams: [{ id: "d1", title: "Mine", workspaceId: "p", folderId: null, thumbnail: null }],
+      } as never);
+      renderWithProviders(
+        <Routes>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/board/:id" element={<p>The board</p>} />
+        </Routes>,
+        { route },
+      );
+      await userEvent.click(await screen.findByTitle("Workspace settings"));
+      await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
+      vi.mocked(workspacesApi.list).mockReturnValue(
+        new Promise((resolve) => {
+          answer = () => resolve({ workspaces: [personal] });
+        }),
+      );
+      const confirmation = await screen.findByText("Leave Workspace");
+      const dialog = confirmation.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')!;
+      await userEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
+      await waitFor(() => expect(answer).toBeTruthy());
+    }
+
+    test.each(["workspace=t", "folderId=f"])("a search on screen stays, from %s", async (from) => {
+      await leaveTeam(`/dashboard?${from}&q=fi`);
+      answer();
+
+      await waitFor(() => expect(inSidebar("Team")).toBeNull());
+      await waitFor(() => expect(heading()).toBe('Search: "fi"'));
+      expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("fi");
+    });
+
+    test.each(["workspace=t", "folderId=f"])(
+      "a board opened meanwhile stays, from %s",
+      async (from) => {
+        await leaveTeam(`/dashboard?${from}`);
+        await userEvent.click(screen.getByRole("link", { name: "Mine" }));
+        await act(async () => answer());
+
+        expect(screen.getByText("The board")).toBeTruthy();
+      },
+    );
+
+    test.each(["workspace=t", "folderId=f"])("another view stays, from %s", async (from) => {
+      await leaveTeam(`/dashboard?${from}`);
+      await userEvent.click(inSidebar("Starred")!);
+      answer();
+
+      await waitFor(() => expect(inSidebar("Team")).toBeNull());
+      await waitFor(() => expect(heading()).toBe("Starred"));
+    });
   });
 
   test("offers a new workspace whatever number there is, and shows why it was refused", async () => {

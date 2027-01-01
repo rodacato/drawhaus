@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { Folder } from "@/api/folders";
 import { useInlineRename } from "@/lib/hooks/useInlineRename";
+import { useReturnState } from "@/lib/hooks/useReturnState";
 import { FolderMark } from "./FolderMark";
 import type { Diagram } from "./shared/DiagramTypes";
 import { TagBadges } from "./shared/TagBadges";
@@ -27,6 +28,7 @@ export function DiagramListRow({
   onDuplicate,
   onDelete,
 }: DiagramListRowProps) {
+  const returnState = useReturnState();
   const {
     renaming,
     renameValue,
@@ -42,6 +44,7 @@ export function DiagramListRow({
       {/* The title is the same link, and has a name. */}
       <Link
         to={`/board/${diagram.id}`}
+        state={returnState}
         aria-hidden="true"
         tabIndex={-1}
         className="block h-12 w-16 shrink-0 overflow-hidden rounded-md border border-border bg-surface"
@@ -69,6 +72,7 @@ export function DiagramListRow({
         ) : (
           <Link
             to={`/board/${diagram.id}`}
+            state={returnState}
             className="block truncate text-sm font-medium text-text-primary hover:text-primary"
           >
             {diagram.title || "Untitled"}

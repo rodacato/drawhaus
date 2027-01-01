@@ -108,7 +108,7 @@ test("a change of view right after sending a search still empties the field", as
   await Promise.resolve();
   screen.getByText("Starred", { selector: "nav span" }).click();
   await settle();
-  expect(window.location.search).toBe("");
+  expect(window.location.search).toBe("?view=starred");
   expect(field().value).toBe("");
 });
 

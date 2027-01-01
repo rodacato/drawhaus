@@ -503,10 +503,10 @@ describe("useDiagramActions", () => {
         { id: "d1", title: "X", workspaceId: "ws-1", folderId: "f1", thumbnail: null },
       ];
       const { result, toast } = setup({ diagrams });
-      const setSearchParams = vi.fn();
+      const onLeaveFolder = vi.fn();
 
       await act(async () => {
-        await result.current.deleteFolder("f1", setSearchParams);
+        await result.current.deleteFolder("f1", onLeaveFolder);
       });
 
       expect(deleteSpy).not.toHaveBeenCalled();
@@ -516,16 +516,16 @@ describe("useDiagramActions", () => {
       );
     });
 
-    test("deleteFolder: happy path clears active folder param, toasts and reloads", async () => {
+    test("deleteFolder: happy path leaves the folder when it is open, toasts and reloads", async () => {
       vi.spyOn(foldersApi, "delete").mockResolvedValue({} as never);
       const { result, toast, loadData } = setup({ folderId: "f1" });
-      const setSearchParams = vi.fn();
+      const onLeaveFolder = vi.fn();
 
       await act(async () => {
-        await result.current.deleteFolder("f1", setSearchParams);
+        await result.current.deleteFolder("f1", onLeaveFolder);
       });
 
-      expect(setSearchParams).toHaveBeenCalledWith({});
+      expect(onLeaveFolder).toHaveBeenCalledTimes(1);
       expect(toast).toHaveBeenCalledWith("Folder deleted");
       expect(loadData).toHaveBeenCalled();
     });

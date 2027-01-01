@@ -99,7 +99,7 @@ test.describe("Folders", () => {
     await dialog.getByRole("button", { name: "Save Changes" }).click();
     await expect(dialog).toBeHidden();
 
-    await page.reload();
+    await page.goto("/dashboard");
     await expect(page.getByRole("article").filter({ hasText: "Marked Diagram" })).toContainText(
       "Marked Folder",
     );

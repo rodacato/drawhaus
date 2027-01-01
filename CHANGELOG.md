@@ -33,6 +33,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **What an agent adds goes where its arrows cross nothing, when there is such a place.** `edit` over MCP only looked at the first arrow of a new box, so another one could go through a box that the agent cannot move. The line of a sticky note also keeps away from other arrows.
 - **Settings has a link back to your diagrams.** Only the logo led there, and nothing said so.
 - **A screen reader says the name of each board in the list view,** and of the buttons that close a dialog. In the list, a click on the title opens the board; the pencil renames it.
+- **Leaving a board takes you back to where you opened it.** The editor has a button that returns to the search, the workspace or the list that you came from, and the logo still goes to Recent. The Back button and a reload of the dashboard also keep the view, and not only Recent. Ending a search goes back to the view where it started.
 - **An embed copied from the editor does not expire.** It could use a share link with an end date, and then the board disappeared from the page where you pasted it. An embed that you already pasted keeps the link it has.
 
 ---

@@ -1,10 +1,11 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { ui } from "@/lib/ui";
 import type { ExcalidrawApi, PresenceUserWithSelf } from "@/lib/types";
 import { SidebarButton } from "./board-sidebar/SidebarButton";
 import {
+  BackIcon,
   ExportIcon,
   CommentIcon,
   ShareIcon,
@@ -22,6 +23,7 @@ import { SaveTemplatePanel } from "./board-sidebar/SaveTemplatePanel";
 import { CodeImportPanel } from "./board-sidebar/CodeImportPanel";
 import { SnapshotPanel } from "./board-sidebar/SnapshotPanel";
 import { within } from "@/lib/within";
+import { returnPlace } from "@/lib/dashboard-url";
 import { useSignOut } from "@/lib/hooks/useSignOut";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import type { Socket } from "socket.io-client";
@@ -108,18 +110,19 @@ export function BoardSidebar({
   raisedHands,
 }: BoardSidebarProps) {
   const navigate = useNavigate();
+  const back = returnPlace(useLocation().state, workspaceId);
   const signOut = useSignOut();
-  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
-  async function handleLeave() {
+  async function handleLeave(to: string) {
     setLeaving(true);
     try {
       await within(onBeforeLeave(), false);
     } catch {
       /* best effort */
     }
-    navigate("/dashboard");
+    navigate(to);
   }
 
   async function handleLogout() {
@@ -135,9 +138,10 @@ export function BoardSidebar({
 
   const drawerWidth = activePanel ? (PANEL_WIDTH[activePanel] ?? 300) : 300;
 
-  function handleLogoClick() {
-    if (saveState === "idle" || saveState === "saved") handleLeave();
-    else setLeaveOpen(true);
+  function leaveFor(to: string) {
+    if (leaving) return;
+    if (saveState === "idle" || saveState === "saved") handleLeave(to);
+    else setLeaveTo(to);
   }
 
   return (
@@ -147,7 +151,7 @@ export function BoardSidebar({
         {/* Logo — home nav */}
         <button
           type="button"
-          onClick={handleLogoClick}
+          onClick={() => leaveFor("/dashboard")}
           title="Go to Dashboard"
           className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-selection"
         >
@@ -156,6 +160,9 @@ export function BoardSidebar({
 
         <div className="mx-3 mb-3 h-px w-6 bg-border" />
 
+        {back && (
+          <SidebarButton icon={<BackIcon />} label={back.label} onClick={() => leaveFor(back.to)} />
+        )}
         <SidebarButton
           icon={<SearchIcon />}
           label="Search actions (Ctrl+/)"
@@ -262,7 +269,7 @@ export function BoardSidebar({
         {activePanel === "settings" && (
           <SettingsPanel
             userEmail={userEmail}
-            onDashboardClick={() => setLeaveOpen(true)}
+            onDashboardClick={() => setLeaveTo("/dashboard")}
             onLogout={handleLogout}
             canvasPrefs={canvasPrefs}
             onCanvasPrefsChange={onCanvasPrefsChange}
@@ -286,10 +293,10 @@ export function BoardSidebar({
         )}
       </SidebarDrawer>
 
-      {leaveOpen && (
+      {leaveTo && (
         <Dialog
           label="Leave Diagram"
-          onClose={() => setLeaveOpen(false)}
+          onClose={() => setLeaveTo(null)}
           dismissible={!leaving}
           className={`${ui.card} max-w-sm space-y-4 shadow-2xl`}
         >
@@ -299,7 +306,7 @@ export function BoardSidebar({
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setLeaveOpen(false)}
+                onClick={() => setLeaveTo(null)}
                 disabled={leaving}
                 className={`${ui.btn} ${ui.btnSecondary}`}
               >
@@ -309,7 +316,7 @@ export function BoardSidebar({
                 type="button"
                 disabled={leaving}
                 className={`${ui.btn} ${ui.btnPrimary}`}
-                onClick={handleLeave}
+                onClick={() => handleLeave(leaveTo)}
               >
                 {leaving ? "Saving..." : "Leave"}
               </button>
