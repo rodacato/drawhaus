@@ -1,6 +1,6 @@
 import { ui } from "@/lib/ui";
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import type { Folder } from "@/api/folders";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/components/Toast";
@@ -28,11 +28,14 @@ import { useTagActions } from "@/lib/hooks/useTagActions";
 export function Dashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigationType = useNavigationType();
   const { user } = useAuth();
   const signOut = useSignOut();
   const toast = useToast();
   const confirm = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [viewMode, setViewMode] = useState<"grid" | "list">(
     () => (localStorage.getItem("drawhaus_view") as "grid" | "list") ?? "grid",
@@ -82,6 +85,16 @@ export function Dashboard() {
     else setSidebarView("folder");
   }, [folderIdParam, searchQuery]);
 
+  // Every navigation counts, so that a text that was never sent does not follow to another view.
+  // One that the field starts is left out: it commits late, over what the person typed meanwhile.
+  // Back and Forward bring its mark again, but not from the field.
+  const requestedQuery = useRef(searchQuery);
+  useEffect(() => {
+    requestedQuery.current = searchQuery;
+    const isFromField = navigationType !== "POP" && location.state?.isFromSearchField;
+    if (!isFromField) setSidebarSearch(searchQuery);
+  }, [location, navigationType, searchQuery]);
+
   useEffect(() => {
     localStorage.setItem("drawhaus_view", viewMode);
   }, [viewMode]);
@@ -102,8 +115,22 @@ export function Dashboard() {
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    if (sidebarSearch.trim()) setSearchParams({ q: sidebarSearch.trim() });
-    else setSearchParams({});
+    searchFromField(sidebarSearch.trim());
+  }
+
+  function searchFromField(query: string) {
+    requestedQuery.current = query;
+    setSearchParams(query ? { q: query } : {}, { state: { isFromSearchField: true } });
+  }
+
+  function changeSearch(text: string) {
+    setSidebarSearch(text);
+    if (!text && requestedQuery.current) searchFromField("");
+  }
+
+  function clearSearch() {
+    changeSearch("");
+    searchInputRef.current?.focus();
   }
 
   // ── Combined diagram action props ──
@@ -190,11 +217,12 @@ export function Dashboard() {
                 </svg>
               </span>
               <input
+                ref={searchInputRef}
                 className="w-full rounded-xl border border-border bg-surface py-2.5 pl-11 pr-4 text-sm text-text-primary outline-none transition placeholder:text-text-muted focus:ring-2 focus:ring-primary/20"
                 type="search"
                 placeholder="Search titles and the text on your boards..."
                 value={sidebarSearch}
-                onChange={(e) => setSidebarSearch(e.target.value)}
+                onChange={(e) => changeSearch(e.target.value)}
               />
             </div>
           </form>
@@ -268,6 +296,7 @@ export function Dashboard() {
                   allTags={data.allTags}
                   viewMode={viewMode}
                   emptyMessage={emptyMessage}
+                  onClearSearch={searchQuery ? clearSearch : undefined}
                   everyFolder={data.everyFolder}
                   workspaces={data.workspaces}
                   activeWorkspaceId={data.activeWorkspaceId}
