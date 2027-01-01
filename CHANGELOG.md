@@ -23,6 +23,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 
 ### Fixed
 
+- **A search never shows the boards of the one before.** While the results load, the dashboard says so instead of leaving the old boards under the new search. The search field empties when you go to another view, and a search without results has a button to clear it.
 - **Recent puts first what you drew on last.** Drawing on a board did not change its date, only a rename or a change through the API did, so it could stay down in the list.
 - **A longer text from an agent makes its box larger.** `edit` over MCP made the letters smaller even with free room around the box, and they stayed small after a shorter text. Now they get smaller only when the box cannot grow, and a shorter text gets its size back.
 - **"Hard to read" tells an agent about letters that are too small,** and no longer about arrows that pass the title of the group that they enter, which it could not fix.

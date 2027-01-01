@@ -15,6 +15,7 @@ type GeneralViewProps = DiagramActions & {
   allTags: Tag[];
   viewMode: "grid" | "list";
   emptyMessage: string;
+  onClearSearch?: () => void;
   everyFolder?: MarkedFolder[] | null;
   workspaces?: WorkspaceOption[];
   activeWorkspaceId?: string | null;
@@ -26,13 +27,27 @@ export function GeneralView({
   allTags,
   viewMode,
   emptyMessage,
+  onClearSearch,
   everyFolder,
   workspaces,
   activeWorkspaceId,
   ...actions
 }: GeneralViewProps) {
   if (diagrams.length === 0) {
-    return <div className={ui.empty}>{emptyMessage}</div>;
+    return (
+      <div className={ui.empty}>
+        <p>{emptyMessage}</p>
+        {onClearSearch && (
+          <button
+            type="button"
+            onClick={onClearSearch}
+            className={`${ui.btn} ${ui.btnSecondary} mt-4`}
+          >
+            Clear search
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (

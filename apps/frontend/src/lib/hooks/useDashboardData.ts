@@ -85,8 +85,8 @@ export function useDashboardData({
 
   const newestRequest = useRef(0);
   const loadedView = useRef("");
-  // The boards of another workspace never show under the heading of this one, also while it loads.
-  const scope = isGlobalView || searchQuery ? "everywhere" : activeWorkspaceId;
+  // Boards of another workspace or search never show under the heading of this one, also while it loads.
+  const scope = computeScope({ searchQuery, isGlobalView, activeWorkspaceId });
   const [shownScope, setShownScope] = useState<string | null>(null);
 
   const loadView = useCallback(async () => {
@@ -166,6 +166,8 @@ export function useDashboardData({
   const isTrash = sidebarView === "trash" && !searchQuery;
   const isWorkspaceView = sidebarView === "all" && !searchQuery;
 
+  const isSwitching = scope !== null && shownScope !== scope;
+
   const displayDiagrams = (() => {
     if (isRecent) return sortByUpdated(diagrams).slice(0, 10);
     if (isStarred) return filterStarred(diagrams);
@@ -190,7 +192,7 @@ export function useDashboardData({
     isTrash,
     isWorkspaceView,
     activeWorkspace,
-    resultCount: displayDiagrams.length,
+    resultCount: isSwitching ? null : displayDiagrams.length,
   });
 
   return {
@@ -207,7 +209,7 @@ export function useDashboardData({
     activeWorkspaceId,
     setActiveWorkspaceId,
     loading,
-    isSwitching: scope !== null && shownScope !== scope,
+    isSwitching,
     loadData,
     displayDiagrams,
     activeWorkspace,
@@ -219,6 +221,19 @@ export function useDashboardData({
     isTrash,
     isWorkspaceView,
   };
+}
+
+function computeScope({
+  searchQuery,
+  isGlobalView,
+  activeWorkspaceId,
+}: {
+  searchQuery: string;
+  isGlobalView: boolean;
+  activeWorkspaceId: string | null;
+}): string | null {
+  if (searchQuery) return `search:${searchQuery}`;
+  return isGlobalView ? "everywhere" : activeWorkspaceId;
 }
 
 interface HeadingParams {
@@ -249,7 +264,8 @@ function computeHeading({
 
 interface SubtitleParams extends HeadingParams {
   isWorkspaceView: boolean;
-  resultCount: number;
+  /** Null until the results arrive. */
+  resultCount: number | null;
 }
 
 function computeSubtitle({
@@ -263,6 +279,7 @@ function computeSubtitle({
   resultCount,
 }: SubtitleParams): string {
   if (searchQuery) {
+    if (resultCount === null) return "Searching...";
     const plural = resultCount !== 1 ? "s" : "";
     return `${resultCount} result${plural}`;
   }

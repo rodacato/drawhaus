@@ -440,6 +440,28 @@ describe("useDashboardData", () => {
       expect(toast).not.toHaveBeenCalled();
     });
 
+    test.each([
+      ["Recent", ""],
+      ["another search", "first"],
+    ])("hides the boards of %s until the results of the search arrive", async (_, before) => {
+      const { promise, load } = slow();
+      vi.spyOn(diagramsApi, "list").mockResolvedValue(board("old") as never);
+      vi.spyOn(diagramsApi, "search").mockImplementation(((query: string) =>
+        query === "new" ? promise : Promise.resolve(board("old"))) as never);
+      const { result, rerender } = mount("recent", before);
+      await waitFor(() => expect(result.current.isSwitching).toBe(false));
+
+      rerender({ sidebarView: "recent", searchQuery: "new" });
+      expect(result.current.isSwitching).toBe(true);
+      expect(result.current.subtitle).toBe("Searching...");
+
+      load.resolve(board("found"));
+      await flush();
+      expect(result.current.isSwitching).toBe(false);
+      expect(result.current.subtitle).toBe("1 result");
+      expect(result.current.diagrams.map((d) => d.id)).toEqual(["found"]);
+    });
+
     test("an action that started in another view reloads the one on screen", async () => {
       vi.spyOn(diagramsApi, "list").mockImplementation((async (params: { workspaceId: string }) =>
         board(params.workspaceId)) as never);
