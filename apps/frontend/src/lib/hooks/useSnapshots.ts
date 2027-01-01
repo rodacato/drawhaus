@@ -72,12 +72,13 @@ export function useSnapshots(diagramId: string | null) {
     [diagramId],
   );
 
-  const named = snapshots.filter((s) => s.name !== null);
-  const auto = snapshots.filter((s) => s.name === null);
+  const isSavedByPerson = (s: SnapshotMeta) => s.name !== null || s.trigger === "manual";
+  const saved = snapshots.filter(isSavedByPerson);
+  const auto = snapshots.filter((s) => !isSavedByPerson(s));
 
   return {
     snapshots,
-    named,
+    saved,
     auto,
     loading,
     loadError,

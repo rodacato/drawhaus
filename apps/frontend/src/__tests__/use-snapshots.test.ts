@@ -66,15 +66,18 @@ describe("useSnapshots", () => {
     expect(result.current.snapshots).toHaveLength(1);
   });
 
-  test("splits snapshots into named and auto buckets", async () => {
+  test("tells what a person saved from what was saved on its own", async () => {
     const { result } = await renderLoaded("d1", [
       makeMeta({ id: "a", name: "release" }),
-      makeMeta({ id: "b", name: null }),
-      makeMeta({ id: "c", name: "milestone" }),
+      makeMeta({ id: "b", name: null, trigger: "interval" }),
+      makeMeta({ id: "c", name: "milestone", trigger: "interval" }),
+      makeMeta({ id: "d", name: null, trigger: "manual" }),
+      makeMeta({ id: "e", name: null, trigger: "agent" }),
+      makeMeta({ id: "f", name: null, trigger: "restore" }),
     ]);
 
-    expect(result.current.named.map((s) => s.id)).toEqual(["a", "c"]);
-    expect(result.current.auto.map((s) => s.id)).toEqual(["b"]);
+    expect(result.current.saved.map((s) => s.id)).toEqual(["a", "c", "d"]);
+    expect(result.current.auto.map((s) => s.id)).toEqual(["b", "e", "f"]);
   });
 
   test("createSnapshot creates then refreshes", async () => {

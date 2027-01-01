@@ -4,7 +4,13 @@ export const TRIGGER_LABELS: Record<string, string> = {
   interval: "Auto-save",
   manual: "Manual",
   restore: "Before a restore",
+  agent: "Before an agent's change",
 };
+
+/** With seconds: an agent can change a board more than once in a minute. */
+export function exactTime(dateStr: string): string {
+  return new Date(dateStr).toLocaleString();
+}
 
 export function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();

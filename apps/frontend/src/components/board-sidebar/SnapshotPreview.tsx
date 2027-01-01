@@ -6,7 +6,7 @@ import { saveFilesOf, type Files } from "@/lib/board-files";
 import { ui } from "@/lib/ui";
 import { diagramsApi } from "@/api/diagrams";
 import type { SnapshotFull } from "@/api/snapshots";
-import { TRIGGER_LABELS, timeAgo, SessionBadge } from "./snapshot-helpers";
+import { TRIGGER_LABELS, exactTime, timeAgo, SessionBadge } from "./snapshot-helpers";
 
 type NewDiagram = { title: string; elements: unknown[] };
 
@@ -117,7 +117,7 @@ export function SnapshotPreview({
       <div className="flex items-center gap-2 text-xs text-text-muted">
         <span>{snapshot.createdByName ?? "System"}</span>
         <span>·</span>
-        <span>{new Date(snapshot.createdAt).toLocaleString()}</span>
+        <span>{exactTime(snapshot.createdAt)}</span>
         {snapshot.activeUsers > 1 && (
           <>
             <span>·</span>

@@ -64,6 +64,30 @@ describe("migrations", () => {
     assert.equal((await snapshots.findById(backup.id))?.name, "Pre-restore backup");
   });
 
+  it("tell what an agent replaced from what a person saved", async () => {
+    const snapshots = new PgSnapshotRepository();
+    const { id: diagramId } = await new PgDiagramRepository().create({
+      title: "D",
+      ownerId: await createUser(),
+    });
+    const old = { diagramId, createdBy: null, elements: [], appState: {} };
+    const triggerAfter = async (data: Partial<Parameters<typeof snapshots.create>[0]>) => {
+      const { id } = await snapshots.create({ ...old, trigger: "manual", ...data });
+      return async () => (await snapshots.findById(id))?.trigger;
+    };
+    const replaced = await triggerAfter({});
+    const byHand = await triggerAfter({ contentHash: "by hand" });
+    const named = await triggerAfter({ name: "Release" });
+    const restored = await triggerAfter({ trigger: "restore" });
+
+    await rerunFromStars();
+
+    assert.equal(await replaced(), "agent");
+    assert.equal(await byHand(), "manual");
+    assert.equal(await named(), "manual");
+    assert.equal(await restored(), "restore");
+  });
+
   it("give each star that everybody shared to the owner of the diagram", async () => {
     const owner = await createUser();
     const viewer = await createUser();

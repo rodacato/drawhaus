@@ -143,7 +143,7 @@ async function snapshotContent(client: PoolClient, diagramId: string, userId: st
   await lockElements(client, diagramId);
   await client.query(
     `INSERT INTO diagram_snapshots (diagram_id, created_by, trigger, elements, app_state)
-     SELECT d.id, $2, 'manual', COALESCE(s.elements, d.elements), COALESCE(s.app_state, d.app_state)
+     SELECT d.id, $2, 'agent', COALESCE(s.elements, d.elements), COALESCE(s.app_state, d.app_state)
      FROM diagrams d
      LEFT JOIN LATERAL (
        SELECT elements, app_state FROM scenes WHERE diagram_id = d.id

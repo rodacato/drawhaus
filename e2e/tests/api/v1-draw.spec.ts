@@ -43,5 +43,5 @@ test("an agent draws a graph and redraws it on a board that is open", async ({ p
     .poll(() => board.elementIds())
     .toEqual(expect.arrayContaining(["web", "api", "db", "web->api", "api->db"]));
   await page.getByTitle("Version History").click();
-  await expect(page.getByText("Manual", { exact: true })).toBeVisible();
+  await expect(page.getByText("Before an agent's change", { exact: true })).toBeVisible();
 });

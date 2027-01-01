@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SnapshotMeta } from "@/api/snapshots";
-import { TRIGGER_LABELS, timeAgo, SessionBadge } from "./snapshot-helpers";
+import { TRIGGER_LABELS, exactTime, timeAgo, SessionBadge } from "./snapshot-helpers";
 
 export function SnapshotItem({
   snapshot,
@@ -75,7 +75,9 @@ export function SnapshotItem({
         <div className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted">
           <span>{authorLabel}</span>
           <span>·</span>
-          <span>{timeAgo(snapshot.createdAt)}</span>
+          <time dateTime={snapshot.createdAt} title={timeAgo(snapshot.createdAt)}>
+            {exactTime(snapshot.createdAt)}
+          </time>
           <SessionBadge activeUsers={snapshot.activeUsers} />
         </div>
       </div>

@@ -62,6 +62,10 @@ describe("PgDiagramRepository.update (ADR-025)", () => {
       [[element("second")], [element("from-row")]],
     );
     assert.deepEqual(contents[1]?.appState, { viewBackgroundColor: "#fafafa" });
+    assert.deepEqual(
+      kept.map(({ trigger }) => trigger),
+      ["agent", "agent"],
+    );
   });
 
   it("gives an edit what is on the board, and undoes everything when it fails", async () => {

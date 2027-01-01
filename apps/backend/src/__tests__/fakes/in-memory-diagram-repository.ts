@@ -153,7 +153,7 @@ export class InMemoryDiagramRepository implements DiagramRepository {
         await this.snapshots.create({
           diagramId: id,
           createdBy: snapshotBy,
-          trigger: "manual",
+          trigger: "agent",
           elements: previous.elements,
           appState: previous.appState,
         });
