@@ -96,6 +96,7 @@ export function SnapshotPreview({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close"
           className="rounded p-1 text-text-muted hover:bg-surface hover:text-text-primary"
         >
           <svg

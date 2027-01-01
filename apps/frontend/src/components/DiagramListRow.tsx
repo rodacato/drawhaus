@@ -39,8 +39,11 @@ export function DiagramListRow({
 
   return (
     <div className="group flex items-center gap-4 px-4 py-3 transition hover:bg-surface-raised">
+      {/* The title is the same link, and has a name. */}
       <Link
         to={`/board/${diagram.id}`}
+        aria-hidden="true"
+        tabIndex={-1}
         className="block h-12 w-16 shrink-0 overflow-hidden rounded-md border border-border bg-surface"
       >
         {diagram.thumbnail ? (
@@ -64,13 +67,12 @@ export function DiagramListRow({
             />
           </form>
         ) : (
-          <p
-            className="cursor-text truncate text-sm font-medium text-text-primary"
-            onDoubleClick={startRenaming}
-            title="Double-click to rename"
+          <Link
+            to={`/board/${diagram.id}`}
+            className="block truncate text-sm font-medium text-text-primary hover:text-primary"
           >
             {diagram.title || "Untitled"}
-          </p>
+          </Link>
         )}
         <div className="flex items-center gap-2">
           {folder && <FolderMark folder={folder} size="card" />}

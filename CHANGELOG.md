@@ -32,6 +32,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **"Hard to read" tells an agent when the text of an arrow is over a box, another arrow or its text.** Before, it only showed in the picture of the board.
 - **What an agent adds goes where its arrows cross nothing, when there is such a place.** `edit` over MCP only looked at the first arrow of a new box, so another one could go through a box that the agent cannot move. The line of a sticky note also keeps away from other arrows.
 - **Settings has a link back to your diagrams.** Only the logo led there, and nothing said so.
+- **A screen reader says the name of each board in the list view,** and of the buttons that close a dialog. In the list, a click on the title opens the board; the pencil renames it.
 - **An embed copied from the editor does not expire.** It could use a share link with an end date, and then the board disappeared from the page where you pasted it. An embed that you already pasted keeps the link it has.
 
 ---
