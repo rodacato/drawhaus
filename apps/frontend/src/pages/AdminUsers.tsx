@@ -48,6 +48,7 @@ function InviteUserModal({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close"
           className="rounded-lg p-1 text-text-muted hover:text-text-primary transition-colors"
         >
           <svg

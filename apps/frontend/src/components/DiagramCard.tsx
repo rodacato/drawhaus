@@ -120,15 +120,15 @@ export function DiagramCard({
 
   return (
     <article className="group relative overflow-hidden rounded-xl border border-border bg-surface-raised transition-all hover:shadow-xl hover:border-primary/30">
-      <Link to={`/board/${diagram.id}`} className="block overflow-hidden">
+      <Link
+        to={`/board/${diagram.id}`}
+        aria-label={diagram.title || "Untitled"}
+        className="block overflow-hidden"
+      >
         <div className="aspect-video relative bg-surface overflow-hidden">
           <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-40 transition-opacity group-hover:opacity-60" />
           {diagram.thumbnail ? (
-            <img
-              src={diagram.thumbnail}
-              alt={diagram.title || "Untitled"}
-              className="h-full w-full object-contain"
-            />
+            <img src={diagram.thumbnail} alt="" className="h-full w-full object-contain" />
           ) : (
             <div className="absolute inset-4 flex items-center justify-center rounded-lg border-2 border-dashed border-border">
               <svg

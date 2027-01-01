@@ -323,6 +323,7 @@ export function TemplatePicker({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="rounded-lg p-2 text-text-muted transition hover:bg-surface hover:text-text-primary"
           >
             <svg

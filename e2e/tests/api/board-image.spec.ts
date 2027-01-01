@@ -25,7 +25,7 @@ test("a diagram drawn through the API has a thumbnail before anybody opens it", 
 
   await expect(async () => {
     await page.goto("/dashboard");
-    const card = page.locator("img[src^='data:image/png']").and(page.getByAltText(title));
+    const card = page.getByRole("link", { name: title }).locator("img[src^='data:image/png']");
     await expect(card).toBeVisible({ timeout: 2_000 });
   }).toPass();
 });
