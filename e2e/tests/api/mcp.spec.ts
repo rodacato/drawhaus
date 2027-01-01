@@ -4,15 +4,7 @@ import { personalWorkspaceId } from "../../fixtures/api";
 import { BoardPage } from "../../pages/board.page";
 import { API_URL } from "../../support/ports";
 
-async function createKey(api: APIRequestContext, readOnly = false): Promise<string> {
-  const key = await api.post("/api/api-keys", {
-    data: { name: "mcp", workspaceId: await personalWorkspaceId(api), readOnly },
-  });
-  return ((await key.json()) as { plainKey: string }).plainKey;
-}
-
-async function mcpWithKey(api: APIRequestContext) {
-  const plainKey = await createKey(api);
+function mcpWithKey(api: APIRequestContext, plainKey: string) {
   return async (name: string, args: object): Promise<string> => {
     const res = await api.post(`${API_URL}/mcp`, {
       headers: {
@@ -30,8 +22,12 @@ async function mcpWithKey(api: APIRequestContext) {
   };
 }
 
-test("an agent sees over MCP what a person draws on its diagram", async ({ page, request }) => {
-  const call = await mcpWithKey(request);
+test("an agent sees over MCP what a person draws on its diagram", async ({
+  page,
+  request,
+  createApiKey,
+}) => {
+  const call = mcpWithKey(request, await createApiKey());
   const drawn = await call("draw", { title: "Login", mermaid: "flowchart LR\n web --> api" });
   const diagramId = /id: (\S+)/.exec(drawn)![1];
 
@@ -50,8 +46,9 @@ test("an agent sees over MCP what a person draws on its diagram", async ({ page,
 test("a person comments on a shape, and the answer of the agent appears on the open board", async ({
   page,
   request,
+  createApiKey,
 }) => {
-  const call = await mcpWithKey(request);
+  const call = mcpWithKey(request, await createApiKey());
   const drawn = await call("draw", { title: "Login", mermaid: "flowchart LR\n web --> api" });
   const diagramId = /id: (\S+)/.exec(drawn)![1];
   const board = new BoardPage(page);
@@ -72,8 +69,12 @@ test("a person comments on a shape, and the answer of the agent appears on the o
   await expect(page.getByText(/^Agent of /)).toBeVisible();
 });
 
-test("an edit of an agent leaves what a person moved where it is", async ({ page, request }) => {
-  const call = await mcpWithKey(request);
+test("an edit of an agent leaves what a person moved where it is", async ({
+  page,
+  request,
+  createApiKey,
+}) => {
+  const call = mcpWithKey(request, await createApiKey());
   const drawn = await call("draw", { title: "Login", mermaid: "flowchart LR\n web --> api" });
   const diagramId = /id: (\S+)/.exec(drawn)![1];
   const board = new BoardPage(page);
@@ -99,8 +100,12 @@ test("an edit of an agent leaves what a person moved where it is", async ({ page
   expect([kept.x, kept.y, kept.width, kept.height]).toEqual([own.x, own.y, own.width, own.height]);
 });
 
-test("an edit of an agent keeps what the person has not saved yet", async ({ page, request }) => {
-  const call = await mcpWithKey(request);
+test("an edit of an agent keeps what the person has not saved yet", async ({
+  page,
+  request,
+  createApiKey,
+}) => {
+  const call = mcpWithKey(request, await createApiKey());
   const drawn = await call("draw", { title: "Login", mermaid: "flowchart LR\n web --> api" });
   const diagramId = /id: (\S+)/.exec(drawn)![1];
   const board = new BoardPage(page);
@@ -126,11 +131,12 @@ test("an edit of an agent keeps what the person has not saved yet", async ({ pag
 
 test("an agent puts a board in a folder, and a panel with a read-only key shows it", async ({
   request,
+  createApiKey,
 }) => {
   const name = `Control Rod ${Date.now()}`;
   const workspaceId = await personalWorkspaceId(request);
   await request.post("/api/folders", { data: { name, workspaceId } });
-  const call = await mcpWithKey(request);
+  const call = mcpWithKey(request, await createApiKey());
   const drawn = await call("draw", { title: "Loose", mermaid: "flowchart LR\n web --> api" });
   const diagramId = /id: (\S+)/.exec(drawn)![1];
   await request.post(`/api/diagrams/${diagramId}/comments`, {
@@ -143,7 +149,7 @@ test("an agent puts a board in a folder, and a panel with a read-only key shows 
     `- Folder "${name}": 1 diagram · 1 changed in the last 7 days · 1 comment waits for an agent`,
   );
   const headers = {
-    Authorization: `Bearer ${await createKey(request, true)}`,
+    Authorization: `Bearer ${await createApiKey({ readOnly: true })}`,
     "X-Drawhaus-Client": "panel",
   };
   const panel = await request.get(`${API_URL}/v1/workspace`, { headers });
