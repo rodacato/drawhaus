@@ -1,14 +1,9 @@
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "../../fixtures/test";
-import { personalWorkspaceId } from "../../fixtures/api";
 import { BoardPage } from "../../pages/board.page";
 import { API_URL } from "../../support/ports";
 
-async function drawWithKey(api: APIRequestContext) {
-  const key = await api.post("/api/api-keys", {
-    data: { name: "draw", workspaceId: await personalWorkspaceId(api) },
-  });
-  const { plainKey } = (await key.json()) as { plainKey: string };
+function drawWithKey(api: APIRequestContext, plainKey: string) {
   return async (data: object) => {
     const res = await api.post(`${API_URL}/v1/draw`, {
       headers: { Authorization: `Bearer ${plainKey}`, "X-Drawhaus-Client": "e2e" },
@@ -19,8 +14,12 @@ async function drawWithKey(api: APIRequestContext) {
   };
 }
 
-test("an agent draws a graph and redraws it on a board that is open", async ({ page, request }) => {
-  const draw = await drawWithKey(request);
+test("an agent draws a graph and redraws it on a board that is open", async ({
+  page,
+  request,
+  createApiKey,
+}) => {
+  const draw = drawWithKey(request, await createApiKey());
   const web = { id: "web", label: "Web app", kind: "frontend" };
   const api = { id: "api", label: "API", kind: "backend", group: "Server" };
   const { id } = await draw({ title: "Services", nodes: [web, api], edges: [] });

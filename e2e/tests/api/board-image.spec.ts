@@ -1,16 +1,12 @@
 import { test, expect } from "../../fixtures/test";
-import { personalWorkspaceId } from "../../fixtures/api";
 import { API_URL } from "../../support/ports";
 
 test("a diagram drawn through the API has a thumbnail before anybody opens it", async ({
   page,
   request,
+  createApiKey,
 }) => {
-  const created = await request.post("/api/api-keys", {
-    data: { name: "images", workspaceId: await personalWorkspaceId(request) },
-  });
-  const { plainKey } = (await created.json()) as { plainKey: string };
-  const headers = { Authorization: `Bearer ${plainKey}`, "X-Drawhaus-Client": "e2e" };
+  const headers = { Authorization: `Bearer ${await createApiKey()}`, "X-Drawhaus-Client": "e2e" };
   const title = `Drawn by an agent ${Date.now()}`;
   const drawn = await request.post(`${API_URL}/v1/draw`, {
     headers,

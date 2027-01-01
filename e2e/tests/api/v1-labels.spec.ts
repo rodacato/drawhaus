@@ -1,17 +1,16 @@
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "../../fixtures/test";
-import { personalWorkspaceId } from "../../fixtures/api";
 import { BoardPage } from "../../pages/board.page";
 import { API_URL } from "../../support/ports";
 
 // Vite does not proxy /v1, so these requests go straight to the backend.
 const V1_DIAGRAMS = `${API_URL}/v1/diagrams`;
 
-async function createThroughV1(api: APIRequestContext, elements: unknown[]): Promise<string> {
-  const key = await api.post("/api/api-keys", {
-    data: { name: "E2E labels", workspaceId: await personalWorkspaceId(api) },
-  });
-  const { plainKey } = (await key.json()) as { plainKey: string };
+async function createThroughV1(
+  api: APIRequestContext,
+  plainKey: string,
+  elements: unknown[],
+): Promise<string> {
   const created = await api.post(V1_DIAGRAMS, {
     headers: { Authorization: `Bearer ${plainKey}`, "X-Drawhaus-Client": "e2e/1.0" },
     data: { title: "Labels", elements },
@@ -24,9 +23,10 @@ test.describe("Labels sent to /v1", () => {
   test("open as text that is still there once after an edit and a reload", async ({
     page,
     request,
+    createApiKey,
   }) => {
     test.setTimeout(90_000);
-    const id = await createThroughV1(request, [
+    const id = await createThroughV1(request, await createApiKey(), [
       {
         id: "api",
         type: "rectangle",

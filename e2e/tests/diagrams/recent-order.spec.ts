@@ -37,11 +37,9 @@ for (const [kind, { edited, ...drawing }] of Object.entries(agentBoards)) {
   test(`${kind} of an agent stays where it was in Recent when a person only looks at it`, async ({
     page,
     request,
+    createApiKey,
   }) => {
-    const workspaceId = await personalWorkspaceId(request);
-    const created = await request.post("/api/api-keys", { data: { name: "recent", workspaceId } });
-    const { plainKey } = (await created.json()) as { plainKey: string };
-    const Authorization = `Bearer ${plainKey}`;
+    const Authorization = `Bearer ${await createApiKey()}`;
     const ids: string[] = [];
     for (const title of ["Older drawing", "Newer drawing"]) {
       const res = await request.post(`${API_URL}/v1/draw`, {
