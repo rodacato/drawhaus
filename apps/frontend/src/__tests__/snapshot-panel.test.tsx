@@ -48,6 +48,32 @@ describe("SnapshotPanel", () => {
     expect(await screen.findByText("Release")).toBeTruthy();
   });
 
+  test("unnamed versions of one day can be told apart, under who saved them", async () => {
+    const at = (time: string) => `2026-12-30T${time}Z`;
+    const byAgent = [at("18:00:05"), at("18:00:40"), at("19:30:00")];
+    const byPerson = at("20:00:00");
+    vi.spyOn(snapshotsApi, "list").mockResolvedValue({
+      snapshots: [
+        makeMeta({ id: "p", name: null, createdAt: byPerson }),
+        ...byAgent.map((createdAt, i) =>
+          makeMeta({ id: `a${i}`, name: null, trigger: "agent", createdAt }),
+        ),
+      ],
+    });
+    renderPanel();
+
+    const listUnder = async (heading: string) =>
+      within((await screen.findByText(heading)).parentElement!);
+    const saved = await listUnder("Saved Versions");
+    const automatic = await listUnder("Automatic Versions");
+    expect(saved.getByText("Manual")).toBeTruthy();
+    expect(saved.getByText(new Date(byPerson).toLocaleString())).toBeTruthy();
+    expect(automatic.getAllByText("Before an agent's change")).toHaveLength(3);
+    for (const time of byAgent) {
+      expect(automatic.getAllByText(new Date(time).toLocaleString())).toHaveLength(1);
+    }
+  });
+
   test("a failed version creation says so", async () => {
     vi.spyOn(snapshotsApi, "list").mockResolvedValue({ snapshots: [] });
     vi.spyOn(snapshotsApi, "create").mockRejectedValue(new Error("nope"));

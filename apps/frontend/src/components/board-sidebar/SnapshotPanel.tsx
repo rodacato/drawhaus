@@ -8,7 +8,7 @@ import { useToast } from "@/components/Toast";
 import { useSnapshots } from "@/lib/hooks/useSnapshots";
 import type { SnapshotMeta, SnapshotFull } from "@/api/snapshots";
 import { applyRemoteScene, restoreElements, type ExcalidrawApi } from "@/lib/excalidraw";
-import { timeAgo } from "./snapshot-helpers";
+import { exactTime } from "./snapshot-helpers";
 import { filesFor } from "@/lib/board-files";
 import { SnapshotPreview } from "./SnapshotPreview";
 import { SnapshotItem } from "./SnapshotItem";
@@ -31,7 +31,7 @@ export function SnapshotPanel({
   socketRef,
 }: SnapshotPanelProps) {
   const {
-    named,
+    saved,
     auto,
     loading,
     loadError,
@@ -113,7 +113,7 @@ export function SnapshotPanel({
   }
 
   async function handleDelete(snapshot: SnapshotMeta) {
-    const label = snapshot.name ?? timeAgo(snapshot.createdAt);
+    const label = snapshot.name ?? exactTime(snapshot.createdAt);
     const ok = await confirm({
       title: "Delete version",
       message: `Delete “${label}”? This cannot be undone.`,
@@ -239,11 +239,11 @@ export function SnapshotPanel({
 
       {loadError && <LoadError message="Could not load the versions." onRetry={refresh} />}
 
-      {loading && named.length === 0 && auto.length === 0 && (
+      {loading && saved.length === 0 && auto.length === 0 && (
         <p className="text-xs text-text-muted text-center py-4">Loading...</p>
       )}
 
-      {!loading && !loadError && named.length === 0 && auto.length === 0 && (
+      {!loading && !loadError && saved.length === 0 && auto.length === 0 && (
         <p className="text-xs text-text-muted text-center py-4">
           No snapshots yet. They are created automatically when you close or edit a diagram.
         </p>
@@ -253,8 +253,8 @@ export function SnapshotPanel({
         <p className="text-xs text-text-muted text-center py-1">Loading preview...</p>
       )}
 
-      {renderList(named, "Named Versions")}
-      {renderList(auto, "Automatic Snapshots")}
+      {renderList(saved, "Saved Versions")}
+      {renderList(auto, "Automatic Versions")}
 
       {/* Preview modal */}
       {previewSnapshot && (
@@ -283,7 +283,7 @@ export function SnapshotPanel({
             <h2 className={ui.h2}>Restore Version</h2>
             <p className="text-sm text-text-secondary">
               This will replace the current diagram content with the version from{" "}
-              <strong>{confirmRestore.name ?? timeAgo(confirmRestore.createdAt)}</strong>
+              <strong>{confirmRestore.name ?? exactTime(confirmRestore.createdAt)}</strong>
               {confirmRestore.createdByName && (
                 <>
                   {" "}

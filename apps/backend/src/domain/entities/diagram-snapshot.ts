@@ -1,4 +1,5 @@
-export type SnapshotTrigger = "open" | "close" | "interval" | "manual" | "restore";
+/** "agent" is the content that an agent or the API replaced. Only "manual" was saved by a person. */
+export type SnapshotTrigger = "open" | "close" | "interval" | "manual" | "restore" | "agent";
 
 /** Whether a name counts toward the limit: the backups of earlier versions got theirs from the app. */
 export function isNamedByPerson({ name, trigger }: Pick<DiagramSnapshot, "name" | "trigger">) {
