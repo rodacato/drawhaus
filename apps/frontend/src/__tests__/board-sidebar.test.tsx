@@ -5,7 +5,10 @@ import { renderWithProviders } from "./_helpers/render";
 import { authApi } from "../api/auth";
 import { BoardSidebar } from "../components/BoardSidebar";
 
-const Path = () => <output>{useLocation().pathname}</output>;
+const Path = () => {
+  const { pathname, search } = useLocation();
+  return <output>{pathname + search}</output>;
+};
 const path = () => screen.getByRole("status").textContent;
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 

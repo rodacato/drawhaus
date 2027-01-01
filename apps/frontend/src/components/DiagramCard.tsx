@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useReturnState } from "@/lib/hooks/useReturnState";
 import { foldersApi, type Folder as MarkedFolder } from "@/api/folders";
 import type { Tag } from "@/api/tags";
 import { formatUpdatedAt } from "@/lib/format-utils";
@@ -80,6 +81,7 @@ export function DiagramCard({
   } = useInlineRename(diagram.title, onRename, diagram.id);
 
   // Recent, Starred and a search show boards of other workspaces than the active one.
+  const returnState = useReturnState();
   const home = diagram.workspaceId;
   const isInActive = home === activeWorkspaceId;
   const [homeFolders, setHomeFolders] = useState<Folder[] | "loading" | "failed">([]);
@@ -122,6 +124,7 @@ export function DiagramCard({
     <article className="group relative overflow-hidden rounded-xl border border-border bg-surface-raised transition-all hover:shadow-xl hover:border-primary/30">
       <Link
         to={`/board/${diagram.id}`}
+        state={returnState}
         aria-label={diagram.title || "Untitled"}
         className="block overflow-hidden"
       >

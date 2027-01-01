@@ -278,7 +278,7 @@ export function useDiagramActions({
     }
   }
 
-  async function deleteFolder(id: string, setSearchParams: (p: Record<string, string>) => void) {
+  async function deleteFolder(id: string, onLeaveFolder: () => void) {
     const hasDiagrams = diagrams.some((d) => d.folderId === id);
     if (hasDiagrams) {
       toast(
@@ -296,7 +296,7 @@ export function useDiagramActions({
     if (!ok) return;
     try {
       await foldersApi.delete(id);
-      if (folderId === id) setSearchParams({});
+      if (folderId === id) onLeaveFolder();
       toast("Folder deleted");
       loadData();
     } catch {

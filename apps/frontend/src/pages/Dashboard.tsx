@@ -20,14 +20,17 @@ import {
   TemplatesView,
   TrashView,
 } from "@/components/dashboard";
-import { GLOBAL_VIEWS, useDashboardData, type SidebarView } from "@/lib/hooks/useDashboardData";
+import { sidebarViewOf, withSearch } from "@/lib/dashboard-url";
+import { useDashboardData } from "@/lib/hooks/useDashboardData";
 import { useDiagramActions } from "@/lib/hooks/useDiagramActions";
+import { useReturnState } from "@/lib/hooks/useReturnState";
 import { useSignOut } from "@/lib/hooks/useSignOut";
 import { useTagActions } from "@/lib/hooks/useTagActions";
 
 export function Dashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const returnState = useReturnState();
   const location = useLocation();
   const navigationType = useNavigationType();
   const { user } = useAuth();
@@ -40,7 +43,6 @@ export function Dashboard() {
   const [viewMode, setViewMode] = useState<"grid" | "list">(
     () => (localStorage.getItem("drawhaus_view") as "grid" | "list") ?? "grid",
   );
-  const [sidebarView, setSidebarView] = useState<SidebarView>("recent");
   const [shareModalDiagramId, setShareModalDiagramId] = useState<string | null>(null);
   const [driveImportOpen, setDriveImportOpen] = useState(false);
   const [settingsWorkspaceId, setSettingsWorkspaceId] = useState<string | null>(null);
@@ -54,11 +56,18 @@ export function Dashboard() {
   const folderId = parseFolderId(folderIdParam);
 
   // ── Data ──
-  const data = useDashboardData({ sidebarView, folderId, searchQuery, toast });
+  const data = useDashboardData({
+    sidebarView: sidebarViewOf(searchParams),
+    folderId,
+    linkedWorkspaceId: searchParams.get("workspace"),
+    searchQuery,
+    toast,
+  });
 
   // ── Actions ──
+  const openBoard = (path: string) => navigate(path, { state: returnState });
   const actions = useDiagramActions({
-    navigate,
+    navigate: openBoard,
     toast,
     confirm,
     loadData: data.loadData,
@@ -76,15 +85,6 @@ export function Dashboard() {
     setAllTags: data.setAllTags,
   });
 
-  // ── Sync sidebar view from search params ──
-  useEffect(() => {
-    if (searchQuery) return;
-    if (folderIdParam === null) {
-      setSidebarView((view) => (GLOBAL_VIEWS.has(view) ? view : "all"));
-    } else if (folderIdParam === "null") setSidebarView("unfiled");
-    else setSidebarView("folder");
-  }, [folderIdParam, searchQuery]);
-
   // Every navigation counts, so that a text that was never sent does not follow to another view.
   // One that the field starts is left out: it commits late, over what the person typed meanwhile.
   // Back and Forward bring its mark again, but not from the field.
@@ -100,17 +100,8 @@ export function Dashboard() {
   }, [viewMode]);
 
   // ── Navigation helpers ──
-  function navTo(fId?: string | null) {
-    if (fId === undefined) {
-      setSearchParams({});
-      setSidebarView("all");
-    } else if (fId === null) {
-      setSearchParams({ folderId: "null" });
-      setSidebarView("unfiled");
-    } else {
-      setSearchParams({ folderId: fId });
-      setSidebarView("folder");
-    }
+  function showWorkspace(id: string | null) {
+    setSearchParams(id ? { workspace: id } : {});
   }
 
   function handleSearch(e: React.FormEvent) {
@@ -120,7 +111,7 @@ export function Dashboard() {
 
   function searchFromField(query: string) {
     requestedQuery.current = query;
-    setSearchParams(query ? { q: query } : {}, { state: { isFromSearchField: true } });
+    setSearchParams(withSearch(searchParams, query), { state: { isFromSearchField: true } });
   }
 
   function changeSearch(text: string) {
@@ -166,30 +157,14 @@ export function Dashboard() {
         isStarred={data.isStarred}
         isTemplates={data.isTemplates}
         isTrash={data.isTrash}
-        onNavRecent={() => {
-          setSearchParams({});
-          setSidebarView("recent");
-        }}
-        onNavStarred={() => {
-          setSearchParams({});
-          setSidebarView("starred");
-        }}
-        onNavTemplates={() => {
-          setSearchParams({});
-          setSidebarView("templates");
-        }}
-        onNavTrash={() => {
-          setSearchParams({});
-          setSidebarView("trash");
-        }}
-        onSelectWorkspace={(id) => {
-          data.setActiveWorkspaceId(id);
-          navTo(undefined);
-        }}
+        onNavRecent={() => setSearchParams({})}
+        onNavStarred={() => setSearchParams({ view: "starred" })}
+        onNavTemplates={() => setSearchParams({ view: "templates" })}
+        onNavTrash={() => setSearchParams({ view: "trash" })}
+        onSelectWorkspace={showWorkspace}
         onWorkspaceCreated={(ws) => {
           data.setWorkspaces((prev) => [...prev, ws]);
-          data.setActiveWorkspaceId(ws.id);
-          navTo(undefined);
+          showWorkspace(ws.id);
         }}
         onStatusMessage={toast}
         onLogout={signOut}
@@ -251,7 +226,7 @@ export function Dashboard() {
           )}
           {!data.isTrash && !data.isTemplates && (
             <>
-              {data.isWorkspaceView && (
+              {data.isWorkspaceView && data.activeWorkspaceId && (
                 <WorkspaceToolbar
                   viewMode={viewMode}
                   actionPending={actions.actionPending}
@@ -281,7 +256,9 @@ export function Dashboard() {
                   viewMode={viewMode}
                   actionPending={actions.actionPending}
                   onCreateDiagram={actions.openTemplatePicker}
-                  onDeleteFolder={(id) => actions.deleteFolder(id, setSearchParams)}
+                  onDeleteFolder={(id) =>
+                    actions.deleteFolder(id, () => showWorkspace(data.activeWorkspaceId))
+                  }
                   onEditFolder={setEditedFolder}
                   userId={user?.id}
                   workspaces={data.workspaces}
@@ -326,7 +303,7 @@ export function Dashboard() {
         open={driveImportOpen}
         onClose={() => setDriveImportOpen(false)}
         workspaceId={data.activeWorkspaceId}
-        onImported={(id) => navigate(`/board/${id}`)}
+        onImported={(id) => openBoard(`/board/${id}`)}
       />
       <TemplatePicker
         open={actions.templatePickerOpen}
@@ -371,10 +348,6 @@ export function Dashboard() {
             onWorkspaceUpdated={() => {
               data
                 .refreshWorkspaces()
-                .then((replaced) => {
-                  // The folder of the URL was in the workspace that is gone.
-                  if (replaced && folderIdParam !== null) setSearchParams({});
-                })
                 .catch(() => toast("Could not refresh your workspaces. Reload the page.", "error"));
             }}
           />

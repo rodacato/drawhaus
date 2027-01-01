@@ -11,18 +11,15 @@ export type SidebarView =
   "all" | "recent" | "starred" | "unfiled" | "folder" | "templates" | "trash";
 
 /** The ones that show every workspace. */
-export const GLOBAL_VIEWS: ReadonlySet<SidebarView> = new Set([
-  "recent",
-  "starred",
-  "templates",
-  "trash",
-]);
+const GLOBAL_VIEWS: ReadonlySet<SidebarView> = new Set(["recent", "starred", "templates", "trash"]);
 
 type ToastFn = (msg: string, type?: "success" | "error" | "info") => void;
 
 export interface UseDashboardDataParams {
   sidebarView: SidebarView;
   folderId: string | null | undefined;
+  /** The one of the URL. When the person is not in it, they see Recent. */
+  linkedWorkspaceId?: string | null;
   searchQuery: string;
   toast: ToastFn;
 }
@@ -33,8 +30,9 @@ function workspaceParams(workspaceId: string, folderId: string | null | undefine
 }
 
 export function useDashboardData({
-  sidebarView,
+  sidebarView: linkedView,
   folderId,
+  linkedWorkspaceId = null,
   searchQuery,
   toast,
 }: UseDashboardDataParams) {
@@ -47,9 +45,23 @@ export function useDashboardData({
 
   // Workspaces
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(() =>
+  const [workspacesLoad, setWorkspacesLoad] = useState<"pending" | "done" | "failed">("pending");
+  const [lastWorkspaceId, setLastWorkspaceId] = useState<string | null>(() =>
     localStorage.getItem("drawhaus_workspace"),
   );
+  const activeWorkspaceId = chooseWorkspace({
+    linkedWorkspaceId,
+    lastWorkspaceId,
+    workspaces,
+    workspacesLoad,
+  });
+  const isOutsideLinked =
+    linkedWorkspaceId !== null &&
+    workspacesLoad === "done" &&
+    !workspaces.some((w) => w.id === linkedWorkspaceId);
+  const sidebarView = isOutsideLinked && !GLOBAL_VIEWS.has(linkedView) ? "recent" : linkedView;
+  const hasLinkedWorkspace = useRef(false);
+  hasLinkedWorkspace.current = linkedWorkspaceId !== null;
 
   // Load workspaces on mount
   useEffect(() => {
@@ -58,26 +70,30 @@ export function useDashboardData({
       .then((res) => {
         const ws = res.workspaces ?? [];
         setWorkspaces(ws);
+        setWorkspacesLoad("done");
         const saved = localStorage.getItem("drawhaus_workspace");
         if (saved && ws.some((w) => w.id === saved)) {
-          setActiveWorkspaceId(saved);
+          setLastWorkspaceId(saved);
           return;
         }
         const personal = ws.find((w) => w.isPersonal);
         if (!personal) throw new Error("No workspace");
-        setActiveWorkspaceId(personal.id);
+        setLastWorkspaceId(personal.id);
         localStorage.setItem("drawhaus_workspace", personal.id);
       })
       .catch(() => {
+        setWorkspacesLoad("failed");
         // Without a workspace its view never loads, so nothing else would end the wait.
-        if (localStorage.getItem("drawhaus_workspace")) return;
+        if (localStorage.getItem("drawhaus_workspace") || hasLinkedWorkspace.current) return;
         setLoading(false);
         toast("Could not load your workspaces.", "error");
       });
   }, [toast]);
 
   useEffect(() => {
-    if (activeWorkspaceId) localStorage.setItem("drawhaus_workspace", activeWorkspaceId);
+    if (!activeWorkspaceId) return;
+    localStorage.setItem("drawhaus_workspace", activeWorkspaceId);
+    setLastWorkspaceId(activeWorkspaceId);
   }, [activeWorkspaceId]);
 
   // Load data
@@ -86,7 +102,12 @@ export function useDashboardData({
   const newestRequest = useRef(0);
   const loadedView = useRef("");
   // Boards of another workspace or search never show under the heading of this one, also while it loads.
-  const scope = computeScope({ searchQuery, isGlobalView, activeWorkspaceId });
+  const scope = computeScope({
+    searchQuery,
+    isGlobalView,
+    // Until the list of workspaces says if the person is in it, nothing else shows in its place.
+    workspaceId: activeWorkspaceId ?? linkedWorkspaceId,
+  });
   const [shownScope, setShownScope] = useState<string | null>(null);
 
   const loadView = useCallback(async () => {
@@ -145,17 +166,17 @@ export function useDashboardData({
     setEveryFolder((list) => list && put(list));
   }, []);
 
-  /** Resolves to true when the active workspace is gone and the personal one takes its place. */
-  const refreshWorkspaces = useCallback(async (): Promise<boolean> => {
+  /** When the active one is gone, the personal one takes its place as the last one used. */
+  const refreshWorkspaces = useCallback(async (): Promise<void> => {
     const { workspaces: list = [] } = await workspacesApi.list();
     setWorkspaces(list);
+    setWorkspacesLoad("done");
     const personal = list.find((w) => w.isPersonal);
     if (!personal || list.some((w) => w.id === current.current.activeWorkspaceId)) {
       await loadData();
-      return false;
+      return;
     }
-    setActiveWorkspaceId(personal.id);
-    return true;
+    setLastWorkspaceId(personal.id);
   }, [loadData]);
 
   // Derived data
@@ -207,7 +228,6 @@ export function useDashboardData({
     setWorkspaces,
     refreshWorkspaces,
     activeWorkspaceId,
-    setActiveWorkspaceId,
     loading,
     isSwitching,
     loadData,
@@ -223,17 +243,34 @@ export function useDashboardData({
   };
 }
 
+function chooseWorkspace({
+  linkedWorkspaceId,
+  lastWorkspaceId,
+  workspaces,
+  workspacesLoad,
+}: {
+  linkedWorkspaceId: string | null;
+  lastWorkspaceId: string | null;
+  workspaces: Workspace[];
+  workspacesLoad: "pending" | "done" | "failed";
+}): string | null {
+  if (!linkedWorkspaceId || linkedWorkspaceId === lastWorkspaceId) return lastWorkspaceId;
+  if (workspacesLoad === "pending") return null;
+  const isMember = workspaces.some((w) => w.id === linkedWorkspaceId);
+  return isMember || workspacesLoad === "failed" ? linkedWorkspaceId : lastWorkspaceId;
+}
+
 function computeScope({
   searchQuery,
   isGlobalView,
-  activeWorkspaceId,
+  workspaceId,
 }: {
   searchQuery: string;
   isGlobalView: boolean;
-  activeWorkspaceId: string | null;
+  workspaceId: string | null;
 }): string | null {
   if (searchQuery) return `search:${searchQuery}`;
-  return isGlobalView ? "everywhere" : activeWorkspaceId;
+  return isGlobalView ? "everywhere" : workspaceId;
 }
 
 interface HeadingParams {

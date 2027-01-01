@@ -94,6 +94,76 @@ describe("useDashboardData", () => {
     });
   });
 
+  describe("the workspace of the URL", () => {
+    const open = (linkedWorkspaceId: string) =>
+      renderHook(() =>
+        useDashboardData({
+          sidebarView: "all",
+          folderId: undefined,
+          linkedWorkspaceId,
+          searchQuery: "",
+          toast,
+        }),
+      );
+
+    beforeEach(() => localStorage.setItem("drawhaus_workspace", "ws-personal"));
+
+    test("goes before the last one used, and is the last one from then on", async () => {
+      stubAllApis({ workspaces: [personal, team] });
+      const { result } = open("ws-team");
+
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.heading).toBe("Team");
+      expect(vi.mocked(diagramsApi.list).mock.calls).toEqual([[{ workspaceId: "ws-team" }]]);
+      expect(localStorage.getItem("drawhaus_workspace")).toBe("ws-team");
+    });
+
+    test("gives way to Recent, without an error, when the person is not in it", async () => {
+      stubAllApis({ workspaces: [personal] });
+      const { result } = open("ws-of-others");
+
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(result.current.heading).toBe("Recent");
+      expect(vi.mocked(diagramsApi.list).mock.calls).toEqual([[{}]]);
+      expect(localStorage.getItem("drawhaus_workspace")).toBe("ws-personal");
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    test("shows nothing of the view before it while the workspaces load", async () => {
+      stubAllApis({ workspaces: [personal, team], diagrams: [{ id: "d1", title: "Any" }] });
+      let answer: (value: never) => void = () => {};
+      vi.spyOn(workspacesApi, "list").mockReturnValue(new Promise((done) => (answer = done)));
+      const { result, rerender } = renderHook(
+        (view: Pick<UseDashboardDataParams, "sidebarView" | "linkedWorkspaceId">) =>
+          useDashboardData({ ...view, folderId: undefined, searchQuery: "", toast }),
+        { initialProps: { sidebarView: "recent" } },
+      );
+      await waitFor(() => expect(result.current.diagrams).toHaveLength(1));
+
+      rerender({ sidebarView: "all", linkedWorkspaceId: "ws-team" });
+      expect(result.current.isSwitching).toBe(true);
+
+      await act(async () => answer({ workspaces: [personal, team] } as never));
+      await waitFor(() => expect(result.current.isSwitching).toBe(false));
+      expect(result.current.heading).toBe("Team");
+    });
+
+    test("loads although the list of workspaces fails", async () => {
+      localStorage.clear();
+      stubAllApis();
+      vi.spyOn(workspacesApi, "list").mockRejectedValue(new Error("boom"));
+      const { result } = open("ws-team");
+
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(vi.mocked(diagramsApi.list).mock.calls).toEqual([[{ workspaceId: "ws-team" }]]);
+
+      // Later the list arrives, and the workspace is gone.
+      vi.spyOn(workspacesApi, "list").mockResolvedValue({ workspaces: [personal] });
+      await act(() => result.current.refreshWorkspaces());
+      await waitFor(() => expect(result.current.heading).toBe("Recent"));
+    });
+  });
+
   test("loadData populates diagrams, folders and tags after workspace is set", async () => {
     const diagrams = [
       {
@@ -183,8 +253,16 @@ describe("useDashboardData", () => {
 
   test("a failed load clears the boards of another workspace, and keeps those of the same one", async () => {
     stubAllApis({ workspaces: [personal, team], diagrams: [{ id: "d1", title: "Mine" }] });
-    const { result } = renderHook(() =>
-      useDashboardData({ sidebarView: "all", folderId: undefined, searchQuery: "", toast }),
+    const { result, rerender } = renderHook(
+      (linked: Pick<UseDashboardDataParams, "linkedWorkspaceId">) =>
+        useDashboardData({
+          ...linked,
+          sidebarView: "all",
+          folderId: undefined,
+          searchQuery: "",
+          toast,
+        }),
+      { initialProps: {} },
     );
     await waitFor(() => expect(result.current.diagrams).toHaveLength(1));
 
@@ -192,7 +270,7 @@ describe("useDashboardData", () => {
     await act(() => result.current.loadData());
     expect(result.current.diagrams).toHaveLength(1);
 
-    act(() => result.current.setActiveWorkspaceId("ws-team"));
+    rerender({ linkedWorkspaceId: "ws-team" });
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     expect(result.current.activeWorkspace?.name).toBe("Team");
     expect(result.current.diagrams).toEqual([]);
@@ -232,15 +310,23 @@ describe("useDashboardData", () => {
 
   test("says that it is switching until the boards of the new workspace arrive", async () => {
     stubAllApis({ workspaces: [personal, team], diagrams: [{ id: "d1", title: "Mine" }] });
-    const { result } = renderHook(() =>
-      useDashboardData({ sidebarView: "all", folderId: undefined, searchQuery: "", toast }),
+    const { result, rerender } = renderHook(
+      (linked: Pick<UseDashboardDataParams, "linkedWorkspaceId">) =>
+        useDashboardData({
+          ...linked,
+          sidebarView: "all",
+          folderId: undefined,
+          searchQuery: "",
+          toast,
+        }),
+      { initialProps: {} },
     );
     await waitFor(() => expect(result.current.diagrams).toHaveLength(1));
     expect(result.current.isSwitching).toBe(false);
 
     let answer: (value: never) => void = () => {};
     vi.spyOn(diagramsApi, "list").mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    act(() => result.current.setActiveWorkspaceId("ws-team"));
+    rerender({ linkedWorkspaceId: "ws-team" });
     expect(result.current.isSwitching).toBe(true);
 
     await act(async () => answer({ diagrams: [{ id: "d2", title: "Ours" }] } as never));
@@ -376,7 +462,10 @@ describe("useDashboardData", () => {
     function mount(sidebarView: UseDashboardDataParams["sidebarView"], searchQuery = "") {
       localStorage.setItem("drawhaus_workspace", "ws-team");
       return renderHook((props) => useDashboardData({ ...props, folderId: undefined, toast }), {
-        initialProps: { sidebarView, searchQuery },
+        initialProps: { sidebarView, searchQuery } as Pick<
+          UseDashboardDataParams,
+          "sidebarView" | "searchQuery" | "linkedWorkspaceId"
+        >,
       });
     }
 
@@ -386,9 +475,9 @@ describe("useDashboardData", () => {
       const { promise, load } = slow();
       vi.spyOn(diagramsApi, "list").mockImplementation(((params: { workspaceId?: string }) =>
         params.workspaceId === "ws-team" ? promise : Promise.resolve(board("mine"))) as never);
-      const { result } = mount("all");
+      const { result, rerender } = mount("all");
       await flush();
-      act(() => result.current.setActiveWorkspaceId("ws-personal"));
+      rerender({ sidebarView: "all", searchQuery: "", linkedWorkspaceId: "ws-personal" });
       await waitFor(() => expect(result.current.diagrams[0]?.id).toBe("mine"));
 
       load.resolve(board("theirs"));
@@ -465,10 +554,10 @@ describe("useDashboardData", () => {
     test("an action that started in another view reloads the one on screen", async () => {
       vi.spyOn(diagramsApi, "list").mockImplementation((async (params: { workspaceId: string }) =>
         board(params.workspaceId)) as never);
-      const { result } = mount("all");
+      const { result, rerender } = mount("all");
       await flush();
       const reloadFromTheAction = result.current.loadData;
-      act(() => result.current.setActiveWorkspaceId("ws-personal"));
+      rerender({ sidebarView: "all", searchQuery: "", linkedWorkspaceId: "ws-personal" });
       await flush();
 
       await act(() => reloadFromTheAction());
