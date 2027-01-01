@@ -5,7 +5,7 @@ import { foldersApi, type Folder, type FolderChanges } from "@/api/folders";
 import { templatesApi } from "@/api/templates";
 import { explainFailure } from "@/lib/api-error";
 import { copyWhenReady } from "@/lib/clipboard";
-import { findOrCreateShareUrl } from "@/lib/share-links";
+import { findOrCreateEmbedCode } from "@/lib/share-links";
 import { isValidExcalidrawFile } from "@/lib/diagram-filters";
 import type { Diagram } from "./useDashboardData";
 
@@ -214,11 +214,7 @@ export function useDiagramActions({
   }
 
   async function embedDiagram(diagramId: string) {
-    // Whoever pastes it expects it to last, so a link that will expire is not reused.
-    const snippet = findOrCreateShareUrl(diagramId, "viewer", { permanent: true }).then((url) => {
-      const embedUrl = url.replace("/share/", "/embed/");
-      return `<iframe src="${embedUrl}" width="100%" height="400" style="border:none;border-radius:8px;" loading="lazy"></iframe>`;
-    });
+    const snippet = findOrCreateEmbedCode(diagramId);
     const copied = copyWhenReady(snippet).then(
       () => true,
       () => false,

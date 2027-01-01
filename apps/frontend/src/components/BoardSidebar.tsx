@@ -59,6 +59,7 @@ type BoardSidebarProps = {
   readonly followingUserId: string | null;
   readonly onFollow: (userId: string | null) => void;
   readonly onCreateShareLink: (role: "viewer" | "editor") => Promise<string | null>;
+  readonly onCreateEmbedCode: () => Promise<string>;
   readonly canEdit: boolean;
   readonly saveState: string;
   /** False when the last changes could not be saved. */
@@ -95,6 +96,7 @@ export function BoardSidebar({
   followingUserId,
   onFollow,
   onCreateShareLink,
+  onCreateEmbedCode,
   canEdit,
   saveState,
   onBeforeLeave,
@@ -253,6 +255,7 @@ export function BoardSidebar({
             followingUserId={followingUserId}
             onFollow={onFollow}
             onCreateShareLink={onCreateShareLink}
+            onCreateEmbedCode={onCreateEmbedCode}
             raisedHands={raisedHands}
           />
         )}

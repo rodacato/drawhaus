@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useToast } from "@/components/Toast";
+import { explainFailure } from "@/lib/api-error";
+import { copyWhenReady } from "@/lib/clipboard";
 import type { PresenceUserWithSelf } from "@/lib/types";
 
 export function SharePanel({
@@ -7,12 +9,14 @@ export function SharePanel({
   followingUserId,
   onFollow,
   onCreateShareLink,
+  onCreateEmbedCode,
   raisedHands,
 }: {
   readonly presenceUsers: PresenceUserWithSelf[];
   readonly followingUserId: string | null;
   readonly onFollow: (userId: string | null) => void;
   readonly onCreateShareLink: (role: "viewer" | "editor") => Promise<string | null>;
+  readonly onCreateEmbedCode: () => Promise<string>;
   readonly raisedHands?: Set<string>;
 }) {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -43,6 +47,29 @@ export function SharePanel({
       toast("Could not create or copy the share link", "error");
     } finally {
       setShareLoading(false);
+    }
+  }
+
+  async function handleEmbed() {
+    setEmbedLoading(true);
+    setEmbedCopied(false);
+    const snippet = onCreateEmbedCode();
+    const copied = copyWhenReady(snippet).then(
+      () => true,
+      () => false,
+    );
+    try {
+      setEmbedSnippet(await snippet);
+      if (await copied) {
+        setEmbedCopied(true);
+        setTimeout(() => setEmbedCopied(false), 2000);
+      } else {
+        toast("Could not copy the embed code. Copy it from the panel.", "error");
+      }
+    } catch (err) {
+      toast(explainFailure(err, "Could not create the embed link."), "error");
+    } finally {
+      setEmbedLoading(false);
     }
   }
 
@@ -164,27 +191,7 @@ export function SharePanel({
           Embed
         </h3>
         <button
-          onClick={async () => {
-            setEmbedLoading(true);
-            setEmbedCopied(false);
-            try {
-              const url = await onCreateShareLink("viewer");
-              if (url) {
-                const embedUrl = url.replace("/share/", "/embed/");
-                const snippet = `<iframe src="${embedUrl}" width="100%" height="400" style="border:none;border-radius:8px;" loading="lazy"></iframe>`;
-                setEmbedSnippet(snippet);
-                await navigator.clipboard.writeText(snippet);
-                setEmbedCopied(true);
-                setTimeout(() => setEmbedCopied(false), 2000);
-              } else {
-                toast("Could not create the embed link", "error");
-              }
-            } catch {
-              toast("Could not create or copy the embed snippet", "error");
-            } finally {
-              setEmbedLoading(false);
-            }
-          }}
+          onClick={handleEmbed}
           disabled={embedLoading}
           className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-selection text-xs font-medium text-text-secondary transition hover:bg-selection disabled:opacity-50"
           type="button"
