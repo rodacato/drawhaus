@@ -23,3 +23,10 @@ export async function findOrCreateShareUrl(
   if (!token) throw new Error("The server returned no share token");
   return shareUrlFor(token);
 }
+
+/** Whoever pastes it expects it to last, so a link that will expire is not reused. */
+export async function findOrCreateEmbedCode(diagramId: string): Promise<string> {
+  const url = await findOrCreateShareUrl(diagramId, "viewer", { permanent: true });
+  const embedUrl = url.replace("/share/", "/embed/");
+  return `<iframe src="${embedUrl}" width="100%" height="400" style="border:none;border-radius:8px;" loading="lazy"></iframe>`;
+}
