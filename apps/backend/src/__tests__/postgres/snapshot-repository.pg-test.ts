@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { pool } from "../../infrastructure/db";
 import { PgDiagramRepository } from "../../infrastructure/persistence/pg-diagram-repository";
+import type { SnapshotTrigger } from "../../domain/entities/diagram-snapshot";
 import { PgSnapshotRepository } from "../../infrastructure/persistence/pg-snapshot-repository";
 import { createUser } from "./fixtures";
 import { useTestDatabase } from "./test-database";
@@ -17,16 +18,17 @@ async function newDiagram(): Promise<string> {
   return (await diagrams.create({ title: "D", ownerId: await createUser() })).id;
 }
 
-/** A null name is an automatic snapshot, the only kind purgeAuto may delete. */
+/** Without a name it is automatic, the only kind purgeAuto may delete, unless `trigger` says otherwise. */
 async function snapshotAged(
   diagramId: string,
   daysAgo: number,
   name: string | null = null,
+  trigger: SnapshotTrigger = name ? "manual" : "interval",
 ): Promise<string> {
   const { id } = await snapshots.create({
     diagramId,
     createdBy: null,
-    trigger: name ? "manual" : "interval",
+    trigger,
     name,
     elements: [],
     appState: {},
@@ -117,6 +119,25 @@ describe("PgSnapshotRepository", () => {
     assert.equal(deleted, 2);
     assert.deepEqual(await remainingIds(diagramId), kept);
     assert.deepEqual(await remainingIds(otherId), [otherDiagrams]);
+  });
+
+  it("leaves the backup of a restore as it is when the name is empty", async () => {
+    const id = await snapshotAged(await newDiagram(), 1, null, "restore");
+
+    await snapshots.rename(id, null);
+
+    assert.equal((await snapshots.findById(id))?.trigger, "restore");
+  });
+
+  it("purgeAuto never deletes what a person saved without a name, nor counts it", async () => {
+    const diagramId = await newDiagram();
+    const byHand = await snapshotAged(diagramId, 20, null, "manual");
+    const newest = await snapshotAged(diagramId, 30, null, "agent");
+    await snapshotAged(diagramId, 40, null, "agent");
+    await snapshotAged(diagramId, 50, null, "restore");
+
+    assert.equal(await snapshots.purgeAuto(diagramId, 1, 3), 2);
+    assert.deepEqual(await remainingIds(diagramId), [byHand, newest].sort(byId));
   });
 
   it("purgeAuto never deletes a named snapshot, however old", async () => {

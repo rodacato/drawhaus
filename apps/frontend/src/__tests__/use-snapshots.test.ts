@@ -74,10 +74,11 @@ describe("useSnapshots", () => {
       makeMeta({ id: "d", name: null, trigger: "manual" }),
       makeMeta({ id: "e", name: null, trigger: "agent" }),
       makeMeta({ id: "f", name: null, trigger: "restore" }),
+      makeMeta({ id: "g", name: "Pre-restore backup", trigger: "restore" }),
     ]);
 
     expect(result.current.saved.map((s) => s.id)).toEqual(["a", "c", "d"]);
-    expect(result.current.auto.map((s) => s.id)).toEqual(["b", "e", "f"]);
+    expect(result.current.auto.map((s) => s.id)).toEqual(["b", "e", "f", "g"]);
   });
 
   test("createSnapshot creates then refreshes", async () => {

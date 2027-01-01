@@ -17,7 +17,7 @@ export interface SnapshotRepository {
   /** List snapshots for a diagram (metadata only — no elements/appState). */
   listByDiagram(diagramId: string): Promise<DiagramSnapshot[]>;
 
-  /** Whoever renames the backup of a restore makes it theirs: it is "manual" from then on. */
+  /** Whoever names the backup of a restore makes it theirs: it is "manual" from then on. */
   rename(id: string, name: string | null): Promise<DiagramSnapshot | null>;
 
   delete(id: string): Promise<void>;
@@ -32,7 +32,7 @@ export interface SnapshotRepository {
   countNamedBatch(diagramIds: string[]): Promise<Map<string, number>>;
 
   /**
-   * Keeps every snapshot of the last `keepDays`, and the `keepCount` newest of the older ones, so
+   * Never deletes what a person named or saved by hand. Keeps every other snapshot of the last `keepDays`, and the `keepCount` newest of the older ones, so
    * a burst of new snapshots does not push out the older ones.
    */
   purgeAuto(diagramId: string, keepCount: number, keepDays: number): Promise<number>;

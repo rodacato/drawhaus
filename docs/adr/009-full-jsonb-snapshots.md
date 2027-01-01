@@ -1,6 +1,6 @@
 # ADR-009: Full JSONB Snapshots over Event-Sourced Diffs
 
-**Status:** accepted
+**Status:** accepted · amended 2027-01-01
 **Date:** 2026-03-19
 
 ## Context
@@ -25,3 +25,7 @@ Retention: every auto-snapshot of the last 3 days, and the 10 newest of the olde
 - Pre-restore automatic backup prevents accidental data loss.
 - Offline snapshots via IndexedDB with conflict resolution on reconnect (replaced by ADR-038).
 - Real-time `snapshot-created` events keep the snapshot panel synced across users.
+
+## Amendment, 2027-01-01
+
+A snapshot that a person saves by hand is never purged either, with or without a name. The history lists it as saved by a person, so it cannot disappear on its own. What an agent replaces has its own trigger, `agent`, and is purged like the automatic ones. Unnamed snapshots saved by hand have no limit per diagram.

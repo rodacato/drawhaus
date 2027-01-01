@@ -28,6 +28,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **A longer text from an agent makes its box larger.** `edit` over MCP made the letters smaller even with free room around the box, and they stayed small after a shorter text. Now they get smaller only when the box cannot grow, and a shorter text gets its size back.
 - **"Hard to read" tells an agent about letters that are too small,** and no longer about arrows that pass the title of the group that they enter, which it could not fix.
 - **The version history says who saved each version, and when.** What Drawhaus keeps before an agent changes a board was called "Manual", as if a person had saved it. Now it says "Before an agent's change", the versions that a person saved have their own list, and each one shows its date and time instead of "1d ago".
+- **A version that you save is never deleted on its own.** One without a name could disappear after 3 days, when there were many newer ones.
 - **"Hard to read" tells an agent when the text of an arrow is over a box, another arrow or its text.** Before, it only showed in the picture of the board.
 - **What an agent adds goes where its arrows cross nothing, when there is such a place.** `edit` over MCP only looked at the first arrow of a new box, so another one could go through a box that the agent cannot move. The line of a sticky note also keeps away from other arrows.
 - **Settings has a link back to your diagrams.** Only the logo led there, and nothing said so.

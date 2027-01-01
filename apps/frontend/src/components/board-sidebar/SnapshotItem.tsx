@@ -22,8 +22,8 @@ export function SnapshotItem({
   const [menuOpen, setMenuOpen] = useState(false);
 
   function handleRenameSubmit() {
-    const trimmed = nameValue.trim();
-    onRename(trimmed || null);
+    const name = nameValue.trim() || null;
+    if (name !== snapshot.name) onRename(name);
     setEditing(false);
   }
 

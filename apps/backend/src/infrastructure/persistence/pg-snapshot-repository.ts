@@ -119,7 +119,8 @@ export class PgSnapshotRepository implements SnapshotRepository {
   async rename(id: string, name: string | null): Promise<DiagramSnapshot | null> {
     const { rows } = await pool.query<SnapshotRow>(
       `UPDATE diagram_snapshots
-       SET name = $1, trigger = CASE WHEN trigger = 'restore' THEN 'manual' ELSE trigger END
+       SET name = $1,
+           trigger = CASE WHEN trigger = 'restore' AND $1::text IS NOT NULL THEN 'manual' ELSE trigger END
        WHERE id = $2
        RETURNING id, diagram_id, created_by, active_users, content_hash, trigger, name, elements, app_state, created_at`,
       [name, id],
@@ -178,10 +179,10 @@ export class PgSnapshotRepository implements SnapshotRepository {
     const { rowCount } = await pool.query(
       `DELETE FROM diagram_snapshots
        WHERE diagram_id = $1
-         AND name IS NULL
+         AND name IS NULL AND trigger <> 'manual'
          AND id NOT IN (
            SELECT id FROM diagram_snapshots
-           WHERE diagram_id = $1 AND name IS NULL
+           WHERE diagram_id = $1 AND name IS NULL AND trigger <> 'manual'
              AND created_at < NOW() - INTERVAL '1 day' * $3
            ORDER BY created_at DESC LIMIT $2
          )
