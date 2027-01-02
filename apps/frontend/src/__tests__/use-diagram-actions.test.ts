@@ -11,6 +11,7 @@ type SetupOpts = {
   diagrams?: Diagram[];
   folderId?: string | null;
   activeWorkspaceId?: string | null;
+  everyWorkspace?: { id: string }[] | null;
   confirmAnswer?: boolean;
 };
 
@@ -35,6 +36,7 @@ function setup(opts: SetupOpts = {}) {
       diagrams,
       folderId: opts.folderId ?? null,
       activeWorkspaceId: opts.activeWorkspaceId ?? "ws-1",
+      everyWorkspace: opts.everyWorkspace,
     }),
   );
 
@@ -87,7 +89,23 @@ describe("useDiagramActions", () => {
         await result.current.createBlankDiagram();
       });
 
-      expect(toast).toHaveBeenCalledWith("Could not create diagram.", "error");
+      expect(toast).toHaveBeenCalledWith(
+        "Could not create the diagram. Check your connection and try again.",
+        "error",
+      );
+    });
+  });
+
+  describe("where a new diagram is saved", () => {
+    test.each([
+      { everyWorkspace: null, place: { workspaceId: "ws-1", folderId: "f1" } },
+      { everyWorkspace: [{ id: "ws-1" }], place: { workspaceId: "ws-1", folderId: "f1" } },
+      { everyWorkspace: [{ id: "other" }], place: { workspaceId: "ws-1", folderId: null } },
+    ])("with the list $everyWorkspace", ({ everyWorkspace, place }) => {
+      const { result } = setup({ everyWorkspace });
+      act(() => result.current.openTemplatePicker("f1"));
+
+      expect(result.current.newDiagramPlace).toEqual(place);
     });
   });
 
@@ -124,7 +142,10 @@ describe("useDiagramActions", () => {
       await act(async () => {
         await result.current.createFromBuiltIn({ name: "X", elements: [], appState: {} });
       });
-      expect(toast).toHaveBeenCalledWith("Could not create diagram.", "error");
+      expect(toast).toHaveBeenCalledWith(
+        "Could not create the diagram. Check your connection and try again.",
+        "error",
+      );
     });
   });
 
@@ -153,7 +174,10 @@ describe("useDiagramActions", () => {
       await act(async () => {
         await result.current.createFromTemplate("tpl", "T");
       });
-      expect(toast).toHaveBeenCalledWith("Could not create diagram.", "error");
+      expect(toast).toHaveBeenCalledWith(
+        "Could not create the diagram. Check your connection and try again.",
+        "error",
+      );
     });
   });
 

@@ -11,6 +11,10 @@ import { ui } from "@/lib/ui";
 type TemplatePickerProps = {
   open: boolean;
   workspaceId?: string | null;
+  workspaces?: { id: string; name: string; isPersonal: boolean }[];
+  /** The name is missing when its list did not load. */
+  folder?: { name?: string };
+  onWorkspaceChange?: (workspaceId: string) => void;
   onClose: () => void;
   onUseTemplate: (templateId: string, title: string) => Promise<void>;
   onUseBuiltIn: (template: BuiltInTemplate) => Promise<void>;
@@ -156,6 +160,9 @@ const CATEGORIES = [
 export function TemplatePicker({
   open,
   workspaceId,
+  workspaces = [],
+  folder,
+  onWorkspaceChange,
   onClose,
   onUseTemplate,
   onUseBuiltIn,
@@ -319,6 +326,28 @@ export function TemplatePicker({
             <p className="mt-0.5 text-sm text-text-secondary">
               Start from a template or blank canvas
             </p>
+            {workspaces.some((w) => w.id === workspaceId) && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-text-secondary">
+                <label className="flex items-center gap-2">
+                  Save in
+                  <select
+                    value={workspaceId ?? undefined}
+                    onChange={(e) => onWorkspaceChange?.(e.target.value)}
+                    disabled={pending}
+                    className={`${ui.select} max-w-60`}
+                  >
+                    {workspaces.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.isPersonal ? "Personal" : w.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {folder && (
+                  <span>{folder.name ? `in the folder “${folder.name}”` : "in a folder"}</span>
+                )}
+              </div>
+            )}
           </div>
           <button
             type="button"

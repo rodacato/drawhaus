@@ -20,6 +20,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **Agents and panels see the tags of each board.** `GET /v1/diagrams` and `find` over MCP give them, and take `tag` to show only the boards that have it.
 - **API keys can be read-only.** Choose it when you create the key, for a panel or a script that only shows your boards.
 - **Sharing is the same in the dashboard and in the editor.** Both open the same window, where you see your links, copy them and delete them. Choosing who can edit creates nothing: the button says if it creates a link or copies the one you have, and the window says when it expires. In the editor, one click used to create a link that never expired.
+- **You can start a diagram from Recent,** also when it is empty. The window of a new diagram says in which workspace and folder it will be saved, and lets you choose another workspace.
 - **Recent, Starred and the search say which folder each board is from,** in all your workspaces.
 
 ### Fixed
