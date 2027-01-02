@@ -249,6 +249,26 @@ test("GET /api/share/:diagramId/links lists owner's links", async () => {
   const res = await request(app).get(`/api/share/${diagram.id}/links`).set("Cookie", cookie);
   assert.equal(res.status, 200);
   assert.equal(res.body.links.length, 2);
+  assert.ok(res.body.links.every((link: { isMine: boolean }) => link.isMine));
+});
+
+test("GET /api/share/:diagramId/links says which links the owner did not create", async () => {
+  const app = createApp();
+  const { cookie, userId } = await registerAndGetUser(app, "sh7b@example.com");
+  const diagram = await diagrams.create({ ownerId: userId, title: "D" });
+  await shares.create({
+    diagramId: diagram.id,
+    createdBy: crypto.randomUUID(),
+    role: "viewer",
+    expiresAt: null,
+  });
+
+  const res = await request(app).get(`/api/share/${diagram.id}/links`).set("Cookie", cookie);
+  assert.deepEqual(
+    res.body.links.map((link: { isMine: boolean }) => link.isMine),
+    [false],
+  );
+  assert.equal(res.body.links[0].createdBy, undefined);
 });
 
 test("GET /api/share/:diagramId/links returns 404 for non-owner", async () => {

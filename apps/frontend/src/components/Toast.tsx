@@ -46,7 +46,10 @@ export function ToastProvider({ children }: { readonly children: React.ReactNode
       {children}
       {toasts.length > 0 &&
         createPortal(
-          <div className="pointer-events-none fixed inset-x-0 top-6 z-[100] flex flex-col items-center gap-3">
+          <div
+            data-portal
+            className="pointer-events-none fixed inset-x-0 top-6 z-[100] flex flex-col items-center gap-3"
+          >
             {toasts.map((t) => (
               <div
                 key={t.id}

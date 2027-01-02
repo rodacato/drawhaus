@@ -18,7 +18,7 @@ import { useCanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import type { CanvasPrefs } from "@/lib/hooks/useCanvasPrefs";
 import { useComments } from "@/lib/hooks/useComments";
 import { useDriveSyncStatus } from "@/lib/hooks/useDriveSyncStatus";
-import { findOrCreateEmbedCode, findOrCreateShareUrl } from "@/lib/share-links";
+import { findOrCreateEmbedCode } from "@/lib/share-links";
 import { useBoardCommands } from "@/lib/hooks/useBoardCommands";
 import { useBoardShortcuts } from "@/lib/hooks/useBoardShortcuts";
 import { diagramsApi } from "@/api/diagrams";
@@ -172,10 +172,6 @@ export default function BoardEditor({
     onToggleComments: toggleComments,
   });
 
-  const handleCreateShareLink = useCallback(
-    (role: "viewer" | "editor") => findOrCreateShareUrl(diagramId, role),
-    [diagramId],
-  );
   const handleCreateEmbedCode = useCallback(() => findOrCreateEmbedCode(diagramId), [diagramId]);
 
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -241,9 +237,9 @@ export default function BoardEditor({
         presenceUsers={collab.presenceUsers}
         followingUserId={collab.followingUserId}
         onFollow={collab.setFollowingUserId}
-        onCreateShareLink={handleCreateShareLink}
         onCreateEmbedCode={handleCreateEmbedCode}
         canEdit={canEdit}
+        shareAccess={collab.shareAccess}
         saveState={collab.saveState}
         onBeforeLeave={collab.flushSave}
         workspaceId={workspaceId}

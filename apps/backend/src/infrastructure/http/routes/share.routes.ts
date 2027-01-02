@@ -65,7 +65,9 @@ export function createShareRoutes(
     validateParams(diagramIdParams),
     asyncRoute(async (req, res) => {
       const links = await useCases.listLinks.execute(String(req.params.diagramId), req.authUser.id);
-      return res.status(200).json({ links: links.map(formatLink) });
+      return res.status(200).json({
+        links: links.map((l) => ({ ...formatLink(l), isMine: l.createdBy === req.authUser.id })),
+      });
     }),
   );
 

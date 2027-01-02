@@ -3,6 +3,7 @@ import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from "
 import { boardFilesApi } from "../api/board-files";
 import { api, onOtherPerson, sentBy, setPageUser } from "../api/client";
 import { commentsApi } from "../api/comments";
+import { shareApi } from "../api/share";
 
 const defaultAdapter = api.defaults.adapter;
 let sent: InternalAxiosRequestConfig[];
@@ -30,6 +31,12 @@ describe("the person of the page", () => {
     await commentsApi.toggleLike("d1", "t1");
     await commentsApi.delete("d1", "t1");
     expect(pageUsers()).toEqual([null, "ana", "ana", "ana", "ana", "ana"]);
+  });
+
+  test("goes with the read of the share links, which are only for who made them", async () => {
+    setPageUser("ana");
+    await shareApi.list("d1");
+    expect(pageUsers()).toEqual(["ana"]);
   });
 
   test("an image or a save stays of who made it, after somebody else signs in on the page", async () => {

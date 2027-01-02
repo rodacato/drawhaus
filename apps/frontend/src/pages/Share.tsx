@@ -341,8 +341,6 @@ function ShareCanvas({
                 presenceUsers={collab.presenceUsers}
                 followingUserId={collab.followingUserId}
                 onFollow={collab.setFollowingUserId}
-                onCreateShareLink={async () => null}
-                showShare={false}
                 onClose={() => collab.setToolbarOpen(false)}
                 raisedHands={collab.raisedHands}
               />

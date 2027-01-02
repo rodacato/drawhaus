@@ -296,7 +296,9 @@ describe("useDiagramActions", () => {
     test("creates a link when none is live, whatever this browser copied before", async () => {
       localStorage.setItem("drawhaus_share_d1_viewer", "http://localhost/share/deleted-tok");
       vi.spyOn(shareApi, "list").mockResolvedValue({
-        links: [{ token: "expired-tok", role: "viewer", expiresAt: "2020-01-01T00:00:00Z" }],
+        links: [
+          { token: "expired-tok", role: "viewer", expiresAt: "2020-01-01T00:00:00Z", isMine: true },
+        ],
       } as never);
       const createSpy = vi
         .spyOn(shareApi, "create")
@@ -304,14 +306,14 @@ describe("useDiagramActions", () => {
 
       const toast = await embed();
 
-      expect(createSpy).toHaveBeenCalledWith("d1", "viewer");
+      expect(createSpy).toHaveBeenCalledWith("d1", "viewer", undefined);
       expect(writeText.mock.calls[0][0]).toContain("/embed/tok-1");
       expect(toast.mock.calls).toEqual([["Embed code copied!"]]);
     });
 
     test("reuses the live link of the server", async () => {
       vi.spyOn(shareApi, "list").mockResolvedValue({
-        links: [{ token: "live-tok", role: "viewer", expiresAt: null }],
+        links: [{ token: "live-tok", role: "viewer", expiresAt: null, isMine: true }],
       } as never);
       const createSpy = vi.spyOn(shareApi, "create");
 
@@ -323,7 +325,9 @@ describe("useDiagramActions", () => {
 
     test("does not reuse a link that will expire", async () => {
       vi.spyOn(shareApi, "list").mockResolvedValue({
-        links: [{ token: "one-day", role: "viewer", expiresAt: "2999-01-01T00:00:00Z" }],
+        links: [
+          { token: "one-day", role: "viewer", expiresAt: "2999-01-01T00:00:00Z", isMine: true },
+        ],
       } as never);
       vi.spyOn(shareApi, "create").mockResolvedValue({ shareLink: { token: "lasts" } } as never);
 
@@ -351,7 +355,7 @@ describe("useDiagramActions", () => {
 
       const done = result.current.diagramActions.onEmbed("d1");
       expect(write).toHaveBeenCalledTimes(1);
-      answer({ links: [{ token: "live-tok", role: "viewer", expiresAt: null }] });
+      answer({ links: [{ token: "live-tok", role: "viewer", expiresAt: null, isMine: true }] });
       await act(async () => {
         await done;
       });
@@ -377,7 +381,7 @@ describe("useDiagramActions", () => {
 
     test("does not say that it copied when the browser refused", async () => {
       vi.spyOn(shareApi, "list").mockResolvedValue({
-        links: [{ token: "live-tok", role: "viewer", expiresAt: null }],
+        links: [{ token: "live-tok", role: "viewer", expiresAt: null, isMine: true }],
       } as never);
       writeText.mockRejectedValue(new Error("NotAllowedError"));
 
