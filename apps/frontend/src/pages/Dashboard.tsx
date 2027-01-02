@@ -5,6 +5,7 @@ import type { Folder } from "@/api/folders";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { LoadError } from "@/components/LoadError";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ShareModal } from "@/components/ShareModal";
 import { DriveImportModal } from "@/components/DriveImportModal";
@@ -14,6 +15,7 @@ import { WorkspaceSettingsContent } from "@/components/WorkspaceSettingsContent"
 import { FolderDialog } from "@/components/dashboard/FolderDialog";
 import {
   DashboardSidebar,
+  NewDiagramButton,
   WorkspaceToolbar,
   WorkspaceView,
   GeneralView,
@@ -76,6 +78,7 @@ export function Dashboard() {
     diagrams: data.diagrams,
     folderId,
     activeWorkspaceId: data.activeWorkspaceId,
+    everyWorkspace: data.hasEveryWorkspace ? data.workspaces : null,
   });
 
   const tags = useTagActions({
@@ -102,6 +105,12 @@ export function Dashboard() {
   // ── Navigation helpers ──
   function showWorkspace(id: string | null) {
     setSearchParams(id ? { workspace: id } : {});
+  }
+
+  function reloadWorkspaces() {
+    data
+      .refreshWorkspaces()
+      .catch(() => toast("Could not refresh your workspaces. Reload the page.", "error"));
   }
 
   function handleSearch(e: React.FormEvent) {
@@ -140,6 +149,11 @@ export function Dashboard() {
       </div>
     );
   }
+
+  const newDiagramFolderId = actions.newDiagramPlace.folderId;
+  const newDiagramFolder = newDiagramFolderId
+    ? { name: data.folders.find((f) => f.id === newDiagramFolderId)?.name }
+    : undefined;
 
   const emptyMessage = computeEmptyMessage({
     searchQuery,
@@ -215,11 +229,26 @@ export function Dashboard() {
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-8">
-          <div className="mb-6">
-            <h1 className={ui.display}>{data.heading}</h1>
-            <p className="mt-1 text-text-secondary">{data.subtitle}</p>
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className={ui.display}>{data.heading}</h1>
+              <p className="mt-1 text-text-secondary">{data.subtitle}</p>
+            </div>
+            {data.isRecent && (
+              <NewDiagramButton
+                onClick={actions.openTemplatePickerFromAnywhere}
+                isCreating={actions.actionPending}
+                // Without the workspaces it cannot say where it saves.
+                disabled={!data.activeWorkspace}
+              />
+            )}
           </div>
 
+          {data.hasWorkspacesError && (
+            <div className="mb-6">
+              <LoadError message="Could not load your workspaces." onRetry={reloadWorkspaces} />
+            </div>
+          )}
           {data.isTrash && <TrashView onRestored={data.loadData} />}
           {data.isTemplates && (
             <TemplatesView workspaceId={data.activeWorkspaceId} onStatusMessage={toast} />
@@ -307,7 +336,10 @@ export function Dashboard() {
       />
       <TemplatePicker
         open={actions.templatePickerOpen}
-        workspaceId={data.activeWorkspaceId}
+        workspaceId={actions.newDiagramPlace.workspaceId}
+        workspaces={data.workspaces}
+        folder={newDiagramFolder}
+        onWorkspaceChange={actions.chooseNewDiagramWorkspace}
         onClose={() => actions.setTemplatePickerOpen(false)}
         onBlank={actions.createBlankDiagram}
         onUseBuiltIn={actions.createFromBuiltIn}
@@ -346,9 +378,7 @@ export function Dashboard() {
             onClose={() => setSettingsWorkspaceId(null)}
             onStatusMessage={(msg) => toast(msg)}
             onWorkspaceUpdated={() => {
-              data
-                .refreshWorkspaces()
-                .catch(() => toast("Could not refresh your workspaces. Reload the page.", "error"));
+              reloadWorkspaces();
             }}
           />
         )}
@@ -374,6 +404,6 @@ function computeEmptyMessage({
 }): string {
   if (searchQuery) return "No diagrams match your search.";
   if (isStarred) return "No starred diagrams yet. Star a diagram to see it here.";
-  if (isRecent) return "No recent diagrams.";
+  if (isRecent) return "No recent diagrams yet. Create your first one.";
   return "No diagrams here yet. Create your first one.";
 }

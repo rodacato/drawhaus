@@ -17,6 +17,9 @@ type ConfirmFn = (opts: {
   variant?: "default" | "danger";
 }) => Promise<boolean>;
 
+/** Where the picker saves what it creates. */
+type NewDiagramPlace = { workspaceId: string | null; folderId: string | null | undefined };
+
 export interface UseDiagramActionsParams {
   navigate: (path: string) => void;
   toast: ToastFn;
@@ -27,6 +30,8 @@ export interface UseDiagramActionsParams {
   diagrams: Diagram[];
   folderId: string | null | undefined;
   activeWorkspaceId: string | null;
+  /** Null while the list is not complete, because it did not load. */
+  everyWorkspace?: { id: string }[] | null;
 }
 
 export function useDiagramActions({
@@ -39,26 +44,47 @@ export function useDiagramActions({
   diagrams,
   folderId,
   activeWorkspaceId,
+  everyWorkspace = null,
 }: UseDiagramActionsParams) {
   const [actionPending, setActionPending] = useState(false);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
-  const [templatePickerFolderId, setTemplatePickerFolderId] = useState<string | undefined>(
-    undefined,
-  );
+  const [chosenPlace, setChosenPlace] = useState<NewDiagramPlace | null>(null);
+  // The picker can open before the list says that the person is not in that workspace any more.
+  const isPlaceGone =
+    chosenPlace !== null &&
+    everyWorkspace !== null &&
+    !everyWorkspace.some((w) => w.id === chosenPlace.workspaceId);
+  const newDiagramPlace: NewDiagramPlace = isPlaceGone
+    ? { workspaceId: activeWorkspaceId, folderId: null }
+    : (chosenPlace ?? { workspaceId: activeWorkspaceId, folderId });
 
   function openTemplatePicker(targetFolderId?: string) {
-    setTemplatePickerFolderId(targetFolderId);
+    setChosenPlace({ workspaceId: activeWorkspaceId, folderId: targetFolderId ?? folderId });
     setTemplatePickerOpen(true);
   }
 
-  async function createBlankDiagram() {
+  /** From a view of every workspace, where no folder is open. */
+  function openTemplatePickerFromAnywhere() {
+    setChosenPlace({ workspaceId: activeWorkspaceId, folderId: null });
+    setTemplatePickerOpen(true);
+  }
+
+  /** A folder belongs to one workspace, so it does not go along. */
+  function chooseNewDiagramWorkspace(workspaceId: string) {
+    setChosenPlace({ workspaceId, folderId: null });
+  }
+
+  async function createDiagram(
+    create: (place: { workspaceId?: string; folderId?: string }) => Promise<{
+      diagram?: { id?: string };
+    }>,
+  ) {
     setTemplatePickerOpen(false);
     setActionPending(true);
     try {
-      const payload = await diagramsApi.create({
-        title: "Untitled",
-        folderId: templatePickerFolderId ?? folderId ?? undefined,
-        workspaceId: activeWorkspaceId ?? undefined,
+      const payload = await create({
+        folderId: newDiagramPlace.folderId ?? undefined,
+        workspaceId: newDiagramPlace.workspaceId ?? undefined,
       });
       const id = payload.diagram?.id;
       if (id) navigate(`/board/${id}`);
@@ -66,62 +92,32 @@ export function useDiagramActions({
         toast("Diagram created, but missing id.", "info");
         loadData();
       }
-    } catch {
-      toast("Could not create diagram.", "error");
+    } catch (err) {
+      toast(explainFailure(err, "Could not create the diagram."), "error");
     } finally {
       setActionPending(false);
     }
   }
 
-  async function createFromBuiltIn(template: {
+  const createBlankDiagram = () =>
+    createDiagram((place) => diagramsApi.create({ title: "Untitled", ...place }));
+
+  const createFromBuiltIn = (template: {
     name: string;
     elements: unknown[];
     appState: Record<string, unknown>;
-  }) {
-    setTemplatePickerOpen(false);
-    setActionPending(true);
-    try {
-      const payload = await diagramsApi.create({
+  }) =>
+    createDiagram((place) =>
+      diagramsApi.create({
         title: template.name,
-        folderId: templatePickerFolderId ?? folderId ?? undefined,
-        workspaceId: activeWorkspaceId ?? undefined,
+        ...place,
         elements: template.elements,
         appState: template.appState,
-      });
-      const id = payload.diagram?.id;
-      if (id) navigate(`/board/${id}`);
-      else {
-        toast("Diagram created, but missing id.", "info");
-        loadData();
-      }
-    } catch {
-      toast("Could not create diagram.", "error");
-    } finally {
-      setActionPending(false);
-    }
-  }
+      }),
+    );
 
-  async function createFromTemplate(templateId: string, title: string) {
-    setTemplatePickerOpen(false);
-    setActionPending(true);
-    try {
-      const payload = await templatesApi.use(templateId, {
-        title,
-        folderId: templatePickerFolderId ?? folderId ?? undefined,
-        workspaceId: activeWorkspaceId ?? undefined,
-      });
-      const id = payload.diagram?.id;
-      if (id) navigate(`/board/${id}`);
-      else {
-        toast("Diagram created, but missing id.", "info");
-        loadData();
-      }
-    } catch {
-      toast("Could not create diagram.", "error");
-    } finally {
-      setActionPending(false);
-    }
-  }
+  const createFromTemplate = (templateId: string, title: string) =>
+    createDiagram((place) => templatesApi.use(templateId, { title, ...place }));
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -319,6 +315,9 @@ export function useDiagramActions({
     templatePickerOpen,
     setTemplatePickerOpen,
     openTemplatePicker,
+    openTemplatePickerFromAnywhere,
+    newDiagramPlace,
+    chooseNewDiagramWorkspace,
     createBlankDiagram,
     createFromBuiltIn,
     createFromTemplate,

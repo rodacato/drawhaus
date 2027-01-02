@@ -225,6 +225,8 @@ export function useDashboardData({
     allTags,
     setAllTags,
     workspaces,
+    hasWorkspacesError: workspacesLoad === "failed",
+    hasEveryWorkspace: workspacesLoad === "done",
     setWorkspaces,
     refreshWorkspaces,
     activeWorkspaceId,
