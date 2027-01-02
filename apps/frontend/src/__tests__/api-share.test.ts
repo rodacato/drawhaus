@@ -24,7 +24,7 @@ describe("shareApi", () => {
   test("list fetches links for diagram", async () => {
     const stub = vi.spyOn(api, "get").mockResolvedValue([]);
     await shareApi.list("d1");
-    assert.deepEqual(stub.mock.calls[0], ["/api/share/d1/links"]);
+    assert.deepEqual(stub.mock.calls[0], ["/api/share/d1/links", {}]);
   });
 
   test("deleteLink removes by token", async () => {

@@ -5,9 +5,8 @@ vi.mock("@/api/share", () => ({
 }));
 
 import { shareApi } from "@/api/share";
-import { findOrCreateShareUrl } from "../lib/share-links";
+import { createShareLink, findOrCreateEmbedCode } from "../lib/share-links";
 
-const past = new Date(Date.now() - 3_600_000).toISOString();
 const future = new Date(Date.now() + 3_600_000).toISOString();
 
 beforeEach(() => {
@@ -15,39 +14,32 @@ beforeEach(() => {
   vi.mocked(shareApi.create).mockReset();
 });
 
-describe("findOrCreateShareUrl", () => {
-  test("reuses a live link of the same role", async () => {
+describe("findOrCreateEmbedCode", () => {
+  test("reuses a viewer link that does not expire", async () => {
     vi.mocked(shareApi.list).mockResolvedValue({
-      links: [{ token: "live-viewer", role: "viewer", expiresAt: future }],
+      links: [{ token: "lasts", role: "viewer", expiresAt: null, isMine: true }],
     });
-    const url = await findOrCreateShareUrl("d1", "viewer");
-    expect(url).toBe(`${globalThis.location.origin}/share/live-viewer`);
+    expect(await findOrCreateEmbedCode("d1")).toContain(
+      `src="${globalThis.location.origin}/embed/lasts"`,
+    );
     expect(shareApi.create).not.toHaveBeenCalled();
   });
 
-  test("does not reuse an expired link or one of another role", async () => {
+  test("does not reuse a link that will expire, one of another role or one of another person", async () => {
     vi.mocked(shareApi.list).mockResolvedValue({
       links: [
-        { token: "old", role: "viewer", expiresAt: past },
-        { token: "other-role", role: "editor", expiresAt: null },
+        { token: "ends", role: "viewer", expiresAt: future, isMine: true },
+        { token: "of-another", role: "viewer", expiresAt: null, isMine: false },
+        { token: "other-role", role: "editor", expiresAt: null, isMine: true },
       ],
     });
     vi.mocked(shareApi.create).mockResolvedValue({ shareLink: { token: "fresh" } });
-    const url = await findOrCreateShareUrl("d1", "viewer");
-    expect(url.endsWith("/share/fresh")).toBe(true);
-    expect(shareApi.create).toHaveBeenCalledWith("d1", "viewer");
+    expect(await findOrCreateEmbedCode("d1")).toContain("/embed/fresh");
+    expect(shareApi.create).toHaveBeenCalledWith("d1", "viewer", undefined);
   });
+});
 
-  test("a link that was revoked on the server is no longer returned", async () => {
-    vi.mocked(shareApi.list).mockResolvedValue({ links: [] });
-    vi.mocked(shareApi.create).mockResolvedValue({ shareLink: { token: "after-revoke" } });
-    const url = await findOrCreateShareUrl("d1", "editor");
-    expect(url.endsWith("/share/after-revoke")).toBe(true);
-  });
-
-  test("fails loudly when the server returns no token", async () => {
-    vi.mocked(shareApi.list).mockResolvedValue({ links: [] });
-    vi.mocked(shareApi.create).mockResolvedValue({});
-    await expect(findOrCreateShareUrl("d1", "viewer")).rejects.toThrow(/no share token/);
-  });
+test("createShareLink fails loudly when the server returns no token", async () => {
+  vi.mocked(shareApi.create).mockResolvedValue({});
+  await expect(createShareLink("d1", "viewer")).rejects.toThrow(/no share token/);
 });

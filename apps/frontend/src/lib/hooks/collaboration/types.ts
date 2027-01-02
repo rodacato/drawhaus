@@ -29,6 +29,9 @@ export type ConflictCallback = (conflictIds: string[], fromUserId: string) => vo
 export type RemoteDeleteCallback = (deletedIds: string[], fromUserId: string) => void;
 export type EditsReplacedCallback = (discardedIds: string[]) => void;
 
+/** "stopped": the browser may be signed in as somebody else, whose links are not for this page. */
+export type ShareAccess = "allowed" | "read-only" | "stopped";
+
 export type CollaborationState = {
   saveState: SaveState;
   connectionState: ConnectionState;
@@ -42,6 +45,7 @@ export type CollaborationState = {
   initialData: { elements: unknown[]; appState: Record<string, unknown> };
   /** From the role the room join granted; false until the join answers. */
   canEdit: boolean;
+  shareAccess: ShareAccess;
   /** The page sends nothing more until it is loaded again. */
   stopped: boolean;
   viewModeEnabled: boolean;

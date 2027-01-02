@@ -1,27 +1,30 @@
 import { useState } from "react";
+import { ShareModal } from "@/components/ShareModal";
 import { useToast } from "@/components/Toast";
 import { explainFailure } from "@/lib/api-error";
 import { copyWhenReady } from "@/lib/clipboard";
+import { ui } from "@/lib/ui";
+import type { ShareAccess } from "@/lib/hooks/collaboration/types";
 import type { PresenceUserWithSelf } from "@/lib/types";
 
 export function SharePanel({
+  diagramId,
+  shareAccess,
   presenceUsers,
   followingUserId,
   onFollow,
-  onCreateShareLink,
   onCreateEmbedCode,
   raisedHands,
 }: {
+  readonly diagramId: string;
+  readonly shareAccess: ShareAccess;
   readonly presenceUsers: PresenceUserWithSelf[];
   readonly followingUserId: string | null;
   readonly onFollow: (userId: string | null) => void;
-  readonly onCreateShareLink: (role: "viewer" | "editor") => Promise<string | null>;
   readonly onCreateEmbedCode: () => Promise<string>;
   readonly raisedHands?: Set<string>;
 }) {
-  const [shareUrl, setShareUrl] = useState<string | null>(null);
-  const [shareLoading, setShareLoading] = useState(false);
-  const [shareCopied, setShareCopied] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
   const [embedSnippet, setEmbedSnippet] = useState<string | null>(null);
   const [embedCopied, setEmbedCopied] = useState(false);
   const [embedLoading, setEmbedLoading] = useState(false);
@@ -29,26 +32,6 @@ export function SharePanel({
 
   const selfUser = presenceUsers.find((u) => u.isSelf);
   const otherUsers = presenceUsers.filter((u) => !u.isSelf);
-
-  async function handleShare(role: "viewer" | "editor") {
-    setShareLoading(true);
-    setShareCopied(false);
-    try {
-      const url = await onCreateShareLink(role);
-      if (url) {
-        setShareUrl(url);
-        await navigator.clipboard.writeText(url);
-        setShareCopied(true);
-        setTimeout(() => setShareCopied(false), 2000);
-      } else {
-        toast("Could not create the share link", "error");
-      }
-    } catch {
-      toast("Could not create or copy the share link", "error");
-    } finally {
-      setShareLoading(false);
-    }
-  }
 
   async function handleEmbed() {
     setEmbedLoading(true);
@@ -132,92 +115,71 @@ export function SharePanel({
         </div>
       </div>
 
-      {/* Share link */}
-      <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
-          Share link
-        </h3>
-        <div className="flex gap-2">
+      {shareAccess === "allowed" && (
+        <div>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            Share link
+          </h3>
           <button
-            onClick={() => handleShare("viewer")}
-            disabled={shareLoading}
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-selection text-xs font-medium text-text-secondary transition hover:bg-selection disabled:opacity-50"
+            onClick={() => setLinksOpen(true)}
+            className={`${ui.btn} ${ui.btnPrimary} w-full`}
             type="button"
           >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-            View only
+            Share or manage links
           </button>
-          <button
-            onClick={() => handleShare("editor")}
-            disabled={shareLoading}
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-selection text-xs font-medium text-primary transition hover:bg-selection disabled:opacity-50"
-            type="button"
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
-              <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
-            </svg>
-            Can edit
-          </button>
+          {linksOpen && (
+            <ShareModal
+              open
+              onClose={() => setLinksOpen(false)}
+              diagramId={diagramId}
+              onLinkDeleted={(token) =>
+                setEmbedSnippet((code) => (code?.includes(`/embed/${token}"`) ? null : code))
+              }
+            />
+          )}
         </div>
-        {shareUrl && (
-          <div className="mt-2 rounded-lg bg-selection p-2.5">
-            <p className="break-all text-xs text-text-muted font-mono">{shareUrl}</p>
-            {shareCopied && <p className="mt-1 text-xs font-medium text-success">Copied!</p>}
-          </div>
-        )}
-      </div>
+      )}
 
-      {/* Embed */}
-      <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
-          Embed
-        </h3>
-        <button
-          onClick={handleEmbed}
-          disabled={embedLoading}
-          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-selection text-xs font-medium text-text-secondary transition hover:bg-selection disabled:opacity-50"
-          type="button"
-        >
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+      {shareAccess === "allowed" && (
+        <div>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            Embed
+          </h3>
+          <p className="mb-2 text-xs text-text-muted">
+            Uses a link to view the board that does not expire.
+          </p>
+          <button
+            onClick={handleEmbed}
+            disabled={embedLoading}
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-selection text-xs font-medium text-text-secondary transition hover:bg-selection disabled:opacity-50"
+            type="button"
           >
-            <polyline points="16 18 22 12 16 6" />
-            <polyline points="8 6 2 12 8 18" />
-          </svg>
-          {embedLoading ? "Generating..." : "Copy embed code"}
-        </button>
-        {embedSnippet && (
-          <div className="mt-2 rounded-lg bg-selection p-2.5">
-            <p className="break-all text-xs text-text-muted font-mono">{embedSnippet}</p>
-            {embedCopied && <p className="mt-1 text-xs font-medium text-success">Copied!</p>}
-          </div>
-        )}
-      </div>
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="16 18 22 12 16 6" />
+              <polyline points="8 6 2 12 8 18" />
+            </svg>
+            {embedLoading ? "Generating..." : "Copy embed code"}
+          </button>
+          {embedSnippet && (
+            <div className="mt-2 rounded-lg bg-selection p-2.5">
+              <p className="break-all text-xs text-text-muted font-mono">{embedSnippet}</p>
+              {embedCopied && <p className="mt-1 text-xs font-medium text-success">Copied!</p>}
+            </div>
+          )}
+        </div>
+      )}
+      {shareAccess === "read-only" && (
+        <p className="text-xs text-text-muted">Only people who can edit this board can share it.</p>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { ui } from "@/lib/ui";
+import type { ShareAccess } from "@/lib/hooks/collaboration/types";
 import type { ExcalidrawApi, PresenceUserWithSelf } from "@/lib/types";
 import { SidebarButton } from "./board-sidebar/SidebarButton";
 import {
@@ -60,8 +61,8 @@ type BoardSidebarProps = {
   readonly presenceUsers: PresenceUserWithSelf[];
   readonly followingUserId: string | null;
   readonly onFollow: (userId: string | null) => void;
-  readonly onCreateShareLink: (role: "viewer" | "editor") => Promise<string | null>;
   readonly onCreateEmbedCode: () => Promise<string>;
+  readonly shareAccess: ShareAccess;
   readonly canEdit: boolean;
   readonly saveState: string;
   /** False when the last changes could not be saved. */
@@ -97,8 +98,8 @@ export function BoardSidebar({
   presenceUsers,
   followingUserId,
   onFollow,
-  onCreateShareLink,
   onCreateEmbedCode,
+  shareAccess,
   canEdit,
   saveState,
   onBeforeLeave,
@@ -261,7 +262,8 @@ export function BoardSidebar({
             presenceUsers={presenceUsers}
             followingUserId={followingUserId}
             onFollow={onFollow}
-            onCreateShareLink={onCreateShareLink}
+            diagramId={diagramId}
+            shareAccess={shareAccess}
             onCreateEmbedCode={onCreateEmbedCode}
             raisedHands={raisedHands}
           />

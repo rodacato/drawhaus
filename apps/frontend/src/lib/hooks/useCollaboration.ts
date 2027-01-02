@@ -7,7 +7,7 @@ import { UnsavedCopy } from "@/lib/unsaved-copy";
 
 // Re-export types for consumers
 export type { JoinMode, CollaborationOptions, CollaborationState } from "./collaboration/types";
-import type { CollaborationOptions, CollaborationState } from "./collaboration/types";
+import type { ShareAccess, CollaborationOptions, CollaborationState } from "./collaboration/types";
 
 // Sub-hooks
 import { useSocketConnection } from "./collaboration/useSocketConnection";
@@ -18,6 +18,18 @@ import { useSceneManager } from "./collaboration/useSceneManager";
 import { useRecovery } from "./collaboration/useRecovery";
 
 const EDIT_ROLES = new Set(["owner", "editor"]);
+
+/** Sharing does not need the socket, so a board that is still connecting allows it. */
+export function findShareAccess({
+  isSamePerson,
+  userRole,
+}: {
+  isSamePerson: boolean;
+  userRole: string | null;
+}): ShareAccess {
+  if (!isSamePerson) return "stopped";
+  return userRole === "viewer" ? "read-only" : "allowed";
+}
 
 export function useCollaboration({
   diagramId,
@@ -82,10 +94,9 @@ export function useCollaboration({
   });
   const onSignedOut = useCallback(() => stop("signed-out"), [stop]);
   // Only the room join knows the role; until it answers, the board stays read-only.
-  const canEdit =
-    userRole !== null &&
-    EDIT_ROLES.has(userRole) &&
-    (stopped === null || stopped === "session-ended");
+  const isSamePerson = stopped === null || stopped === "session-ended";
+  const canEdit = userRole !== null && EDIT_ROLES.has(userRole) && isSamePerson;
+  const shareAccess = findShareAccess({ isSamePerson, userRole });
 
   // Guests have none: nothing says that the next one at this browser is the same person.
   const accountId = joinMode.type === "guest" ? null : joinMode.userId;
@@ -236,6 +247,7 @@ export function useCollaboration({
     setToolbarOpen,
     initialData,
     canEdit,
+    shareAccess,
     stopped: stopped !== null,
     viewModeEnabled,
     saveLabel,

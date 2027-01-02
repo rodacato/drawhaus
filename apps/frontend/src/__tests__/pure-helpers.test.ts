@@ -59,7 +59,7 @@ describe("ShareModal.computeLinkBadge", () => {
   });
 
   test("Active when there is no expiry", () => {
-    expect(computeLinkBadge(link(null)).badgeText).toBe("Active");
+    expect(computeLinkBadge(link(null)).badgeText).toBe("Never expires");
   });
   test("Expired when the expiry is in the past", () => {
     expect(computeLinkBadge(link("2000-01-01T00:00:00Z")).badgeText).toBe("Expired");

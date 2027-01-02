@@ -18,6 +18,9 @@ export function setPageUser(userId: string | null): void {
 export const sentBy = (userId: string | null | undefined) =>
   userId ? { headers: { [PAGE_USER]: userId } } : {};
 
+/** For a read whose answer nobody else may see, because a read does not say it by itself. */
+export const sentByPageUser = () => sentBy(pageUserId);
+
 api.interceptors.request.use((config) => {
   if (pageUserId && config.method !== "get" && !config.headers.has(PAGE_USER)) {
     config.headers.set(PAGE_USER, pageUserId);

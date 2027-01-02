@@ -32,6 +32,8 @@ export function Dialog({
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        // What is behind stays open.
+        event.preventDefault();
         dismiss();
         return;
       }

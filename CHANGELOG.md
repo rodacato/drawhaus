@@ -19,6 +19,7 @@ All notable changes to Drawhaus are documented here. The format follows [Keep a 
 - **A panel can search your boards.** `GET /v1/diagrams` takes `q`, for a part of the title or of a text on the board, together with a folder or not.
 - **Agents and panels see the tags of each board.** `GET /v1/diagrams` and `find` over MCP give them, and take `tag` to show only the boards that have it.
 - **API keys can be read-only.** Choose it when you create the key, for a panel or a script that only shows your boards.
+- **Sharing is the same in the dashboard and in the editor.** Both open the same window, where you see your links, copy them and delete them. Choosing who can edit creates nothing: the button says if it creates a link or copies the one you have, and the window says when it expires. In the editor, one click used to create a link that never expired.
 - **Recent, Starred and the search say which folder each board is from,** in all your workspaces.
 
 ### Fixed
